@@ -1,648 +1,506 @@
-"use strict";
+(() => {
+  "use strict";
 
-const TOKEN_KEY = "saakh.browser_token.v1";
-const AUDIO_RATE = 16000;
-const MAX_SECONDS = 30;
-const CONSENT_TA = "வணக்கம், நான் சாக், ஒரு செயற்கை நுண்ணறிவு உதவியாளர். உங்களுக்கு உதவ, உங்கள் வணிகத்தைப் பற்றி நீங்கள் சொல்வதைச் சேமிப்பேன். உங்கள் பதிவை யார் பார்க்கலாம் என்பதை நீங்கள் மட்டுமே முடிவு செய்வீர்கள். எந்த நேரத்திலும் எல்லாவற்றையும் நீக்கச் சொல்லலாம். நீங்கள் ஒப்புக்கொண்டால், ஆம் என்று சொல்லுங்கள்.";
+  const LANGUAGE_KEY = "saakh_language";
+  const TOKEN_KEY = "saakh_browser_token";
+  const LANGUAGE_CODES = ["ta-IN", "te-IN", "en-IN"];
+  const $ = (id) => document.getElementById(id);
+  const panels = [$("language-picker"), $("consent-panel"), $("call-panel")];
+  let strings = {};
+  let language = null;
+  let activeCapture = null;
+  let replyAudio = null;
+  let microphoneStream = null;
 
-const $ = (selector) => document.querySelector(selector);
-const consentPanel = $("#consent-panel");
-const callPanel = $("#call-panel");
-const consentStatus = $("#consent-status");
-const pageMessage = $("#page-message");
-const stateTa = $("#state-ta");
-const stateEn = $("#state-en");
-const micButton = $("#mic-button");
-const actionLabel = $("#action-label");
-const countdownWrap = $("#countdown-wrap");
-const countdown = $("#countdown");
-const helperText = $("#helper-text");
-const results = $("#results");
-const phoneMock = $("#phone-mock");
-
-const stateWords = {
-  ready: ["பேசத் தயாராக உள்ளது", "Ready to talk"],
-  listening: ["கேட்கிறேன்…", "Listening…"],
-  thinking: ["யோசிக்கிறேன்…", "Thinking…"],
-  speaking: ["பதில் சொல்கிறேன்…", "Speaking…"],
-};
-
-class FriendlyError extends Error {
-  constructor(textTa, textEn) {
-    super("Friendly request error");
-    this.textTa = textTa;
-    this.textEn = textEn;
+  function showPanel(panel) {
+    for (const item of panels) item.hidden = item !== panel;
   }
-}
 
-class FlowHandled extends Error {}
-
-let currentState = "ready";
-let pendingToken = null;
-let audioContext = null;
-let recorder = null;
-let mediaStream = null;
-let capturedParts = [];
-let recordingStartedAt = 0;
-let countdownTimer = null;
-let stopTimer = null;
-let replyBuffer = null;
-let replySource = null;
-let selectedReadback = null;
-
-function readToken() {
-  try { return window.localStorage.getItem(TOKEN_KEY); }
-  catch { return null; }
-}
-
-function writeToken(token) {
-  try {
-    window.localStorage.setItem(TOKEN_KEY, token);
-    return true;
-  } catch {
-    return false;
+  function say(key, variables = {}) {
+    let value = strings[key] || "";
+    for (const [name, replacement] of Object.entries(variables)) {
+      value = value.replaceAll(`{${name}}`, String(replacement));
+    }
+    return value;
   }
-}
 
-function canStoreToken() {
-  try {
-    const probe = `${TOKEN_KEY}.check`;
-    window.localStorage.setItem(probe, "ok");
-    window.localStorage.removeItem(probe);
-    return true;
-  } catch {
-    return false;
+  function setText(id, key) {
+    $(id).textContent = say(key);
   }
-}
 
-function createBrowserToken() {
-  if (!window.crypto || !window.crypto.getRandomValues) return null;
-  const bytes = window.crypto.getRandomValues(new Uint8Array(32));
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return window.btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-}
-
-function removeToken() {
-  try { window.localStorage.removeItem(TOKEN_KEY); } catch { /* Storage may be disabled. */ }
-}
-
-function setMessage(node, textTa = "", textEn = "") {
-  const parts = [textTa, textEn].filter(Boolean);
-  node.textContent = parts.join(" ");
-}
-
-function setState(name) {
-  currentState = name;
-  const [ta, en] = stateWords[name];
-  stateTa.textContent = ta;
-  stateEn.textContent = en;
-  countdownWrap.hidden = name !== "listening";
-  phoneMock.classList.toggle("is-ringing", name === "listening");
-  micButton.disabled = name === "thinking" || name === "speaking";
-  if (name === "listening") {
-    actionLabel.textContent = "நிறுத்து / Finish speaking";
-    micButton.setAttribute("aria-label", "பதிவை நிறுத்தவும் / Stop recording");
-  } else if (name === "thinking" || name === "speaking") {
-    actionLabel.textContent = name === "thinking" ? "சிறிது காத்திருங்கள் / Please wait" : "பதில் வருகிறது / Reply playing";
-    micButton.setAttribute("aria-label", stateWords[name].join(" / "));
-  } else {
-    actionLabel.textContent = "பேசத் தொடங்கு / Start talking";
-    micButton.setAttribute("aria-label", "பேசத் தொடங்க மைக்ரோஃபோனை அழுத்தவும் / Press microphone to talk");
+  function localError(body, fallbackKey = "generic_error") {
+    return body && typeof body.text === "string" && body.text.trim()
+      ? body.text
+      : say(fallbackKey);
   }
-}
 
-function showConsent(token = null) {
-  pendingToken = token || readToken();
-  consentPanel.hidden = false;
-  callPanel.hidden = true;
-  consentStatus.textContent = "";
-  if (pendingToken) setMessage(consentStatus, "தொடர்வதற்கு முன் ஒப்புதலை மீண்டும் உறுதிப்படுத்தவும்.", "Please confirm consent again before continuing.");
-}
-
-function showCallPage() {
-  consentPanel.hidden = true;
-  callPanel.hidden = false;
-  setState("ready");
-}
-
-async function postJson(path, payload) {
-  let response;
-  try {
-    response = await fetch(path, {
+  async function requestJson(path, body) {
+    const response = await fetch(path, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      headers: {
+        "Content-Type": "application/json",
+        "X-Saakh-Language": language || "en-IN",
+      },
+      body: JSON.stringify(body),
     });
-  } catch {
-    throw new FriendlyError("இணைப்பு கிடைக்கவில்லை. இணையத்தைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.", "Saakh could not connect. Check the internet connection and try again.");
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(localError(data));
+    return data;
   }
-  let data = {};
-  try { data = await response.json(); } catch { /* Use a fixed friendly fallback below. */ }
-  if (response.status === 428 || data.needs_consent === true || data.rule === "needs_consent") {
-    showConsent(readToken());
-    throw new FlowHandled();
-  }
-  if (!response.ok) {
-    throw new FriendlyError(
-      data.text_ta || "கோரிக்கையை முடிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
-      data.text_en || "We could not complete that request. Please try again.",
-    );
-  }
-  return data;
-}
 
-function speakTamil(text) {
-  if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
-    setMessage(consentStatus, "உங்கள் திரையில் உள்ள ஒப்புதல் செய்தியைப் படிக்கவும்.", "Please read the consent notice on screen; speech playback is unavailable in this browser.");
-    return;
+  function applyLanguage(code) {
+    if (!LANGUAGE_CODES.includes(code) || !window.saakhStrings?.[code]) return false;
+    language = code;
+    strings = window.saakhStrings[code];
+    document.documentElement.lang = code;
+    document.documentElement.dataset.language = code;
+    const visibleMap = [
+      ["picker-title", "picker_title"], ["picker-help", "picker_help"],
+      ["consent-heading", "consent_heading"], ["consent-text", "consent"],
+      ["hear-consent", "hear_consent"], ["agree-consent", "agree"],
+      ["decline-consent", "decline"], ["ai-disclosure", "ai_disclosure"],
+      ["simulated-call-label", "simulated_call"], ["simulator-description", "simulator_description"],
+      ["guided-heading", "guided_heading"], ["guided-example", "guided_example"],
+      ["transcript-heading", "transcript_heading"], ["readback-heading", "readback_heading"],
+      ["readback-question", "readback_question"], ["readback-yes", "readback_yes"],
+      ["readback-no", "readback_no"], ["insight-heading", "insight_heading"],
+      ["replay-audio", "replay_audio"], ["details-label", "details"],
+      ["talk-person", "talk_person"], ["settings-heading", "settings_heading"],
+      ["current-pin-label", "current_pin"], ["new-pin-label", "new_pin"],
+      ["pin-tip", "pin_tip"], ["save-pin", "save_pin"], ["delete-heading", "delete_heading"],
+      ["delete-warning", "delete_warning"], ["delete-pin-label", "delete_pin"],
+      ["delete-button", "delete_button"],
+    ];
+    for (const [id, key] of visibleMap) setText(id, key);
+    $("change-language").textContent = say("language_button");
+    $("change-language").setAttribute("aria-label", say("language_button"));
+    $("mic-button").setAttribute("aria-label", say("mic_start"));
+    $("stop-button").textContent = say("stop_recording");
+    $("stop-button").setAttribute("aria-label", say("stop_recording"));
+    $("talk-person").setAttribute("aria-label", say("talk_person"));
+    $("current-pin").setAttribute("aria-label", say("current_pin"));
+    $("new-pin").setAttribute("aria-label", say("new_pin"));
+    $("delete-pin").setAttribute("aria-label", say("delete_pin"));
+    $("state").textContent = say("state_ready");
+    return true;
   }
-  window.speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = "ta-IN";
-  utterance.rate = 0.88;
-  window.speechSynthesis.speak(utterance);
-}
 
-$("#consent-listen").addEventListener("click", () => speakTamil(CONSENT_TA));
-
-$("#consent-accept").addEventListener("click", async (event) => {
-  const button = event.currentTarget;
-  button.disabled = true;
-  try {
-    if (!canStoreToken()) {
-      throw new FriendlyError("இந்த உலாவியில் தனிப்பட்ட அணுகலைப் பாதுகாப்பாகச் சேமிக்க முடியவில்லை. உலாவி சேமிப்பகத்தை இயக்கி மீண்டும் முயற்சிக்கவும்.", "This browser cannot securely keep the private access token. Enable browser storage and try again.");
-    }
-    const browserToken = pendingToken || readToken() || createBrowserToken();
-    if (!browserToken) {
-      throw new FriendlyError("இந்த உலாவியில் பாதுகாப்பான token உருவாக்க முடியவில்லை.", "This browser could not create a secure access token.");
-    }
-    const payload = { channel: "browser", consent: true, browser_token: browserToken };
-    const response = await postJson("/api/consent", payload);
-    if (!response.accepted || !response.browser_token || !writeToken(response.browser_token)) {
-      throw new FriendlyError("தனிப்பட்ட அணுகலைச் சேமிக்க முடியவில்லை. உதவி தேவைப்பட்டால் ஆதரவைத் தொடர்புகொள்ளவும்.", "The private access token could not be saved. Contact support for help.");
-    }
-    pendingToken = response.browser_token;
-    setMessage(consentStatus, "நன்றி. இப்போது பேசலாம்.", "Thank you. You can start talking now.");
-    showCallPage();
-  } catch (error) {
-    if (!(error instanceof FlowHandled)) {
-      const friendly = error instanceof FriendlyError ? error : new FriendlyError("ஒப்புதலைச் சேமிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.", "Consent could not be saved. Please try again.");
-      setMessage(consentStatus, friendly.textTa, friendly.textEn);
-    }
-  } finally {
-    button.disabled = false;
+  function showConsent(status = "") {
+    showPanel($("consent-panel"));
+    $("consent-status").textContent = status;
   }
-});
 
-$("#consent-decline").addEventListener("click", async () => {
-  try {
-    const response = await postJson("/api/consent", { channel: "browser", consent: false });
-    pendingToken = null;
-    setMessage(consentStatus, response.text_ta, response.text_en);
-  } catch (error) {
-    if (!(error instanceof FlowHandled)) {
-      const friendly = error instanceof FriendlyError ? error : new FriendlyError("இப்போது தொடர முடியவில்லை.", "We could not continue just now.");
-      setMessage(consentStatus, friendly.textTa, friendly.textEn);
+  function requestHeaders() {
+    return { "X-Saakh-Language": language || "en-IN" };
+  }
+
+  async function activateLanguage(code) {
+    if (!applyLanguage(code)) return;
+    localStorage.setItem(LANGUAGE_KEY, code);
+    const token = localStorage.getItem(TOKEN_KEY);
+    if (!token) {
+      showConsent();
+      return;
+    }
+    try {
+      const profile = await requestJson("/api/consent", {
+        channel: "browser", browser_token: token, consent: true, language: code,
+      });
+      if (!profile.accepted) {
+        showConsent(localError(profile, "consent_declined"));
+        return;
+      }
+      if (profile.browser_token) localStorage.setItem(TOKEN_KEY, profile.browser_token);
+      showPanel($("call-panel"));
+      setMicState("ready");
+    } catch (error) {
+      showConsent(error.message || say("generic_error"));
     }
   }
-});
 
-function getAudioContext() {
-  if (!audioContext) {
+  async function agreeToConsent() {
+    $("agree-consent").disabled = true;
+    try {
+      const token = localStorage.getItem(TOKEN_KEY);
+      const profile = await requestJson("/api/consent", {
+        channel: "browser", browser_token: token, consent: true, language,
+      });
+      if (!profile.accepted || !profile.browser_token) throw new Error(say("generic_error"));
+      localStorage.setItem(TOKEN_KEY, profile.browser_token);
+      showPanel($("call-panel"));
+      setMicState("ready");
+    } catch (error) {
+      $("consent-status").textContent = error.message || say("generic_error");
+    } finally {
+      $("agree-consent").disabled = false;
+    }
+  }
+
+  async function declineConsent() {
+    try {
+      const result = await requestJson("/api/consent", {
+        channel: "browser", browser_token: localStorage.getItem(TOKEN_KEY),
+        consent: false, language,
+      });
+      $("consent-status").textContent = localError(result, "consent_declined");
+    } catch (error) {
+      $("consent-status").textContent = error.message || say("generic_error");
+    }
+  }
+
+  function speakConsent() {
+    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
+      $("consent-status").textContent = say("consent");
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(say("consent"));
+    utterance.lang = language;
+    const voice = window.speechSynthesis.getVoices().find((item) => item.lang.toLowerCase().startsWith(language.slice(0, 2).toLowerCase()));
+    if (voice) utterance.voice = voice;
+    window.speechSynthesis.speak(utterance);
+  }
+
+  function soundCue(kind) {
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextClass) throw new FriendlyError("இந்த உலாவியில் ஒலி வசதி கிடைக்கவில்லை.", "Web Audio is not available in this browser.");
-    audioContext = new AudioContextClass();
-  }
-  return audioContext;
-}
-
-function playCue(kind) {
-  try {
-    const context = getAudioContext();
-    if (context.state === "suspended") context.resume();
-    const patterns = {
-      listening: [[660, 0], [880, 0.13]],
-      thinking: [[390, 0]],
-      success: [[780, 0], [1040, 0.13]],
-    };
-    const notes = patterns[kind] || [];
-    for (const [frequency, offset] of notes) {
+    if (!AudioContextClass) return;
+    const context = new AudioContextClass();
+    const notes = {
+      listening: [[660, 0.12], [880, 0.16]],
+      thinking: [[440, 0.18]],
+      success: [[523, 0.12], [659, 0.12], [784, 0.2]],
+    }[kind] || [];
+    context.resume().catch(() => {});
+    let offset = 0;
+    for (const [frequency, duration] of notes) {
       const oscillator = context.createOscillator();
       const gain = context.createGain();
-      const start = context.currentTime + offset;
       oscillator.type = "sine";
       oscillator.frequency.value = frequency;
-      gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.exponentialRampToValueAtTime(kind === "thinking" ? 0.035 : 0.07, start + 0.025);
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + (kind === "thinking" ? 0.28 : 0.16));
+      gain.gain.setValueAtTime(0.0001, context.currentTime + offset);
+      gain.gain.exponentialRampToValueAtTime(kind === "thinking" ? 0.035 : 0.07, context.currentTime + offset + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + offset + duration);
       oscillator.connect(gain);
       gain.connect(context.destination);
-      oscillator.start(start);
-      oscillator.stop(start + (kind === "thinking" ? 0.3 : 0.18));
+      oscillator.start(context.currentTime + offset);
+      oscillator.stop(context.currentTime + offset + duration + 0.02);
+      offset += duration + 0.05;
     }
-  } catch { /* Cues are optional; the screen and voice remain available. */ }
-}
-
-function secureContextMessage() {
-  if (!window.isSecureContext) {
-    return new FriendlyError("மடிக்கணினியில் http://localhost:8000 திறக்கவும். தொலைபேசியில் மைக்ரோஃபோனுக்கு HTTPS தேவை.", "On a laptop, open http://localhost:8000. A phone browser needs HTTPS for microphone access.");
+    window.setTimeout(() => context.close().catch(() => {}), offset * 1000 + 100);
   }
-  return new FriendlyError("மைக்ரோஃபோன் வசதி கிடைக்கவில்லை. localhost-ஐப் பயன்படுத்தவும் அல்லது வேறு உலாவியில் முயற்சிக்கவும்.", "Microphone access is unavailable. Use localhost or try another browser.");
-}
 
-function microphoneError(error) {
-  if (error && (error.name === "NotAllowedError" || error.name === "PermissionDeniedError")) {
-    return new FriendlyError("மைக்ரோஃபோன் அனுமதியை Allow செய்யவும். மறுத்திருந்தால், இந்த தளத்தின் உலாவி அனுமதியில் Microphone-ஐ Allow செய்து மீண்டும் அழுத்தவும்.", "Allow microphone access for this site. If you denied it earlier, open this site's browser permissions, allow Microphone, and tap again.");
-  }
-  if (error && error.name === "NotFoundError") {
-    return new FriendlyError("மைக்ரோஃபோன் கண்டுபிடிக்கப்படவில்லை. இணைக்கப்பட்ட மைக்ரோஃபோனைத் தேர்ந்தெடுத்து மீண்டும் முயற்சிக்கவும்.", "No microphone was found. Connect or select a microphone and try again.");
-  }
-  return new FriendlyError("மைக்ரோஃபோனைத் தொடங்க முடியவில்லை. அனுமதியைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.", "The microphone could not start. Check its permission and try again.");
-}
-
-function chooseRecorderOptions() {
-  if (!window.MediaRecorder) throw new FriendlyError("இந்த உலாவியில் ஒலிப்பதிவு கிடைக்கவில்லை. புதுப்பிக்கப்பட்ட Chrome, Edge அல்லது Safari-ல் திறக்கவும்.", "Recording is unavailable in this browser. Open this page in an up-to-date Chrome, Edge, or Safari.");
-  const candidates = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"];
-  const mimeType = candidates.find((type) => MediaRecorder.isTypeSupported(type));
-  return mimeType ? { mimeType } : {};
-}
-
-async function startCapture() {
-  if (currentState === "listening") {
-    stopCapture();
-    return;
-  }
-  if (currentState !== "ready") return;
-  const token = readToken();
-  if (!token) {
-    showConsent();
-    return;
-  }
-  if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    const friendly = secureContextMessage();
-    setMessage(pageMessage, friendly.textTa, friendly.textEn);
-    return;
-  }
-  results.hidden = true;
-  setMessage(pageMessage, "மைக்ரோஃபோன் அனுமதியைத் தேர்ந்தெடுக்கவும்.", "Allow microphone access when the browser asks.");
-  try {
-    const context = getAudioContext();
-    await context.resume();
-    mediaStream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true }, video: false });
-    capturedParts = [];
-    recorder = new MediaRecorder(mediaStream, chooseRecorderOptions());
-    recorder.addEventListener("dataavailable", (event) => {
-      if (event.data && event.data.size > 0) capturedParts.push(event.data);
-    });
-    recorder.addEventListener("stop", () => {
-      clearInterval(countdownTimer);
-      clearTimeout(stopTimer);
-      if (mediaStream) mediaStream.getTracks().forEach((track) => track.stop());
-      mediaStream = null;
-      const blob = new Blob(capturedParts, { type: recorder && recorder.mimeType ? recorder.mimeType : "audio/webm" });
-      recorder = null;
-      capturedParts = [];
-      void processCapture(blob, token);
-    }, { once: true });
-    recorder.start(250);
-    recordingStartedAt = Date.now();
-    setState("listening");
-    setMessage(pageMessage, "", "");
-    updateCountdown();
-    countdownTimer = window.setInterval(updateCountdown, 200);
-    stopTimer = window.setTimeout(stopCapture, MAX_SECONDS * 1000);
-    playCue("listening");
-  } catch (error) {
-    if (mediaStream) mediaStream.getTracks().forEach((track) => track.stop());
-    mediaStream = null;
-    recorder = null;
-    setState("ready");
-    const friendly = error instanceof FriendlyError ? error : microphoneError(error);
-    setMessage(pageMessage, friendly.textTa, friendly.textEn);
-  }
-}
-
-function updateCountdown() {
-  const elapsed = (Date.now() - recordingStartedAt) / 1000;
-  const remaining = Math.max(0, Math.ceil(MAX_SECONDS - elapsed));
-  countdown.textContent = `00:${String(remaining).padStart(2, "0")}`;
-  if (remaining === 0) stopCapture();
-}
-
-function stopCapture() {
-  if (recorder && recorder.state !== "inactive") {
-    clearInterval(countdownTimer);
-    clearTimeout(stopTimer);
-    setState("thinking");
-    setMessage(pageMessage, "ஒலியைத் தயார் செய்கிறேன்…", "Preparing your audio…");
-    playCue("thinking");
-    recorder.stop();
-  }
-}
-
-function monoSamples(audioBuffer) {
-  const channels = [];
-  for (let channel = 0; channel < audioBuffer.numberOfChannels; channel += 1) channels.push(audioBuffer.getChannelData(channel));
-  const length = audioBuffer.length;
-  const mono = new Float32Array(length);
-  for (let i = 0; i < length; i += 1) {
-    let sum = 0;
-    for (const samples of channels) sum += samples[i];
-    mono[i] = sum / channels.length;
-  }
-  const outputLength = Math.min(Math.floor(length * AUDIO_RATE / audioBuffer.sampleRate), MAX_SECONDS * AUDIO_RATE);
-  const output = new Float32Array(outputLength);
-  const ratio = audioBuffer.sampleRate / AUDIO_RATE;
-  for (let i = 0; i < outputLength; i += 1) {
-    const position = i * ratio;
-    const left = Math.floor(position);
-    const right = Math.min(left + 1, length - 1);
-    const fraction = position - left;
-    output[i] = mono[left] * (1 - fraction) + mono[right] * fraction;
-  }
-  return output;
-}
-
-function encodeMono16kWav(samples) {
-  const bytesPerSample = 2;
-  const dataBytes = samples.length * bytesPerSample;
-  const buffer = new ArrayBuffer(44 + dataBytes);
-  const view = new DataView(buffer);
-  const writeText = (offset, text) => { for (let i = 0; i < text.length; i += 1) view.setUint8(offset + i, text.charCodeAt(i)); };
-  writeText(0, "RIFF");
-  view.setUint32(4, 36 + dataBytes, true);
-  writeText(8, "WAVE");
-  writeText(12, "fmt ");
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
-  view.setUint16(22, 1, true);
-  view.setUint32(24, AUDIO_RATE, true);
-  view.setUint32(28, AUDIO_RATE * bytesPerSample, true);
-  view.setUint16(32, bytesPerSample, true);
-  view.setUint16(34, 16, true);
-  writeText(36, "data");
-  view.setUint32(40, dataBytes, true);
-  let offset = 44;
-  for (const sample of samples) {
-    const clipped = Math.max(-1, Math.min(1, sample));
-    view.setInt16(offset, clipped < 0 ? clipped * 0x8000 : clipped * 0x7fff, true);
-    offset += bytesPerSample;
-  }
-  return new Blob([buffer], { type: "audio/wav" });
-}
-
-async function toMono16kWav(recording) {
-  if (!recording || recording.size === 0) throw new FriendlyError("குரல் கேட்கவில்லை. மைக்ரோஃபோனை அருகில் வைத்து ஒரு விற்பனை அல்லது செலவைச் சொல்லி மீண்டும் முயற்சிக்கவும்.", "I did not hear any speech. Move closer to the microphone, say one sale or expense, and try again.");
-  const context = getAudioContext();
-  const encoded = await recording.arrayBuffer();
-  const decoded = await context.decodeAudioData(encoded.slice(0));
-  const samples = monoSamples(decoded);
-  if (samples.length === 0) throw new FriendlyError("ஒலியைப் படிக்க முடியவில்லை. ஒரு குறுகிய வாக்கியத்தைப் பதிவு செய்யவும்.", "The audio could not be decoded. Record one short sentence and try again.");
-  return encodeMono16kWav(samples);
-}
-
-async function processCapture(recording, token) {
-  try {
-    const wav = await toMono16kWav(recording);
-    const form = new FormData();
-    form.append("audio", wav, "saakh-note.wav");
-    form.append("browser_token", token);
-    form.append("mode", "codemix");
-    const response = await fetch("/api/turn", { method: "POST", body: form });
-    let data = {};
-    try { data = await response.json(); } catch { /* Use a friendly fixed message below. */ }
-    if (response.status === 428 || data.needs_consent === true || data.rule === "needs_consent") {
-      showConsent(token);
-      throw new FlowHandled();
-    }
-    if (!response.ok) {
-      throw new FriendlyError(
-        data.text_ta || "உங்கள் குரலைப் புரிந்துகொள்ள முடியவில்லை. ஒரு விற்பனை அல்லது செலவைச் சொல்லி மீண்டும் முயற்சிக்கவும்.",
-        data.text_en || "We could not understand that note. Say one sale or expense and try again.",
-      );
-    }
-    renderResult(data);
-    setMessage(pageMessage, "குறிப்பு முடிந்தது.", "Your note is ready.");
-    playCue("success");
-    await playReply(data.audio_b64);
-  } catch (error) {
-    if (!(error instanceof FlowHandled)) {
-      const friendly = error instanceof FriendlyError ? error : new FriendlyError(
-        "ஒலியை அனுப்ப முடியவில்லை. மைக்ரோஃபோனைச் சரிபார்த்து ஒரு குறுகிய வாக்கியத்தை மீண்டும் சொல்லுங்கள்.",
-        "We could not send the audio. Check the microphone and try one short sentence again.",
-      );
-      setMessage(pageMessage, friendly.textTa, friendly.textEn);
-    }
-    if (currentState !== "ready") setState("ready");
-  }
-}
-
-function money(value) {
-  const amount = Number(value);
-  if (!Number.isFinite(amount)) return "தொகை தெளிவில்லை / Amount unclear";
-  return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(amount);
-}
-
-function addFact(icon, ta, en, detail, amount) {
-  const row = document.createElement("div");
-  row.className = "fact-row";
-  const iconNode = document.createElement("span");
-  iconNode.className = "fact-icon";
-  iconNode.setAttribute("aria-hidden", "true");
-  iconNode.textContent = icon;
-  const description = document.createElement("div");
-  const kind = document.createElement("p");
-  kind.className = "fact-kind";
-  kind.textContent = `${ta} / ${en}`;
-  const detailNode = document.createElement("p");
-  detailNode.className = "fact-detail";
-  detailNode.textContent = detail || "";
-  description.append(kind, detailNode);
-  const amountNode = document.createElement("p");
-  amountNode.className = "fact-amount";
-  amountNode.textContent = amount;
-  row.append(iconNode, description, amountNode);
-  $("#readback-facts").append(row);
-}
-
-function renderFacts(facts) {
-  const container = $("#readback-facts");
-  container.replaceChildren();
-  let count = 0;
-  for (const sale of (facts && facts.sold) || []) {
-    const quantity = sale.quantity == null ? "" : `${sale.quantity}${sale.unit ? ` ${sale.unit}` : ""}`;
-    const detail = [sale.item, quantity, sale.unit_price == null ? "" : `${money(sale.unit_price)} each`].filter(Boolean).join(" · ");
-    addFact("🍲", "விற்பனை", "Sales", detail, sale.unit_price == null ? "தொகை தெளிவில்லை / Amount unclear" : `${money(sale.unit_price)} each`);
-    count += 1;
-  }
-  for (const expense of (facts && facts.spent) || []) {
-    addFact("🧺", "செலவு", "Spent", expense.item || "", expense.amount == null ? "தொகை தெளிவில்லை / Amount unclear" : money(expense.amount));
-    count += 1;
-  }
-  for (const due of (facts && facts.owed_to_me) || []) {
-    addFact("🤲", "வர வேண்டியது", "Owed to you", "", due.amount == null ? "தொகை தெளிவில்லை / Amount unclear" : money(due.amount));
-    count += 1;
-  }
-  if (count === 0) {
-    const empty = document.createElement("p");
-    empty.className = "message";
-    empty.textContent = "தெளிவான வணிகத் தொகை கிடைக்கவில்லை. ஒரு விற்பனை அல்லது செலவைத் தெளிவாகச் சொல்லுங்கள். / No clear business amount was heard. Please say one sale or expense clearly.";
-    container.append(empty);
-  }
-}
-
-function renderTimings(data) {
-  const list = $("#timings-list");
-  list.replaceChildren();
-  const stages = data.timings_ms || {};
-  for (const [stage, milliseconds] of Object.entries(stages)) {
-    const item = document.createElement("li");
-    item.textContent = `${stage}: ${milliseconds} ms`;
-    list.append(item);
-  }
-  $("#cost-line").textContent = `மதிப்பிடப்பட்ட செலவு / Estimated cost: ${money(data.estimated_cost_inr)}`;
-  $("#incomplete-line").textContent = `முழுமையற்ற விவரங்கள் / Incomplete details: ${Number(data.incomplete_count) || 0}`;
-}
-
-function renderResult(data) {
-  results.hidden = false;
-  $("#transcript").textContent = data.transcript || "தெளிவான சொற்கள் கிடைக்கவில்லை / No clear words were returned.";
-  renderFacts(data.facts || {});
-  selectedReadback = null;
-  $("#readback-yes").setAttribute("aria-pressed", "false");
-  $("#readback-no").setAttribute("aria-pressed", "false");
-  setMessage($("#readback-message"), "", "");
-  const insight = data.insight || {};
-  $("#insight-ta").textContent = insight.text_ta || "";
-  $("#insight-en").textContent = insight.text_en || "";
-  const insufficient = $("#insufficient-note");
-  insufficient.hidden = insight.rule !== "insufficient_data";
-  if (insight.rule === "insufficient_data") {
-    insufficient.textContent = "இன்னும் சில வணிக நாட்களின் பதிவுகள் தேவை. / More recorded business days are needed before a comparison is possible.";
-  }
-  $("#reply-again").hidden = !data.audio_b64;
-  renderTimings(data);
-  results.scrollIntoView({ behavior: "smooth", block: "start" });
-}
-
-$("#readback-yes").addEventListener("click", (event) => {
-  selectedReadback = "yes";
-  event.currentTarget.setAttribute("aria-pressed", "true");
-  $("#readback-no").setAttribute("aria-pressed", "false");
-  setMessage($("#readback-message"), "நன்றி. இந்தத் திரையில் உங்கள் உறுதிப்பாட்டைக் குறித்தேன்.", "Thank you. Your confirmation is marked on this screen.");
-});
-
-$("#readback-no").addEventListener("click", (event) => {
-  selectedReadback = "no";
-  event.currentTarget.setAttribute("aria-pressed", "true");
-  $("#readback-yes").setAttribute("aria-pressed", "false");
-  setMessage($("#readback-message"), "இந்த முன்மாதிரி குறிப்பை உடனே சேமிக்கிறது; தனிப் பதிவைத் திருத்த முடியாது. உதவி தேவைப்பட்டால் “ஒருவரிடம் பேச வேண்டும்” என்பதை அழுத்தவும்.", "This prototype saves the note as soon as it is processed and cannot edit one entry. Tap “Talk to a person” if you need help.");
-});
-
-function decodeBase64(base64) {
-  const binary = window.atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-  return bytes.buffer;
-}
-
-async function playReply(base64) {
-  if (!base64) {
-    setState("ready");
-    return;
-  }
-  try {
-    const context = getAudioContext();
-    await context.resume();
-    replyBuffer = await context.decodeAudioData(decodeBase64(base64));
-    if (replySource) {
-      try { replySource.stop(); } catch { /* It may already have ended. */ }
-    }
-    replySource = context.createBufferSource();
-    replySource.buffer = replyBuffer;
-    replySource.connect(context.destination);
-    setState("speaking");
-    replySource.onended = () => {
-      replySource = null;
-      if (currentState === "speaking") setState("ready");
+  function setMicState(state) {
+    const labels = {
+      ready: "state_ready", listening: "state_listening",
+      thinking: "state_thinking", speaking: "state_speaking",
     };
-    replySource.start();
-  } catch {
-    setState("ready");
-    setMessage(pageMessage, "பதில் தயார். மீண்டும் கேட்கும் பொத்தானை அழுத்தவும்.", "The reply is ready. Tap the replay button to hear it.");
+    $("state").textContent = say(labels[state] || "state_ready");
+    const recording = state === "listening";
+    $("mic-button").dataset.state = state;
+    $("mic-button").setAttribute("aria-label", say(recording ? "mic_stop" : "mic_start"));
+    $("mic-label").textContent = say(recording ? "mic_stop" : "mic_start");
+    $("stop-button").hidden = !recording;
   }
-}
 
-$("#reply-again").addEventListener("click", async () => {
-  if (replyBuffer && audioContext) {
-    try {
-      await audioContext.resume();
-      replySource = audioContext.createBufferSource();
-      replySource.buffer = replyBuffer;
-      replySource.connect(audioContext.destination);
-      setState("speaking");
-      replySource.onended = () => { replySource = null; setState("ready"); };
-      replySource.start();
-      return;
-    } catch { /* Fall through to the friendly retry message. */ }
-  }
-  setMessage(pageMessage, "பதில் மீண்டும் கிடைக்கவில்லை. அடுத்த குறிப்பை முயற்சிக்கவும்.", "The reply could not be replayed. Please try another note.");
-});
-
-micButton.addEventListener("click", () => { void startCapture(); });
-
-$("#person-help").addEventListener("click", () => {
-  setMessage($("#person-help-message"), "மனித உதவி இந்த முன்மாதிரியில் இணைக்கப்படவில்லை. இது ஒரு விளக்கப் பொத்தான் மட்டும்.", "Live human support is not connected in this prototype. This button is a placeholder.");
-});
-
-$("#pin-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const token = readToken();
-  if (!token) { showConsent(); return; }
-  const pin = $("#new-pin").value;
-  const currentPin = $("#current-pin").value;
-  const payload = { channel: "browser", browser_token: token, pin };
-  if (currentPin) payload.current_pin = currentPin;
-  try {
-    const response = await postJson("/api/pin", payload);
-    setMessage($("#pin-message"), response.text_ta, response.text_en);
-    $("#current-pin").value = "";
-    $("#new-pin").value = "";
-  } catch (error) {
-    if (!(error instanceof FlowHandled)) {
-      const friendly = error instanceof FriendlyError ? error : new FriendlyError("PIN-ஐ சேமிக்க முடியவில்லை.", "The PIN could not be saved.");
-      setMessage($("#pin-message"), friendly.textTa, friendly.textEn);
+  function resample(samples, sourceRate, targetRate = 16000) {
+    if (sourceRate === targetRate) return samples;
+    const ratio = sourceRate / targetRate;
+    const output = new Float32Array(Math.floor(samples.length / ratio));
+    for (let i = 0; i < output.length; i += 1) {
+      const start = Math.floor(i * ratio);
+      const end = Math.min(samples.length, Math.floor((i + 1) * ratio));
+      let sum = 0;
+      for (let j = start; j < end; j += 1) sum += samples[j];
+      output[i] = sum / Math.max(1, end - start);
     }
+    return output;
   }
-});
 
-$("#delete-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  if (!$("#confirm-delete").checked) {
-    setMessage($("#delete-message"), "நீக்குவதை உறுதிப்படுத்த பெட்டியைத் தேர்ந்தெடுக்கவும்.", "Tick the confirmation box to continue with deletion.");
-    return;
+  function encodeMono16kWav(buffers, sourceRate) {
+    const count = buffers.reduce((sum, part) => sum + part.length, 0);
+    const joined = new Float32Array(count);
+    let offset = 0;
+    for (const part of buffers) { joined.set(part, offset); offset += part.length; }
+    const samples = resample(joined, sourceRate, 16000);
+    const bytes = new ArrayBuffer(44 + samples.length * 2);
+    const view = new DataView(bytes);
+    const put = (at, value) => { for (let i = 0; i < value.length; i += 1) view.setUint8(at + i, value.charCodeAt(i)); };
+    put(0, "RIFF"); view.setUint32(4, 36 + samples.length * 2, true); put(8, "WAVE");
+    put(12, "fmt "); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true); view.setUint32(24, 16000, true); view.setUint32(28, 32000, true);
+    view.setUint16(32, 2, true); view.setUint16(34, 16, true); put(36, "data");
+    view.setUint32(40, samples.length * 2, true);
+    for (let i = 0; i < samples.length; i += 1) {
+      const sample = Math.max(-1, Math.min(1, samples[i]));
+      view.setInt16(44 + i * 2, sample < 0 ? sample * 32768 : sample * 32767, true);
+    }
+    return new Blob([bytes], { type: "audio/wav" });
   }
-  const token = readToken();
-  if (!token) { showConsent(); return; }
-  try {
-    const response = await postJson("/api/delete-my-data", {
-      channel: "browser",
-      browser_token: token,
-      pin: $("#delete-pin").value,
+
+  function finishCapture() {
+    if (!activeCapture || activeCapture.finished) return;
+    activeCapture.finished = true;
+    window.clearInterval(activeCapture.timer);
+    activeCapture.processor.disconnect();
+    activeCapture.source.disconnect();
+    activeCapture.mute.disconnect();
+    microphoneStream?.getTracks().forEach((track) => track.stop());
+    microphoneStream = null;
+    const blob = encodeMono16kWav(activeCapture.buffers, activeCapture.context.sampleRate);
+    const resolve = activeCapture.resolve;
+    const context = activeCapture.context;
+    activeCapture = null;
+    $("countdown").textContent = "";
+    context.close().catch(() => {});
+    resolve(blob);
+  }
+
+  async function captureAudio() {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!navigator.mediaDevices?.getUserMedia || !AudioContextClass) throw new Error(say("mic_permission"));
+    microphoneStream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+    const context = new AudioContextClass({ sampleRate: 16000 });
+    await context.resume();
+    const source = context.createMediaStreamSource(microphoneStream);
+    const processor = context.createScriptProcessor(4096, 1, 1);
+    const mute = context.createGain();
+    mute.gain.value = 0;
+    const buffers = [];
+    processor.onaudioprocess = (event) => buffers.push(new Float32Array(event.inputBuffer.getChannelData(0)));
+    source.connect(processor);
+    processor.connect(mute);
+    mute.connect(context.destination);
+    soundCue("listening");
+    setMicState("listening");
+    let seconds = 30;
+    $("countdown").textContent = say("countdown", { seconds });
+    const blobPromise = new Promise((resolve) => {
+      activeCapture = { context, source, processor, mute, buffers, resolve, finished: false, timer: null };
+      activeCapture.timer = window.setInterval(() => {
+        seconds -= 1;
+        if (seconds <= 0) finishCapture();
+        else $("countdown").textContent = say("countdown", { seconds });
+      }, 1000);
     });
-    setMessage($("#delete-message"), response.text_ta, response.text_en);
-    removeToken();
-    $("#delete-pin").value = "";
-    pendingToken = null;
-    window.setTimeout(() => showConsent(), 1200);
-  } catch (error) {
-    if (!(error instanceof FlowHandled)) {
-      const friendly = error instanceof FriendlyError ? error : new FriendlyError("தரவை நீக்க முடியவில்லை.", "The data could not be deleted.");
-      setMessage($("#delete-message"), friendly.textTa, friendly.textEn);
+    return blobPromise;
+  }
+
+  async function hasSpeech(blob) {
+    if (blob.size <= 44) return false;
+    const bytes = new DataView(await blob.arrayBuffer());
+    let peak = 0;
+    for (let offset = 44; offset + 1 < bytes.byteLength; offset += 2) {
+      peak = Math.max(peak, Math.abs(bytes.getInt16(offset, true) / 32768));
+    }
+    return peak > 0.004;
+  }
+
+  function numberText(value) {
+    if (value === null || value === undefined) return "";
+    const number = Number(value);
+    return Number.isFinite(number) ? new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 }).format(number) : String(value);
+  }
+
+  function renderFacts(facts) {
+    const list = $("fact-list");
+    list.replaceChildren();
+    let count = 0;
+    const rows = [
+      ["sold", "🛍️"], ["spent", "🧾"], ["owed_to_me", "💰"],
+    ];
+    for (const [kind, icon] of rows) {
+      for (const entry of facts?.[kind] || []) {
+        count += 1;
+        const item = document.createElement("li");
+        const heading = document.createElement("strong");
+        heading.innerHTML = `<span class="fact-icon" aria-hidden="true">${icon}</span>`;
+        heading.append(document.createTextNode(say(`fact_${kind}`)));
+        item.append(heading);
+        const fields = [];
+        for (const [key, label] of [["item", "label_item"], ["person", "label_person"], ["quantity", "label_quantity"], ["unit", "label_unit"], ["unit_price", "label_unit_price"], ["amount", "label_amount"]]) {
+          if (entry[key] !== null && entry[key] !== undefined && entry[key] !== "") {
+            fields.push(`${say(label)}: ${key.includes("price") || key === "amount" ? `₹${numberText(entry[key])}` : numberText(entry[key])}`);
+          }
+        }
+        const detail = document.createElement("p");
+        detail.textContent = fields.join(" · ");
+        item.append(detail);
+        list.append(item);
+      }
+    }
+    if (!count) {
+      const item = document.createElement("li");
+      item.textContent = say("no_facts");
+      list.append(item);
     }
   }
-});
 
-if (readToken()) showCallPage();
-else showConsent();
+  function renderDetails(data) {
+    const list = $("details-list");
+    list.replaceChildren();
+    const labels = {
+      stt: "timing_stt", extract: "timing_extract", save: "timing_save",
+      insight: "timing_insight", tts: "timing_tts", total: "timing_total",
+    };
+    for (const [key, value] of Object.entries(data.timings_ms || {})) {
+      const term = document.createElement("dt");
+      const description = document.createElement("dd");
+      term.textContent = say(labels[key] || "timing_total");
+      description.textContent = `${numberText(value)} ms`;
+      list.append(term, description);
+    }
+    const costTerm = document.createElement("dt");
+    const costValue = document.createElement("dd");
+    costTerm.textContent = say("cost");
+    costValue.textContent = `₹${numberText(data.estimated_cost_inr)}`;
+    list.append(costTerm, costValue);
+    const incompleteTerm = document.createElement("dt");
+    const incompleteValue = document.createElement("dd");
+    incompleteTerm.textContent = say("incomplete");
+    incompleteValue.textContent = numberText(data.incomplete_count || 0);
+    list.append(incompleteTerm, incompleteValue);
+  }
+
+  async function playReply(audioB64) {
+    if (!audioB64) {
+      setMicState("ready");
+      return;
+    }
+    if (replyAudio) URL.revokeObjectURL(replyAudio.src);
+    const raw = atob(audioB64);
+    const bytes = new Uint8Array(raw.length);
+    for (let index = 0; index < raw.length; index += 1) bytes[index] = raw.charCodeAt(index);
+    replyAudio = new Audio(URL.createObjectURL(new Blob([bytes], { type: "audio/wav" })));
+    setMicState("speaking");
+    replyAudio.onended = () => setMicState("ready");
+    try {
+      await replyAudio.play();
+      $("replay-audio").hidden = true;
+    } catch (_error) {
+      $("replay-audio").hidden = false;
+      setMicState("ready");
+    }
+  }
+
+  function showTurn(data) {
+    $("results").hidden = false;
+    $("transcript").textContent = data.transcript || "";
+    renderFacts(data.facts || {});
+    const insight = data.insight || {};
+    $("insight-text").textContent = insight.text || say("generic_error");
+    $("readback-status").textContent = "";
+    renderDetails(data);
+    if (insight.rule === "insufficient_data") $("insight-text").dataset.rule = "insufficient_data";
+    else delete $("insight-text").dataset.rule;
+  }
+
+  async function uploadTurn(blob) {
+    if (!await hasSpeech(blob)) throw new Error(say("empty_audio"));
+    const form = new FormData();
+    form.append("audio", blob, "saakh-note.wav");
+    form.append("browser_token", localStorage.getItem(TOKEN_KEY) || "");
+    form.append("language", language);
+    const response = await fetch("/api/turn", {
+      method: "POST", headers: requestHeaders(), body: form,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (response.status === 428 || data.needs_consent) {
+      showConsent(localError(data, "needs_consent"));
+      return;
+    }
+    if (!response.ok || data.ok === false) throw new Error(localError(data));
+    showTurn(data);
+    soundCue("success");
+    await playReply(data.audio_b64);
+  }
+
+  async function startTurn() {
+    if (!localStorage.getItem(TOKEN_KEY)) {
+      showConsent(say("needs_consent"));
+      return;
+    }
+    $("results").hidden = true;
+    $("replay-audio").hidden = true;
+    try {
+      const blob = await captureAudio();
+      if (activeCapture) finishCapture();
+      if (!await hasSpeech(blob)) throw new Error(say("empty_audio"));
+      setMicState("thinking");
+      $("countdown").textContent = "";
+      soundCue("thinking");
+      await uploadTurn(blob);
+    } catch (error) {
+      microphoneStream?.getTracks().forEach((track) => track.stop());
+      microphoneStream = null;
+      setMicState("ready");
+      $("state").textContent = error.message || say("generic_error");
+    }
+  }
+
+  async function submitPin(event) {
+    event.preventDefault();
+    const payload = {
+      channel: "browser", browser_token: localStorage.getItem(TOKEN_KEY),
+      pin: $("new-pin").value, current_pin: $("current-pin").value || null,
+    };
+    try {
+      const response = await requestJson("/api/pin", payload);
+      $("pin-status").textContent = response.text || say("generic_error");
+      $("pin-form").reset();
+    } catch (error) {
+      $("pin-status").textContent = error.message || say("generic_error");
+    }
+  }
+
+  async function submitDelete(event) {
+    event.preventDefault();
+    if (!window.confirm(say("delete_confirm"))) return;
+    try {
+      const response = await requestJson("/api/delete-my-data", {
+        channel: "browser", browser_token: localStorage.getItem(TOKEN_KEY),
+        pin: $("delete-pin").value,
+      });
+      localStorage.removeItem(TOKEN_KEY);
+      $("delete-status").textContent = response.text || say("generic_error");
+      $("delete-form").reset();
+      showConsent(say("consent_declined"));
+    } catch (error) {
+      $("delete-status").textContent = error.message || say("generic_error");
+    }
+  }
+
+  function init() {
+    fetch("/web/i18n.json").then((response) => response.json()).then((dictionary) => {
+      window.saakhStrings = dictionary;
+      for (const button of document.querySelectorAll("[data-language]")) {
+        button.addEventListener("click", () => activateLanguage(button.dataset.language));
+      }
+      $("hear-consent").addEventListener("click", speakConsent);
+      $("agree-consent").addEventListener("click", agreeToConsent);
+      $("decline-consent").addEventListener("click", declineConsent);
+      $("change-language").addEventListener("click", () => showPanel($("language-picker")));
+      $("mic-button").addEventListener("click", () => activeCapture ? finishCapture() : startTurn());
+      $("stop-button").addEventListener("click", finishCapture);
+      $("replay-audio").addEventListener("click", () => replyAudio?.play().catch(() => {}));
+      $("readback-yes").addEventListener("click", () => { $("readback-status").textContent = say("readback_confirmed"); });
+      $("readback-no").addEventListener("click", () => { $("readback-status").textContent = say("readback_not_correct"); });
+      $("talk-person").addEventListener("click", () => { $("person-message").textContent = say("person_placeholder"); });
+      $("pin-form").addEventListener("submit", submitPin);
+      $("delete-form").addEventListener("submit", submitDelete);
+      const saved = localStorage.getItem(LANGUAGE_KEY);
+      if (saved && LANGUAGE_CODES.includes(saved)) activateLanguage(saved);
+      else {
+        document.documentElement.lang = "en";
+        strings = dictionary["en-IN"];
+        applyLanguage("en-IN");
+        showPanel($("language-picker"));
+      }
+    }).catch(() => {
+      document.documentElement.lang = "en";
+      showPanel($("language-picker"));
+    });
+  }
+
+  init();
+  window.encodeMono16kWav = encodeMono16kWav;
+})();

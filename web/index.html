@@ -1,168 +1,118 @@
 <!doctype html>
-<html lang="ta">
+<html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#102a2a">
-  <title>சாக் | Saakh</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f3f7f6">
+  <title>Saakh</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Tamil:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Tamil:wght@400;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/web/styles.css">
-  <script src="/web/app.js" defer></script>
 </head>
 <body>
-  <a class="skip-link" href="#main">உள்ளடக்கத்திற்குச் செல்லவும் / Skip to content</a>
-  <main id="main" class="page-shell">
-    <header class="site-header">
-      <div>
-        <p class="brand-ta">சாக்</p>
-        <p class="brand-en">Saakh · வணிகக் குரல் உதவி</p>
+  <main class="page">
+    <section id="language-picker" class="panel" aria-labelledby="picker-title">
+      <h1 id="picker-title"></h1>
+      <p id="picker-help"></p>
+      <div class="language-options">
+        <button type="button" class="language-option" data-language="ta-IN" lang="ta">தமிழ்</button>
+        <button type="button" class="language-option" data-language="te-IN" lang="te">తెలుగు</button>
+        <button type="button" class="language-option" data-language="en-IN" lang="en">English</button>
       </div>
-      <span class="ai-badge" id="ai-disclosure">நான் ஒரு AI / I am an AI</span>
-    </header>
-
-    <section id="consent-panel" class="panel consent-panel" aria-labelledby="consent-title">
-      <p class="eyebrow">முதலில் ஒரு சிறிய விஷயம் / First, a quick note</p>
-      <h1 id="consent-title">உங்கள் தகவல், உங்கள் முடிவு</h1>
-      <p class="consent-ta" lang="ta">
-        வணக்கம், நான் சாக், ஒரு செயற்கை நுண்ணறிவு உதவியாளர். உங்களுக்கு உதவ, உங்கள் வணிகத்தைப் பற்றி நீங்கள் சொல்வதைச் சேமிப்பேன். உங்கள் பதிவை யார் பார்க்கலாம் என்பதை நீங்கள் மட்டுமே முடிவு செய்வீர்கள். எந்த நேரத்திலும் எல்லாவற்றையும் நீக்கச் சொல்லலாம். நீங்கள் ஒப்புக்கொண்டால், “ஆம்” என்று சொல்லுங்கள்.
-      </p>
-      <p class="consent-en" lang="en">
-        Hello, I am Saakh, an AI assistant. I will save what you tell me about your business so I can help you. Only you decide who sees your record. You can ask me to delete everything at any time. If you agree, please say yes.
-      </p>
-      <div class="button-row consent-actions">
-        <button id="consent-listen" class="button button-secondary" type="button" aria-label="தமிழில் ஒப்புதல் செய்தியைக் கேட்கவும், Hear the consent notice in Tamil">
-          🔊 ஒப்புதலைக் கேட்கவும் / Hear consent
-        </button>
-        <button id="consent-accept" class="button button-primary" type="button">
-          ஆம், ஒப்புக்கொள்கிறேன் / Yes, I agree
-        </button>
-        <button id="consent-decline" class="button button-secondary" type="button">
-          இல்லை / No
-        </button>
-      </div>
-      <p id="consent-status" class="message" role="status" aria-live="polite"></p>
     </section>
 
-    <section id="call-panel" class="panel call-panel" aria-labelledby="page-title" hidden>
-      <div class="simulator-layout">
-        <div class="phone-mock" id="phone-mock" aria-label="SIMULATED CALL, browser-only phone illustration">
-          <span class="sim-label">SIMULATED CALL</span>
-          <span class="phone-speaker" aria-hidden="true"></span>
-          <div class="phone-screen" aria-hidden="true">
-            <span class="phone-dot"></span>
-            <span>சாக் அழைப்பு</span>
-            <small>Browser demo only</small>
-          </div>
-          <div class="keypad" aria-hidden="true">
-            <span>1</span><span>2</span><span>3</span>
-            <span>4</span><span>5</span><span>6</span>
-            <span>7</span><span>8</span><span>9</span>
-          </div>
-          <span class="phone-home" aria-hidden="true"></span>
-        </div>
-        <div class="call-intro">
-          <p class="eyebrow">தினசரி வணிகக் குறிப்பு / Daily business note</p>
-          <h1 id="page-title">இன்றைய வணிகத்தைப் பேசுங்கள்</h1>
-          <p class="ai-line">நான் ஒரு AI உதவியாளர். உங்கள் வணிகக் குறிப்பை மட்டும் பகிருங்கள்.<br><span lang="en">I am an AI assistant. Share only your business note.</span></p>
-          <div class="example-box">
-            <strong>என்ன சொல்லலாம்? / What can I say?</strong>
-            <p lang="ta">“இன்று 25 இட்லி விற்றேன்; ஒவ்வொன்றும் ₹60. அரிசிக்கு ₹900 செலவிட்டேன்.”</p>
-            <p lang="en">“Today I sold 25 idlis at ₹60 each and spent ₹900 on rice.”</p>
-            <small>இது ஒரு மாதிரி வாக்கியம்; உங்கள் உண்மையான விவரங்களை மட்டும் சொல்லுங்கள். / Example only; say your own business details.</small>
-          </div>
-        </div>
+    <section id="consent-panel" class="panel" hidden aria-labelledby="consent-heading">
+      <h1 id="consent-heading"></h1>
+      <p id="consent-text" class="large-copy"></p>
+      <div class="button-row">
+        <button id="hear-consent" type="button" class="secondary-button"></button>
+        <button id="agree-consent" type="button" class="primary-button"></button>
+        <button id="decline-consent" type="button" class="secondary-button"></button>
       </div>
+      <p id="consent-status" class="status" role="status" aria-live="polite"></p>
+    </section>
 
-      <div class="call-controls">
-        <div id="state-region" class="state-region" role="status" aria-live="polite" aria-atomic="true">
-          <strong id="state-ta">பேசத் தயாராக உள்ளது</strong>
-          <span id="state-en">Ready to talk</span>
-        </div>
-        <div id="countdown-wrap" class="countdown-wrap" hidden>
-          <span>மீதமுள்ள நேரம் / Time left</span>
-          <strong id="countdown">00:30</strong>
-        </div>
-        <button id="mic-button" class="mic-button" type="button" aria-label="பேசத் தொடங்க மைக்ரோஃபோனை அழுத்தவும் / Press microphone to talk" aria-describedby="state-region helper-text">
-          <svg class="mic-icon" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
-            <rect x="18" y="5" width="12" height="25" rx="6"></rect>
-            <path d="M12 23v2a12 12 0 0 0 24 0v-2M24 37v7m-8 0h16"></path>
-          </svg>
-          <span id="action-label">பேசத் தொடங்கு / Start talking</span>
-        </button>
-        <p id="helper-text" class="helper-text" aria-live="polite">
-          ஒரு விற்பனை அல்லது செலவைச் சொல்லுங்கள். 30 விநாடியில் தானாக நிற்கும்.<br>
-          <span lang="en">Say a sale or expense. Recording stops automatically after 30 seconds.</span>
-        </p>
-        <p id="page-message" class="message" role="status" aria-live="polite"></p>
-      </div>
+    <section id="call-panel" class="panel" hidden aria-labelledby="ai-disclosure">
+      <header class="top-row">
+        <p id="ai-disclosure" class="ai-line"></p>
+        <button id="change-language" type="button" class="secondary-button"></button>
+      </header>
 
-      <section id="results" class="results" aria-labelledby="results-title" hidden>
-        <h2 id="results-title">நான் கேட்டது / What I heard</h2>
-        <div class="transcript-box">
-          <h3>உங்கள் சொற்கள் / Your words</h3>
-          <p id="transcript" class="transcript-text" lang="ta"></p>
+      <section class="simulator" aria-labelledby="simulated-call-label">
+        <p id="simulated-call-label" class="simulator-label"></p>
+        <div class="phone-mock" aria-hidden="true">
+          <div class="phone-screen"><span class="phone-speaker"></span><span class="phone-dot"></span></div>
+          <div class="phone-keypad"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="phone-home"></div>
         </div>
-
-        <div class="readback-box">
-          <h3>நான் கேட்ட வணிக விவரங்கள் சரியா? / Did I hear these business details correctly?</h3>
-          <div id="readback-facts" class="fact-list" aria-live="polite"></div>
-          <div class="button-row readback-actions">
-            <button id="readback-yes" class="button button-primary" type="button" aria-pressed="false">ஆம், சரி / Yes</button>
-            <button id="readback-no" class="button button-secondary" type="button" aria-pressed="false">இல்லை / No</button>
-          </div>
-          <p id="readback-message" class="message" role="status" aria-live="polite"></p>
-        </div>
-
-        <div id="insight-box" class="insight-box">
-          <p id="insufficient-note" class="insufficient-note" hidden></p>
-          <h3>சாக் சொல்வது / Saakh’s insight</h3>
-          <p id="insight-ta" class="insight-ta" lang="ta"></p>
-          <p id="insight-en" class="insight-en" lang="en"></p>
-          <button id="reply-again" class="button button-secondary" type="button" hidden>பதிலை மீண்டும் கேட்கவும் / Play reply again</button>
-          <details class="timing-details">
-            <summary>விவரங்கள் / Details</summary>
-            <ul id="timings-list"></ul>
-            <p id="cost-line"></p>
-            <p id="incomplete-line"></p>
-          </details>
-        </div>
+        <p id="simulator-description"></p>
       </section>
 
-      <div class="support-row">
-        <button id="person-help" class="button button-secondary" type="button">ஒருவரிடம் பேச வேண்டும் / Talk to a person</button>
-        <p id="person-help-message" class="message" role="status" aria-live="polite"></p>
+      <section class="example-box" aria-labelledby="guided-heading">
+        <h2 id="guided-heading"></h2>
+        <p id="guided-example"></p>
+      </section>
+
+      <p id="state" class="status" role="status" aria-live="polite"></p>
+      <p id="countdown" class="countdown" aria-live="polite"></p>
+      <button id="mic-button" class="mic-button" type="button">
+        <span class="mic-icon" aria-hidden="true">🎙</span>
+        <span id="mic-label"></span>
+      </button>
+      <button id="stop-button" class="secondary-button stop-button" type="button" hidden></button>
+
+      <section id="results" class="results" hidden aria-live="polite">
+        <article class="result-block">
+          <h2 id="transcript-heading"></h2>
+          <p id="transcript"></p>
+        </article>
+        <article class="result-block">
+          <h2 id="readback-heading"></h2>
+          <ul id="fact-list" class="fact-list"></ul>
+          <p id="readback-question"></p>
+          <div class="button-row">
+            <button id="readback-yes" type="button" class="primary-button"></button>
+            <button id="readback-no" type="button" class="secondary-button"></button>
+          </div>
+          <p id="readback-status" class="status" role="status" aria-live="polite"></p>
+        </article>
+        <article class="result-block insight-block">
+          <h2 id="insight-heading"></h2>
+          <p id="insight-text" class="large-copy"></p>
+          <button id="replay-audio" type="button" class="secondary-button" hidden></button>
+        </article>
+        <details id="details-panel">
+          <summary id="details-label"></summary>
+          <dl id="details-list" class="details-list"></dl>
+        </details>
+      </section>
+
+      <div class="bottom-actions">
+        <button id="talk-person" type="button" class="secondary-button"></button>
+        <p id="person-message" class="status" role="status" aria-live="polite"></p>
       </div>
 
-      <details class="privacy-tools">
-        <summary>தனிப்பட்ட அமைப்புகள் / Private settings</summary>
-        <form id="pin-form" class="settings-form">
-          <h2>PIN அமைக்கவும் அல்லது மாற்றவும் / Set or change PIN</h2>
-          <label for="current-pin">தற்போதைய PIN (மாற்றும்போது மட்டும்) / Current PIN (only when changing)</label>
-          <input id="current-pin" name="current_pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="current-password" aria-describedby="pin-help">
-          <label for="new-pin">புதிய 4 இலக்க PIN / New 4-digit PIN</label>
-          <input id="new-pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" minlength="4" maxlength="4" autocomplete="new-password" required>
-          <small id="pin-help">முதல் முறை அமைக்கும்போது தற்போதைய PIN-ஐ காலியாக விடவும். / Leave the current PIN blank only when setting one for the first time.</small>
-          <button class="button button-primary" type="submit">PIN சேமிக்கவும் / Save PIN</button>
-          <p id="pin-message" class="message" role="status" aria-live="polite"></p>
+      <details id="settings-panel" class="settings-panel">
+        <summary id="settings-heading"></summary>
+        <p id="pin-tip"></p>
+        <form id="pin-form" class="form-stack">
+          <label><span id="current-pin-label"></span><input id="current-pin" name="current_pin" inputmode="numeric" autocomplete="current-password" pattern="[0-9]{4}" maxlength="4"></label>
+          <label><span id="new-pin-label"></span><input id="new-pin" name="pin" required inputmode="numeric" autocomplete="new-password" pattern="[0-9]{4}" maxlength="4"></label>
+          <button id="save-pin" type="submit" class="primary-button"></button>
         </form>
-        <form id="delete-form" class="settings-form delete-form">
-          <h2>எனது தரவை நீக்கவும் / Delete my data</h2>
-          <p>இந்தச் செயல் உங்கள் சுயவிவரத்தையும் சேமித்த பதிவுகளையும் நீக்கும். / This removes your profile and saved records.</p>
-          <label for="delete-pin">உங்கள் 4 இலக்க PIN / Your 4-digit PIN</label>
-          <input id="delete-pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" minlength="4" maxlength="4" autocomplete="current-password" required>
-          <label class="check-label"><input id="confirm-delete" type="checkbox" required> நீக்க விரும்புகிறேன் / I want to delete</label>
-          <button class="button button-danger" type="submit">எல்லாவற்றையும் நீக்கு / Delete everything</button>
-          <p id="delete-message" class="message" role="status" aria-live="polite"></p>
+        <p id="pin-status" class="status" role="status" aria-live="polite"></p>
+        <hr>
+        <h3 id="delete-heading"></h3>
+        <p id="delete-warning"></p>
+        <form id="delete-form" class="form-stack">
+          <label><span id="delete-pin-label"></span><input id="delete-pin" name="pin" required inputmode="numeric" autocomplete="current-password" pattern="[0-9]{4}" maxlength="4"></label>
+          <button id="delete-button" type="submit" class="danger-button"></button>
         </form>
+        <p id="delete-status" class="status" role="status" aria-live="polite"></p>
       </details>
     </section>
-
-    <footer class="page-footer">
-      <p>உங்கள் குரல் பதிவு சேவைக்கு அனுப்பப்படும்; இந்த முன்மாதிரி ஒலிக்கோப்பைச் சேமிக்காது.<br><span lang="en">Your voice note is sent to the service; this prototype does not keep the audio file.</span></p>
-      <p>மடிக்கணினியில் localhost பயன்படுத்தவும். தொலைபேசிக்கு HTTPS தேவை.<br><span lang="en">Use localhost on a laptop. A phone browser needs HTTPS for the microphone.</span></p>
-    </footer>
   </main>
+  <script src="/web/app.js" defer></script>
 </body>
 </html>

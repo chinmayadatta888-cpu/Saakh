@@ -10,14 +10,17 @@ Open `http://localhost:8000` on the laptop. A phone browser needs HTTPS before i
 
 ## Laptop browser
 
-- [ ] Visit in a fresh browser profile. Confirm the Tamil consent notice is visible, the English text is underneath, and “Hear consent” speaks Tamil after a tap.
+- [ ] Visit in a fresh browser profile. Confirm the language picker shows தமிழ், తెలుగు, and English in native script.
+- [ ] Choose each language in turn. Confirm consent, AI disclosure, simulator labels, examples, controls, errors, read-back labels, and support placeholder all use only that chosen language.
+- [ ] Confirm the consent speech uses the chosen language after tapping Hear consent. Confirm declining consent creates no profile.
 - [ ] Choose “No”. Confirm the page says no profile was created and does not continue to recording.
-- [ ] Reload, accept consent, and confirm the call page opens. Check that the private browser token remains in local storage after reload.
-- [ ] Confirm the visible “I am an AI” notice and `SIMULATED CALL` keypad-phone drawing are clear.
+- [ ] Reload, accept consent, and confirm the call page opens in the saved language. Check that the private browser token and language remain in local storage after reload.
+- [ ] Change from one language to another. Confirm the founder's saved language changes without a PIN and no previous-language labels remain.
+- [ ] Confirm the localized AI notice and simulated keypad-phone label are clear. The English option must say `SIMULATED CALL`.
 - [ ] Tap the large microphone button and allow microphone access. Confirm the listening state, listening chime, visible countdown, stop button, thinking tone, and success cue.
-- [ ] Speak a short Tamil or Tamil-English business note. Confirm the upload is a mono, 16 kHz WAV in the browser network request and the server response shows transcript, read-back facts, insight, and timings.
+- [ ] Speak a short note in each selected language, including a mixed-language note. Confirm the upload is a mono, 16 kHz WAV and the insight text and audio stay in the selected language.
 - [ ] Leave the microphone running. Confirm it stops at 30 seconds and does not record longer.
-- [ ] Confirm returned Tamil speech starts after the tap that began the turn. If the browser blocks playback, confirm the replay button works after a tap.
+- [ ] Confirm returned speech uses the selected language and starts after the tap that began the turn. If the browser blocks playback, confirm the replay button works after a tap.
 - [ ] Try a silence or unclear note. Confirm the page tells the user exactly what short business sentence to say next and never displays a raw exception.
 - [ ] Confirm `insufficient_data` is presented as a request for more recorded business days, without new figures.
 - [ ] Open Details and confirm stage timings, estimated cost, and incomplete count are readable.
@@ -29,7 +32,7 @@ Open `http://localhost:8000` on the laptop. A phone browser needs HTTPS before i
 
 ## Phone browser over HTTPS
 
-- [ ] Open the hosted page over HTTPS and confirm the Tamil font, large controls, high contrast, and one-handed layout.
+- [ ] Open the hosted page over HTTPS. Test Tamil and Telugu fonts, language switching, large controls, high contrast, and the one-handed layout.
 - [ ] Test consent speech and buttons, microphone permission, recording, countdown, stop, and returned audio.
 - [ ] Rotate the phone and confirm the countdown and microphone control remain visible.
 - [ ] Deny microphone access once. Follow the page's browser-permission instructions and retry.

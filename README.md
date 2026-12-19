@@ -1,8 +1,12 @@
 # Saakh
 
-Saakh is a Tamil-first voice helper for small business owners. The prototype turns spoken business notes into facts and uses recorded numbers to make a simple, spoken insight.
+Saakh is a voice helper for small business owners in Tamil, Telugu, and English. The prototype turns spoken business notes into facts and uses recorded numbers to make a simple, spoken insight.
 
 The backend connects speech, structured records, local insights and spoken replies. The browser call page is a clearly labelled simulator; it does not place a real phone call.
+
+## Languages
+
+Choose Tamil (தமிழ்), Telugu (తెలుగు), or English on the first screen. Saakh keeps the chosen language for consent, page labels, error messages, insight text, and spoken replies, even when the note contains mixed languages. Use **Change language** at any time; it updates the saved preference without asking for a PIN. Tamil and Telugu use code-mix speech recognition by default; English uses the same-language transcription mode.
 
 ## Windows setup
 
@@ -45,6 +49,6 @@ Open `http://localhost:8000` for the browser call page. The phone simulator does
 - `POST /api/delete-my-data` deletes a profile and its saved records after PIN verification.
 - `GET /api/founders/{slug}/summary` returns only opted-in totals. Sharing is off by default.
 
-The turn response includes the transcript, extracted facts, the saved-entry count, a Tamil and English insight, reply audio, a summary link, stage timings, incomplete-record count, and an estimated cost. Cost estimates use configurable rates for speech recognition, extraction tokens, and speech synthesis. They are estimates from service usage and do not include taxes.
+The turn response includes the transcript, extracted facts, saved-entry count, one insight in the selected language with its calculated basis, reply audio, a summary link, stage timings, incomplete-record count, and an estimated cost. Cost estimates use configurable rates for speech recognition, extraction tokens, and speech synthesis. They are estimates from service usage and do not include taxes.
 
 Run the free tests with `.\venv\Scripts\python.exe -m unittest discover -s tests -q` from PowerShell.
