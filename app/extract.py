@@ -1,6 +1,6 @@
 import json
 import os
-from math import isfinite
+from math import ceil, isfinite
 
 from sarvamai import SarvamAI
 
@@ -78,10 +78,17 @@ def validate_facts(facts):
     return facts
 
 
-def extract(transcript: str, *, client=None) -> dict:
-    """Extract and validate business facts, retrying malformed output once."""
+def _usage_value(usage, name):
+    if isinstance(usage, dict):
+        return usage.get(name)
+    return getattr(usage, name, None)
+
+
+def extract_with_usage(transcript: str, *, client=None):
+    """Extract validated facts and the model token usage for cost reporting."""
     if client is None:
         client = SarvamAI(api_subscription_key=os.environ["SARVAM_API_KEY"])
+    input_tokens = output_tokens = 0
     for attempt in range(2):
         instruction = system
         if attempt:
@@ -102,12 +109,27 @@ def extract(transcript: str, *, client=None) -> dict:
                 },
             },
         )
+        usage = getattr(response, "usage", None)
+        input_count = _usage_value(usage, "prompt_tokens")
+        output_count = _usage_value(usage, "completion_tokens")
+        input_tokens += input_count if isinstance(input_count, int) else ceil(
+            (len(system) + len(transcript) + len(json.dumps(schema, ensure_ascii=False))) / 4
+        )
+        content = None
         try:
             content = response.choices[0].message.content
-            return validate_facts(json.loads(content))
+            output_tokens += output_count if isinstance(output_count, int) else ceil(len(content or "") / 4)
+            facts = validate_facts(json.loads(content))
+            return facts, {"input_tokens": input_tokens, "output_tokens": output_tokens}
         except (ValueError, TypeError, IndexError, AttributeError):
             continue
     raise ExtractionError("The speech service returned invalid business facts. Please try again.")
+
+
+def extract(transcript: str, *, client=None) -> dict:
+    """Extract and validate business facts, retrying malformed output once."""
+    facts, _usage = extract_with_usage(transcript, client=client)
+    return facts
 
 
 if __name__ == "__main__":

@@ -14,6 +14,10 @@ LOG = logging.getLogger(__name__)
 class TranscriptionError(RuntimeError):
     """The speech service could not transcribe the file."""
 
+    def __init__(self, message, *, status_code=None):
+        super().__init__(message)
+        self.status_code = status_code
+
 
 def transcribe_file(path, mode="codemix", *, client=None):
     """Return a transcript from a local audio file and log elapsed time."""
@@ -37,7 +41,10 @@ def transcribe_file(path, mode="codemix", *, client=None):
             403: "The speech service refused this request. Check service access.",
             400: "The speech service could not read this audio or request. Check the file format.",
         }
-        raise TranscriptionError(messages.get(exc.status_code, "Speech transcription failed. Please try again.")) from None
+        raise TranscriptionError(
+            messages.get(exc.status_code, "Speech transcription failed. Please try again."),
+            status_code=exc.status_code,
+        ) from None
     finally:
         elapsed = round((time.perf_counter() - started) * 1000)
         LOG.info("Speech transcription finished in %s ms, mode %s", elapsed, mode)
