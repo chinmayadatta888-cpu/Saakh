@@ -1,0 +1,111 @@
+import base64
+import io
+import tempfile
+import unittest
+import wave
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+from app import insight, store, tts
+from data.seed_demo import seed_demo
+
+
+def wav_b64(frames=b"\x01\x00" * 12, rate=22050):
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(rate)
+        wav.writeframes(frames)
+    return base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+def fake_client(*audios):
+    convert = Mock(side_effect=[SimpleNamespace(audios=[audio]) for audio in audios])
+    return SimpleNamespace(text_to_speech=SimpleNamespace(convert=convert))
+
+
+class TamilSpeechTests(unittest.TestCase):
+    def test_indian_number_formatting(self):
+        self.assertEqual(tts.format_numbers("₹12345.67 மற்றும் ₹1234567."),
+                         "₹12,345.67 மற்றும் ₹12,34,567.")
+        self.assertEqual(tts.format_numbers("₹1,23,456, 1234, 00012345"),
+                         "₹1,23,456, 1234, 00012345")
+
+    def test_chunks_preserve_words_and_limit(self):
+        text = "விற்பனை உயர்ந்தது. செலவையும் பார்க்கலாம். " * 130
+        chunks = tts.chunk_text(text)
+        self.assertGreater(len(chunks), 1)
+        self.assertTrue(all(0 < len(c) <= tts.MAX_CHARACTERS for c in chunks))
+        self.assertEqual(" ".join(chunks), text.strip())
+        self.assertEqual(tts.chunk_text("abc", limit=3), ["abc"])
+        with self.assertRaises(ValueError):
+            tts.chunk_text("abc", limit=0)
+
+    def test_long_unbroken_text_is_bounded(self):
+        chunks = tts.chunk_text("அ" * 5001)
+        self.assertEqual("".join(chunks), "அ" * 5001)
+        self.assertTrue(all(len(c) <= 2500 for c in chunks))
+
+    def test_speak_sends_explicit_tamil_voice_and_settings(self):
+        client = fake_client(wav_b64())
+        audio = tts.speak("நிலுவை ₹12345.", speaker="ratan", client=client)
+        self.assertTrue(base64.b64decode(audio).startswith(b"RIFF"))
+        opts = client.text_to_speech.convert.call_args.kwargs
+        self.assertEqual(opts["text"], "நிலுவை ₹12,345.")
+        self.assertEqual(opts["language_code"], "ta-IN")
+        self.assertEqual(opts["model"], "bulbul:v3")
+        self.assertEqual(opts["speaker"], "ratan")
+        self.assertEqual(opts["request_options"]["max_retries"], 0)
+
+    def test_chunk_audio_is_joined_as_one_wav(self):
+        first, second = b"\x01\x00" * 10, b"\x02\x00" * 15
+        client = fake_client(wav_b64(first), wav_b64(second))
+        result = tts.synthesize("அ" * 2501, client=client)
+        with wave.open(io.BytesIO(base64.b64decode(result["audio_b64"])), "rb") as wav:
+            self.assertEqual(wav.readframes(wav.getnframes()), first + second)
+        self.assertEqual(result["chunks"], 2)
+        self.assertEqual(result["characters"], 2501)
+        self.assertGreaterEqual(result["latency_ms"], 0)
+        self.assertEqual(client.text_to_speech.convert.call_count, 2)
+
+    def test_invalid_audio_is_reported(self):
+        for audio in ("not base64", base64.b64encode(b"not wav").decode("ascii")):
+            with self.subTest(audio=audio), self.assertRaises(ValueError):
+                tts.speak("வணக்கம்", client=fake_client(audio))
+        with self.assertRaises(ValueError):
+            tts._join_wavs([wav_b64(rate=16000), wav_b64(rate=22050)])
+        client = SimpleNamespace(text_to_speech=SimpleNamespace(
+            convert=Mock(return_value=SimpleNamespace(audios=[]))))
+        with self.assertRaises(ValueError):
+            tts.speak("வணக்கம்", client=client)
+
+    def test_invalid_inputs_do_not_call_service(self):
+        client = fake_client()
+        for text, voice, pace in (("", "ishita", 0.9), ("   ", "ishita", 0.9),
+                                  ("வணக்கம்", "unknown", 0.9), ("வணக்கம்", "ishita", 3)):
+            with self.subTest(text=text, voice=voice, pace=pace), self.assertRaises(ValueError):
+                tts.speak(text, speaker=voice, pace=pace, client=client)
+        client.text_to_speech.convert.assert_not_called()
+
+    def test_provider_error_propagates_without_retry(self):
+        convert = Mock(side_effect=RuntimeError("service unavailable"))
+        client = SimpleNamespace(text_to_speech=SimpleNamespace(convert=convert))
+        with self.assertRaises(RuntimeError):
+            tts.speak("வணக்கம்", client=client)
+        self.assertEqual(convert.call_count, 1)
+
+    def test_saved_insight_can_be_spoken_offline(self):
+        with tempfile.TemporaryDirectory() as temp, patch.object(store, "DB_PATH", Path(temp) / "demo.db"):
+            store.init_db()
+            founder = seed_demo("2026-12-18")["founder_id"]
+            result = insight.make_insight(founder, as_of="2026-12-18")
+            client = fake_client(wav_b64())
+            audio = tts.speak(result["text_ta"], client=client)
+            self.assertTrue(base64.b64decode(audio).startswith(b"RIFF"))
+            self.assertEqual(client.text_to_speech.convert.call_args.kwargs["text"], result["text_ta"])
+
+
+if __name__ == "__main__":
+    unittest.main()
