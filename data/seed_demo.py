@@ -5,7 +5,7 @@ import json
 from contextlib import closing
 from datetime import date, datetime, timedelta
 
-from app import store
+from app import chain, store
 
 DEMO_SLUG = "demo-meena"
 
@@ -40,6 +40,7 @@ def seed_demo(as_of=None):
                 (DEMO_SLUG, "Meena (synthetic demo)"),
             )
             founder_id = cursor.lastrowid
+        previous_hash = chain.GENESIS
 
         for offset in range(27, -1, -1):
             business_date = (day - timedelta(days=offset)).isoformat()
@@ -73,11 +74,21 @@ def seed_demo(as_of=None):
             if has_dues:
                 rows.append((founder_id, turn_id, business_date, "owed_to_me", None,
                              "Demo customer", None, None, None, 300))
+            chained_rows = []
+            for row in rows:
+                entry = {
+                    "founder_id": row[0], "entry_date": row[2], "entry_type": row[3],
+                    "item": row[4], "person": row[5], "quantity": row[6], "unit": row[7],
+                    "unit_price": row[8], "amount": row[9], "source": "seed_demo", "grade": "C",
+                }
+                digest = chain.entry_hash(previous_hash, entry)
+                chained_rows.append((*row, "seed_demo", "C", previous_hash, digest))
+                previous_hash = digest
             db.executemany(
                 "INSERT INTO entries (founder_id, turn_id, entry_date, entry_type, item, person, "
-                "quantity, unit, unit_price, amount, source, grade) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'seed_demo', 'C')",
-                rows,
+                "quantity, unit, unit_price, amount, source, grade, prev_hash, hash) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                chained_rows,
             )
         return {"founder_id": founder_id, "created": True}
 

@@ -4,6 +4,15 @@ CREATE TABLE IF NOT EXISTS founders (
     display_name TEXT NOT NULL,
     language TEXT DEFAULT 'ta-IN',
     is_demo INTEGER DEFAULT 0,
+    phone_hash TEXT,
+    browser_token_hash TEXT,
+    pin_hash TEXT,
+    pin_failed INTEGER NOT NULL DEFAULT 0,
+    pin_locked_until TEXT,
+    consent_at TEXT,
+    consent_version TEXT,
+    share_card INTEGER NOT NULL DEFAULT 0,
+    deleted_at TEXT,
     created_at TEXT DEFAULT (datetime('now'))
 );
 
@@ -32,6 +41,8 @@ CREATE TABLE IF NOT EXISTS entries (
     amount REAL,
     source TEXT DEFAULT 'self_reported',
     grade TEXT DEFAULT 'C',
+    prev_hash TEXT,
+    hash TEXT,
     created_at TEXT DEFAULT (datetime('now'))
 );
 
