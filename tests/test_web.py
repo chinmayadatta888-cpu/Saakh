@@ -33,6 +33,7 @@ class WebServeTests(unittest.TestCase):
             "consent-panel", "mic-button", "countdown", "fact-list", "readback-yes",
             "readback-no", "insight-text", "simulated-call-label", "Noto+Sans+Tamil",
             "Noto+Sans+Telugu", "talk-person", "settings-panel", "delete-form",
+            "conversation-log", "conversation-chips",
         ):
             with self.subTest(required=required):
                 self.assertIn(required, response.text)
@@ -44,6 +45,7 @@ class WebServeTests(unittest.TestCase):
         self.assertEqual(script.status_code, 200)
         self.assertIn("encodeMono16kWav", script.text)
         self.assertIn('form.append("language", language)', script.text)
+        self.assertIn("/api/converse", script.text)
         self.assertIn("setInterval", script.text)
         self.assertEqual(styles.status_code, 200)
         self.assertIn("prefers-reduced-motion", styles.text)

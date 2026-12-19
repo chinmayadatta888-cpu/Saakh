@@ -34,6 +34,15 @@ class ComputeTests(unittest.TestCase):
         self.assertEqual(action["rule"], "dues_high")
         self.assertEqual(action["share_pct"], 15)
 
+    def test_dues_paid_reduces_outstanding_by_person(self):
+        totals = compute.window_totals([
+            entry("owed_to_me", person="Ravi", amount=500),
+            entry("dues_paid", person="Ravi", amount=200),
+            entry("owed_to_me", person="Mala", amount=100),
+            entry("dues_paid", person="Someone else", amount=100),
+        ])
+        self.assertEqual(totals["dues"], 400)
+
     def test_margin_drop(self):
         previous = [entry("sold", quantity=10, unit_price=100), entry("spent", amount=200)]
         current = [entry("sold", quantity=10, unit_price=100), entry("spent", amount=400)]

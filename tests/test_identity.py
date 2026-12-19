@@ -88,9 +88,11 @@ class IdentityTests(unittest.TestCase):
                  "spent": [], "owed_to_me": []}
         turn_id, _count = store.save_turn_with_entries(founder_id, "test", "synthetic", "text", facts)
         store.save_insight(founder_id, turn_id, {"rule": "none"}, "பதிவுகளில் பெரிய மாற்றம் தெரியவில்லை.", "ta-IN")
+        store.create_conversation_session(founder_id, "ta-IN", "LISTEN", {})
+        store.create_open_thread(founder_id, "suggested_action", params={"suggestion": "record"})
         self.assertTrue(store.delete_founder(founder_id))
         with closing(store._connect()) as db:
-            for table in ("founders", "turns", "entries", "insights"):
+            for table in ("founders", "turns", "entries", "insights", "conversation_sessions", "open_threads"):
                 self.assertEqual(db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0], 0)
 
     def test_migration_preserves_existing_demo_rows_and_backfills_chain(self):
@@ -121,15 +123,19 @@ class IdentityTests(unittest.TestCase):
                 INSERT INTO entries (founder_id, turn_id, entry_date, entry_type,
                     item, quantity, unit_price, source, grade)
                     VALUES (1, 1, '2026-12-18', 'sold', 'tea', 2, 10, 'seed_demo', 'C');
+                INSERT INTO entries (founder_id, turn_id, entry_date, entry_type,
+                    person, amount, source, grade)
+                    VALUES (1, 1, '2026-12-18', 'owed_to_me', 'Ravi', 300, 'seed_demo', 'C');
                 INSERT INTO insights (founder_id, turn_id, rule, basis_json, text_ta, text_en)
                     VALUES (1, 1, 'none', '{"rule":"none"}', 'பழைய தமிழ் உரை', 'Old English text');
             """)
         store.init_db()
         self.assertEqual(store.get_founder_by_slug("demo-legacy")["is_demo"], 1)
         rows = store.list_entries(1)
-        self.assertEqual(len(rows), 1)
+        self.assertEqual(len(rows), 2)
         self.assertTrue(chain.verify_chain(rows))
         self.assertEqual(rows[0]["source"], "seed_demo")
+        self.assertEqual(len(store.list_open_threads(1)), 1)
         with closing(store._connect()) as db:
             insight_row = db.execute("SELECT text, language FROM insights WHERE founder_id = 1").fetchone()
         self.assertEqual(tuple(insight_row), ("பழைய தமிழ் உரை", "ta-IN"))

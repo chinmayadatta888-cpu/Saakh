@@ -10,6 +10,7 @@ from unittest.mock import patch
 import httpx
 
 from app import identity, main, store, stt
+from test_support import fake_clients, wav_bytes
 
 
 class ApiHarness:
@@ -82,6 +83,55 @@ class ApiTests(unittest.TestCase):
         })
         self.assertEqual(created.status_code, 200)
         self.assertTrue(created.json()["accepted"])
+
+    def test_converse_requires_consent_and_does_not_save_before_confirmation(self):
+        missing = self.client.post("/api/converse", json={"text": ""},
+                                   headers={"X-Saakh-Language": "en-IN"})
+        self.assertEqual(missing.status_code, 428)
+        self.assertIn("agree", missing.json()["text"].lower())
+        profile = self.create_browser_profile("en-IN")
+        clients = fake_clients()
+        previous = main.app.state.mentor_clients
+        main.app.state.mentor_clients = clients
+        try:
+            opening = self.client.post("/api/converse", json={
+                "browser_token": profile["browser_token"], "language": "en-IN", "text": "",
+            })
+            self.assertEqual(opening.status_code, 200, opening.text)
+            session_id = opening.json()["session_id"]
+            pending = self.client.post("/api/converse", json={
+                "browser_token": profile["browser_token"], "language": "en-IN",
+                "session_id": session_id, "text": "Synthetic shop note",
+            })
+            self.assertEqual(pending.json()["stage"], "CONFIRM")
+            self.assertTrue(pending.json()["facts_pending"])
+            founder = identity.identify_or_create("browser", browser_token=profile["browser_token"])
+            self.assertEqual(store.list_entries(founder["id"]), [])
+            saved = self.client.post("/api/converse", json={
+                "browser_token": profile["browser_token"], "language": "en-IN",
+                "session_id": session_id, "text": "Yes",
+            })
+            self.assertEqual(saved.json()["stage"], "INSIGHT")
+            self.assertEqual(saved.json()["saved_entry_count"], 3)
+            self.assertEqual(len(store.list_entries(founder["id"])), 3)
+        finally:
+            main.app.state.mentor_clients = previous
+
+    def test_converse_accepts_fake_transcription_from_multipart_audio(self):
+        profile = self.create_browser_profile("en-IN")
+        clients = fake_clients(transcript="Synthetic voice note")
+        previous = main.app.state.mentor_clients
+        main.app.state.mentor_clients = clients
+        try:
+            response = self.client.post("/api/converse", data={
+                "browser_token": profile["browser_token"], "language": "en-IN", "mode": "transcribe",
+            }, files={"audio": ("note.wav", wav_bytes(), "audio/wav")})
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual(response.json()["transcript"], "Synthetic voice note")
+            self.assertEqual(response.json()["stage"], "CONFIRM")
+            self.assertIn("stt", response.json()["timings_ms"])
+        finally:
+            main.app.state.mentor_clients = previous
 
     def test_missing_phone_hash_key_has_clear_setup_message_and_creates_no_profile(self):
         with patch.dict(os.environ, {"PHONE_HASH_KEY": "too-short"}):

@@ -9,6 +9,7 @@ FACTS = {
     "sold": [{"item": "meals", "quantity": 2, "unit_price": 50}],
     "spent": [{"item": "oil", "quantity": 1, "unit": "litre", "amount": 20}],
     "owed_to_me": [{"person": "Customer", "amount": 10}],
+    "dues_paid": [],
 }
 
 

@@ -6,7 +6,7 @@ from unittest.mock import Mock
 from app.extract import ExtractionError, extract, validate_facts
 
 FACTS = {"sold": [{"item": "tea", "quantity": 2, "unit_price": 10}],
-         "spent": [], "owed_to_me": []}
+         "spent": [], "owed_to_me": [], "dues_paid": []}
 
 
 def response(content):

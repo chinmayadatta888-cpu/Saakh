@@ -16,6 +16,12 @@ class ExtractSchemaTests(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, system)
 
+    def test_append_only_dues_payment_is_a_fact_type(self):
+        self.assertIn("dues_paid", schema["required"])
+        payment = schema["properties"]["dues_paid"]["items"]
+        self.assertEqual(set(payment["required"]), {"person", "amount"})
+        self.assertIn("prior debt", system)
+
 
 if __name__ == "__main__":
     unittest.main()

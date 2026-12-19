@@ -66,6 +66,16 @@ class StoreTests(unittest.TestCase):
             store.save_entries(self.founder_id, self.turn_id, facts, "2026-12-18")
         self.assertEqual(store.list_entries(self.founder_id), [])
 
+    def test_dues_paid_is_a_new_append_only_entry(self):
+        facts = {"sold": [], "spent": [], "owed_to_me": [],
+                 "dues_paid": [{"person": "Customer", "amount": 75}]}
+        count = store.save_entries(self.founder_id, self.turn_id, facts, "2026-12-19")
+        self.assertEqual(count, 1)
+        row = store.list_entries(self.founder_id)[0]
+        self.assertEqual((row["entry_type"], row["person"], row["amount"]),
+                         ("dues_paid", "Customer", 75))
+        self.assertIsNotNone(row["hash"])
+
     def test_date_range_and_turn_association(self):
         other = store.get_or_create_founder("demo-other", "Other", is_demo=True)
         with self.assertRaises(ValueError):

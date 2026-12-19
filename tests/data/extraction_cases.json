@@ -6,45 +6,45 @@
     "te-IN": [
       {
         "transcript": "ఈరోజు 100 భోజనాల ప్లేట్లు ఒక్కొక్కటి 50 రూపాయలకు అమ్మాను.",
-        "expected": {"sold": [{"item": "meals", "quantity": 100, "unit_price": 50}], "spent": [], "owed_to_me": []}
+        "expected": {"sold": [{"item": "meals", "quantity": 100, "unit_price": 50}], "spent": [], "owed_to_me": [], "dues_paid": []}
       },
       {
         "transcript": "నూనె 2 లీటర్లు వెయ్యి రూపాయలకు కొన్నాను.",
-        "expected": {"sold": [], "spent": [{"item": "oil", "quantity": 2, "unit": "litre", "amount": 1000}], "owed_to_me": []}
+        "expected": {"sold": [], "spent": [{"item": "oil", "quantity": 2, "unit": "litre", "amount": 1000}], "owed_to_me": [], "dues_paid": []}
       },
       {
         "transcript": "రెండు వందల టీ కప్పులు ఒక్కొక్కటి పది రూపాయలకు అమ్మాను.",
-        "expected": {"sold": [{"item": "tea", "quantity": 200, "unit_price": 10}], "spent": [], "owed_to_me": []}
+        "expected": {"sold": [{"item": "tea", "quantity": 200, "unit_price": 10}], "spent": [], "owed_to_me": [], "dues_paid": []}
       },
       {
         "transcript": "Ravi నాకు 300 రూపాయలు ఇవ్వాలి.",
-        "expected": {"sold": [], "spent": [], "owed_to_me": [{"person": "Ravi", "amount": 300}]}
+        "expected": {"sold": [], "spent": [], "owed_to_me": [{"person": "Ravi", "amount": 300}], "dues_paid": []}
       },
       {
         "transcript": "నిన్న 3 kg rice కొన్నాను for 150 rupees.",
-        "expected": {"sold": [], "spent": [{"item": "rice", "quantity": 3, "unit": "kg", "amount": 150}], "owed_to_me": []}
+        "expected": {"sold": [], "spent": [{"item": "rice", "quantity": 3, "unit": "kg", "amount": 150}], "owed_to_me": [], "dues_paid": []}
       }
     ],
     "en-IN": [
       {
         "transcript": "I sold one hundred meal plates at fifty rupees each.",
-        "expected": {"sold": [{"item": "meals", "quantity": 100, "unit_price": 50}], "spent": [], "owed_to_me": []}
+        "expected": {"sold": [{"item": "meals", "quantity": 100, "unit_price": 50}], "spent": [], "owed_to_me": [], "dues_paid": []}
       },
       {
         "transcript": "I bought two litres of oil for one thousand rupees.",
-        "expected": {"sold": [], "spent": [{"item": "oil", "quantity": 2, "unit": "litre", "amount": 1000}], "owed_to_me": []}
+        "expected": {"sold": [], "spent": [{"item": "oil", "quantity": 2, "unit": "litre", "amount": 1000}], "owed_to_me": [], "dues_paid": []}
       },
       {
         "transcript": "I sold two hundred cups of tea for ten rupees each.",
-        "expected": {"sold": [{"item": "tea", "quantity": 200, "unit_price": 10}], "spent": [], "owed_to_me": []}
+        "expected": {"sold": [{"item": "tea", "quantity": 200, "unit_price": 10}], "spent": [], "owed_to_me": [], "dues_paid": []}
       },
       {
         "transcript": "Ravi still owes me 300 rupees.",
-        "expected": {"sold": [], "spent": [], "owed_to_me": [{"person": "Ravi", "amount": 300}]}
+        "expected": {"sold": [], "spent": [], "owed_to_me": [{"person": "Ravi", "amount": 300}], "dues_paid": []}
       },
       {
         "transcript": "Ninna I sold twelve plates at 40 rupees each.",
-        "expected": {"sold": [{"item": "meals", "quantity": 12, "unit_price": 40}], "spent": [], "owed_to_me": []}
+        "expected": {"sold": [{"item": "meals", "quantity": 12, "unit_price": 40}], "spent": [], "owed_to_me": [], "dues_paid": []}
       }
     ]
   }
