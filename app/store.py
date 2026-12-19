@@ -29,6 +29,7 @@ def init_db():
         db.execute("BEGIN IMMEDIATE")
         founder_columns = {row[1] for row in db.execute("PRAGMA table_info(founders)")}
         founder_additions = {
+            "language": "TEXT NOT NULL DEFAULT 'ta-IN'",
             "phone_hash": "TEXT", "browser_token_hash": "TEXT", "pin_hash": "TEXT",
             "pin_failed": "INTEGER NOT NULL DEFAULT 0", "pin_locked_until": "TEXT",
             "consent_at": "TEXT", "consent_version": "TEXT",
@@ -37,6 +38,16 @@ def init_db():
         for name, definition in founder_additions.items():
             if name not in founder_columns:
                 db.execute(f"ALTER TABLE founders ADD COLUMN {name} {definition}")
+        insight_columns = {row[1] for row in db.execute("PRAGMA table_info(insights)")}
+        if "text" not in insight_columns:
+            db.execute("ALTER TABLE insights ADD COLUMN text TEXT")
+        if "language" not in insight_columns:
+            db.execute("ALTER TABLE insights ADD COLUMN language TEXT NOT NULL DEFAULT 'ta-IN'")
+        if {"text_ta", "text_en"}.issubset(insight_columns):
+            db.execute(
+                "UPDATE insights SET text = COALESCE(text, text_ta, text_en, '') "
+                "WHERE text IS NULL"
+            )
         entry_columns = {row[1] for row in db.execute("PRAGMA table_info(entries)")}
         for name in ("prev_hash", "hash"):
             if name not in entry_columns:
@@ -79,6 +90,16 @@ def get_founder_by_slug(slug: str):
     with closing(_connect()) as db:
         row = db.execute("SELECT * FROM founders WHERE slug = ? AND deleted_at IS NULL", (slug,)).fetchone()
         return dict(row) if row is not None else None
+
+
+def set_founder_language(founder_id: int, language: str) -> bool:
+    """Update the preferred reply language; this action does not require a PIN."""
+    with closing(_connect()) as db, db:
+        cursor = db.execute(
+            "UPDATE founders SET language = ? WHERE id = ? AND deleted_at IS NULL",
+            (language, founder_id),
+        )
+        return cursor.rowcount == 1
 
 
 def record_consent(founder_id: int, *, version="v1"):
@@ -230,9 +251,9 @@ def list_entries(
 
 
 def save_insight(
-    founder_id: int, turn_id: int | None, basis: dict, text_ta: str, text_en: str
+    founder_id: int, turn_id: int | None, basis: dict, text: str, language: str
 ) -> int:
-    """Save the selected action and its wording, returning the insight ID."""
+    """Save one localized, deterministic action explanation."""
     with closing(_connect()) as db, db:
         if turn_id is not None:
             turn = db.execute(
@@ -241,9 +262,9 @@ def save_insight(
             if turn is None:
                 raise ValueError("The turn does not belong to this founder.")
         cursor = db.execute(
-            "INSERT INTO insights (founder_id, turn_id, rule, basis_json, text_ta, text_en) "
+            "INSERT INTO insights (founder_id, turn_id, rule, basis_json, text, language) "
             "VALUES (?, ?, ?, ?, ?, ?)",
-            (founder_id, turn_id, basis["rule"], json.dumps(basis, ensure_ascii=False), text_ta, text_en),
+            (founder_id, turn_id, basis["rule"], json.dumps(basis, ensure_ascii=False), text, language),
         )
         return cursor.lastrowid
 

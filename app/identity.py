@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from app import store
+from app.i18n import get_language
 
 CONSENT_VERSION = "v1"
 PIN_MAX_ATTEMPTS = 5
@@ -78,7 +79,8 @@ def new_browser_token():
 
 
 def _public_founder(row):
-    return {"id": row["id"], "slug": row["slug"], "is_demo": bool(row["is_demo"])}
+    return {"id": row["id"], "slug": row["slug"], "is_demo": bool(row["is_demo"]),
+            "language": row["language"] or "ta-IN"}
 
 
 def identify_or_create(
@@ -88,8 +90,11 @@ def identify_or_create(
     *,
     consent=False,
     display_name="New founder",
+    language=None,
 ):
     """Find a consented founder, or create one only after explicit consent."""
+    if language is not None:
+        get_language(language)
     if channel == "browser":
         identity_hash = token_hash(browser_token)
         column = "browser_token_hash"
@@ -106,6 +111,9 @@ def identify_or_create(
                     raise ConsentRequired("Consent is required before this profile can be used.")
                 store.record_consent(row["id"], version=CONSENT_VERSION)
                 row = db.execute("SELECT * FROM founders WHERE id = ?", (row["id"],)).fetchone()
+            if language is not None:
+                store.set_founder_language(row["id"], language)
+                row = db.execute("SELECT * FROM founders WHERE id = ?", (row["id"],)).fetchone()
             return _public_founder(row)
     if not consent:
         raise ConsentRequired("Consent is required before a profile can be created.")
@@ -114,9 +122,9 @@ def identify_or_create(
     try:
         with store.closing(store._connect()) as db, db:
             cursor = db.execute(
-                f"INSERT INTO founders (slug, display_name, {column}, consent_at, consent_version) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (slug, display_name[:80], identity_hash, consent_at, CONSENT_VERSION),
+                f"INSERT INTO founders (slug, display_name, {column}, consent_at, consent_version, language) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (slug, display_name[:80], identity_hash, consent_at, CONSENT_VERSION, language or "ta-IN"),
             )
             row = db.execute("SELECT * FROM founders WHERE id = ?", (cursor.lastrowid,)).fetchone()
             return _public_founder(row)
@@ -131,6 +139,9 @@ def identify_or_create(
                 if not consent:
                     raise ConsentRequired("Consent is required before this profile can be used.")
                 store.record_consent(row["id"], version=CONSENT_VERSION)
+                row = db.execute("SELECT * FROM founders WHERE id = ?", (row["id"],)).fetchone()
+            if language is not None:
+                store.set_founder_language(row["id"], language)
                 row = db.execute("SELECT * FROM founders WHERE id = ?", (row["id"],)).fetchone()
             return _public_founder(row)
 

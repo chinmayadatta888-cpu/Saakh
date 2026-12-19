@@ -52,7 +52,7 @@ CREATE TABLE IF NOT EXISTS insights (
     turn_id INTEGER REFERENCES turns(id),
     rule TEXT NOT NULL,
     basis_json TEXT NOT NULL,
-    text_ta TEXT,
-    text_en TEXT,
+    text TEXT NOT NULL,
+    language TEXT NOT NULL DEFAULT 'ta-IN',
     created_at TEXT DEFAULT (datetime('now'))
 );
