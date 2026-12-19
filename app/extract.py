@@ -33,7 +33,10 @@ schema = {
 
 system = (
     "You extract a small shop owner's daily business facts from a spoken transcript "
-    "(Tamil, English or mixed). Amounts are in rupees. Extract ONLY what was said. "
+    "(Tamil, Telugu, English, or mixed across these languages). Amounts are in rupees. "
+    "Extract ONLY what was said. Convert spoken number words to digits in all three languages, "
+    "including Tamil nooru (100), irunooru (200), aayiram (1000); Telugu vanda (100), "
+    "rendu vandalu (200), veyyi (1000); and English hundred and thousand. "
     "If a number was not stated, use null. Never guess or calculate totals. "
     "For sold items, unit_price is the stated price per unit. For spent items, "
     "quantity and unit describe the purchase and amount is the total paid. "
