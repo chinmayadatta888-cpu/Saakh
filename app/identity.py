@@ -28,6 +28,10 @@ class IdentityError(ValueError):
     pass
 
 
+class IdentityConfigurationError(IdentityError):
+    pass
+
+
 class InvalidPin(IdentityError):
     pass
 
@@ -54,7 +58,7 @@ def normalise_phone(raw):
 def _hash_key():
     key = os.environ.get("PHONE_HASH_KEY", "")
     if len(key.encode("utf-8")) < 32:
-        raise IdentityError("PHONE_HASH_KEY must contain at least 32 characters.")
+        raise IdentityConfigurationError("PHONE_HASH_KEY must contain at least 32 characters.")
     return key.encode("utf-8")
 
 

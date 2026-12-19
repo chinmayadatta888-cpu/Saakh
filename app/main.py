@@ -97,6 +97,17 @@ async def identity_error_handler(_request: Request, _exc: identity.IdentityError
                            "சுயவிவரக் கோரிக்கையைப் பயன்படுத்த முடியவில்லை. விவரங்களைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.")
 
 
+@app.exception_handler(identity.IdentityConfigurationError)
+async def identity_configuration_error_handler(
+    _request: Request, _exc: identity.IdentityConfigurationError
+):
+    return _error_response(
+        503,
+        "The profile security key is missing or too short. Check PHONE_HASH_KEY in the local settings; it must be at least 32 characters, then restart the server.",
+        "சுயவிவரப் பாதுகாப்பு அமைப்பு இல்லை அல்லது போதுமான நீளமில்லை. உள்ளூர் அமைப்பில் PHONE_HASH_KEY குறைந்தது 32 எழுத்துகள் உள்ளதா எனச் சரிபார்த்து சேவையகத்தை மீண்டும் தொடங்கவும்.",
+    )
+
+
 @app.exception_handler(stt.TranscriptionError)
 async def transcription_error_handler(_request: Request, exc: stt.TranscriptionError):
     status = exc.status_code if exc.status_code in (400, 402, 403) else 502

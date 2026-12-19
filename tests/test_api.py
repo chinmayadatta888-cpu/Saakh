@@ -80,6 +80,17 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(created.status_code, 200)
         self.assertTrue(created.json()["accepted"])
 
+    def test_missing_phone_hash_key_has_clear_setup_message_and_creates_no_profile(self):
+        with patch.dict(os.environ, {"PHONE_HASH_KEY": "too-short"}):
+            response = self.client.post("/api/consent", json={
+                "channel": "browser", "browser_token": identity.new_browser_token(), "consent": True,
+            })
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("PHONE_HASH_KEY", response.json()["text_en"])
+        self.assertIn("PHONE_HASH_KEY", response.json()["text_ta"])
+        with closing(store._connect()) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM founders").fetchone()[0], 0)
+
     def test_402_and_403_are_mapped_to_bilingual_messages(self):
         profile = self.create_browser_profile()
         for status, expected in ((402, 402), (403, 403)):

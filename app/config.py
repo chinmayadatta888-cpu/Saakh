@@ -7,11 +7,24 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
-_configured_environment = {
-    name: os.environ[name]
-    for name in ("SARVAM_API_KEY", "PHONE_HASH_KEY", "ADMIN_TOKEN")
-    if os.environ.get(name)
-}
+
+
+def preserved_environment(environment):
+    """Keep valid process settings, but never let a short hash key mask .env."""
+    configured = {
+        name: environment[name]
+        for name in ("SARVAM_API_KEY", "PHONE_HASH_KEY", "ADMIN_TOKEN")
+        if environment.get(name)
+    }
+    phone_key = configured.get("PHONE_HASH_KEY")
+    if phone_key and len(phone_key.encode("utf-8")) < 32:
+        configured.pop("PHONE_HASH_KEY")
+    return configured
+
+
+_configured_environment = preserved_environment(os.environ)
+if os.environ.get("PHONE_HASH_KEY") and "PHONE_HASH_KEY" not in _configured_environment:
+    os.environ.pop("PHONE_HASH_KEY", None)
 load_dotenv(PROJECT_DIR / ".env", override=True)
 os.environ.update(_configured_environment)
 
