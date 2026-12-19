@@ -109,7 +109,10 @@ def main():
                     spent_estimate += live["estimated_cost_inr"]
                     print(f"{language} {reply['stage']}: {text}")
                     mode = "fake TTS" if args.dry_run else "live TTS"
-                    print(f"  {mode} {live['latency_ms']} ms; estimated ₹{live['estimated_cost_inr']:.2f}")
+                    timings = {key: value for key, value in reply["timings_ms"].items()
+                               if key not in {"tts", "total"}}
+                    timings[mode.replace(" ", "_") + "_ms"] = live["latency_ms"]
+                    print(f"  timings_ms={timings}; estimated ₹{live['estimated_cost_inr']:.2f}")
             if spent_estimate >= BUDGET_INR:
                 raise SystemExit("The live estimate reached the ₹10 cap; stop and review the billable usage.")
             label = "offline estimate; no live requests" if args.dry_run else "six live TTS replies"
