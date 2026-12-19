@@ -2,7 +2,7 @@
 
 Saakh is a Tamil-first voice helper for small business owners. The prototype turns spoken business notes into facts and uses recorded numbers to make a simple, spoken insight.
 
-The backend now connects speech, structured records, local insights and spoken replies. The browser experience is still planned.
+The backend connects speech, structured records, local insights and spoken replies. The browser call page is a clearly labelled simulator; it does not place a real phone call.
 
 ## Windows setup
 
@@ -19,10 +19,10 @@ Set-Location D:\saakh
 
 - The demo founder and four weeks of business records are made up.
 - Most automated tests use made-up records and simulated service responses.
-- The call simulator is planned to imitate a phone call in the browser.
+- The browser keypad and ringing animation are a simulated call, not a real telephone connection.
 - Mock corroboration is planned to demonstrate a second source confirming a record.
 - Local test boards and their saved example runs are outside the application source.
-- The complete browser and phone experience is still planned.
+- Phone microphone use requires HTTPS. Laptop microphone use works on `localhost`.
 
 ## Run the API
 
@@ -34,6 +34,8 @@ Set-Location D:\saakh
 ```
 
 The API runs at `http://127.0.0.1:8000`. Interactive endpoint details are available at `/docs`.
+
+Open `http://localhost:8000` for the browser call page. The phone simulator does not place real calls. See `docs/phase7_checklist.md` for laptop and phone checks and the microphone permission cases.
 
 - `GET /health` checks that the API is running.
 - `POST /api/consent` records consent before Saakh creates a profile.
