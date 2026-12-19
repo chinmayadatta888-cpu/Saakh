@@ -54,6 +54,13 @@
         <p id="guided-example"></p>
       </section>
 
+      <section class="conversation-box" aria-labelledby="conversation-heading">
+        <h2 id="conversation-heading"></h2>
+        <div id="conversation-log" class="conversation-log" role="log" aria-live="polite" aria-relevant="additions"></div>
+        <p id="chips-label" class="chips-label"></p>
+        <div id="conversation-chips" class="conversation-chips" role="group" aria-label=""></div>
+      </section>
+
       <p id="state" class="status" role="status" aria-live="polite"></p>
       <p id="countdown" class="countdown" aria-live="polite"></p>
       <button id="mic-button" class="mic-button" type="button">
@@ -63,7 +70,7 @@
       <button id="stop-button" class="secondary-button stop-button" type="button" hidden></button>
 
       <section id="results" class="results" hidden aria-live="polite">
-        <article class="result-block">
+        <article id="readback-block" class="result-block" hidden>
           <h2 id="transcript-heading"></h2>
           <p id="transcript"></p>
         </article>

@@ -1,6 +1,6 @@
 # Saakh
 
-Saakh is a voice helper for small business owners in Tamil, Telugu, and English. The prototype turns spoken business notes into facts and uses recorded numbers to make a simple, spoken insight.
+Saakh is a voice helper for small business owners in Tamil, Telugu, and English. Its mentor mode guides a short business conversation, reads facts back for confirmation, and explains only what the saved business records support.
 
 The backend connects speech, structured records, local insights and spoken replies. The browser call page is a clearly labelled simulator; it does not place a real phone call.
 
@@ -43,12 +43,17 @@ Open `http://localhost:8000` for the browser call page. The phone simulator does
 
 - `GET /health` checks that the API is running.
 - `POST /api/consent` records consent before Saakh creates a profile.
-- `POST /api/turn` accepts a short audio clip for a consented browser profile.
+- `POST /api/converse` accepts text or a short audio clip and guides one step of a conversation. Facts stay pending until the founder confirms them.
+- `POST /api/turn` is the internal record-and-insight engine; the conversation page uses `/api/converse` for read-back before saving.
 - `POST /api/turn_text` accepts a transcript for a consented caller profile.
 - `POST /api/pin` sets a four-digit PIN. Changing a PIN requires the current PIN.
 - `POST /api/delete-my-data` deletes a profile and its saved records after PIN verification.
 - `GET /api/founders/{slug}/summary` returns only opted-in totals. Sharing is off by default.
 
-The turn response includes the transcript, extracted facts, saved-entry count, one insight in the selected language with its calculated basis, reply audio, a summary link, stage timings, incomplete-record count, and an estimated cost. Cost estimates use configurable rates for speech recognition, extraction tokens, and speech synthesis. They are estimates from service usage and do not include taxes.
+The conversation response includes the session stage, localized reply, reply audio, tap-to-answer chips, pending facts where applicable, and timings. After confirmation, entries are appended with grade C and a hash chain. See `docs/demo_conversation.md` for synthetic scripts in all three languages and `docs/phase7_checklist.md` for manual browser checks. Cost estimates use configured speech and extraction rates; they are estimates and do not include taxes.
 
 Run the free tests with `.\venv\Scripts\python.exe -m unittest discover -s tests -q` from PowerShell.
+
+## Optional live mentor voice check
+
+Preview the scripted replies without a network call by running `.\venv\Scripts\python.exe -m scripts.live_mentor_demo --dry-run`. After revoking the previously exposed service key and replacing it only in the private local environment, run `.\venv\Scripts\python.exe -m scripts.live_mentor_demo --key-rotated`. The live check uses fake local speech recognition and synthetic extraction, then makes six live speech-synthesis requests: two replies in each supported language. The script estimates each request and stops before the estimated total would reach ₹10. It writes only to a temporary database and never confirms or saves the pending synthetic facts.

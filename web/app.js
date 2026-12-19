@@ -11,6 +11,7 @@
   let activeCapture = null;
   let replyAudio = null;
   let microphoneStream = null;
+  let sessionId = null;
 
   function showPanel(panel) {
     for (const item of panels) item.hidden = item !== panel;
@@ -56,6 +57,7 @@
     document.documentElement.dataset.language = code;
     const visibleMap = [
       ["picker-title", "picker_title"], ["picker-help", "picker_help"],
+      ["conversation-heading", "conversation_heading"], ["chips-label", "chips_label"],
       ["consent-heading", "consent_heading"], ["consent-text", "consent"],
       ["hear-consent", "hear_consent"], ["agree-consent", "agree"],
       ["decline-consent", "decline"], ["ai-disclosure", "ai_disclosure"],
@@ -78,6 +80,7 @@
     $("stop-button").textContent = say("stop_recording");
     $("stop-button").setAttribute("aria-label", say("stop_recording"));
     $("talk-person").setAttribute("aria-label", say("talk_person"));
+    $("conversation-chips").setAttribute("aria-label", say("chips_aria"));
     $("current-pin").setAttribute("aria-label", say("current_pin"));
     $("new-pin").setAttribute("aria-label", say("new_pin"));
     $("delete-pin").setAttribute("aria-label", say("delete_pin"));
@@ -113,6 +116,7 @@
       if (profile.browser_token) localStorage.setItem(TOKEN_KEY, profile.browser_token);
       showPanel($("call-panel"));
       setMicState("ready");
+      await beginConversation();
     } catch (error) {
       showConsent(error.message || say("generic_error"));
     }
@@ -129,6 +133,7 @@
       localStorage.setItem(TOKEN_KEY, profile.browser_token);
       showPanel($("call-panel"));
       setMicState("ready");
+      await beginConversation();
     } catch (error) {
       $("consent-status").textContent = error.message || say("generic_error");
     } finally {
@@ -306,7 +311,7 @@
     list.replaceChildren();
     let count = 0;
     const rows = [
-      ["sold", "🛍️"], ["spent", "🧾"], ["owed_to_me", "💰"],
+      ["sold", "🛍️"], ["spent", "🧾"], ["owed_to_me", "💰"], ["dues_paid", "✅"],
     ];
     for (const [kind, icon] of rows) {
       for (const entry of facts?.[kind] || []) {
@@ -394,24 +399,142 @@
     else delete $("insight-text").dataset.rule;
   }
 
-  async function uploadTurn(blob) {
-    if (!await hasSpeech(blob)) throw new Error(say("empty_audio"));
-    const form = new FormData();
-    form.append("audio", blob, "saakh-note.wav");
-    form.append("browser_token", localStorage.getItem(TOKEN_KEY) || "");
-    form.append("language", language);
-    const response = await fetch("/api/turn", {
-      method: "POST", headers: requestHeaders(), body: form,
+  function addBubble(role, text, audioB64 = "") {
+    if (!text) return;
+    const bubble = document.createElement("article");
+    bubble.className = "conversation-bubble " + (role === "you" ? "bubble-you" : "bubble-saakh");
+    bubble.setAttribute("aria-label", say(role === "you" ? "speaker_you" : "speaker_saakh") + ": " + text);
+    const speaker = document.createElement("strong");
+    speaker.className = "bubble-speaker";
+    speaker.textContent = say(role === "you" ? "speaker_you" : "speaker_saakh");
+    const content = document.createElement("p");
+    content.textContent = text;
+    bubble.append(speaker, content);
+    if (role === "saakh" && audioB64) {
+      const replay = document.createElement("button");
+      replay.type = "button";
+      replay.className = "secondary-button bubble-replay";
+      replay.textContent = say("replay_audio");
+      replay.setAttribute("aria-label", say("replay_audio"));
+      replay.addEventListener("click", () => {
+        const raw = atob(audioB64);
+        const bytes = new Uint8Array(raw.length);
+        for (let index = 0; index < raw.length; index += 1) bytes[index] = raw.charCodeAt(index);
+        const player = new Audio(URL.createObjectURL(new Blob([bytes], { type: "audio/wav" })));
+        player.addEventListener("ended", () => URL.revokeObjectURL(player.src), { once: true });
+        player.play().catch(() => {});
+      });
+      bubble.append(replay);
+    }
+    $("conversation-log").append(bubble);
+    bubble.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+
+  function renderChips(chips) {
+    const container = $("conversation-chips");
+    container.replaceChildren();
+    for (const chip of chips || []) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "chip-button secondary-button";
+      button.textContent = chip.text;
+      button.dataset.chipId = chip.id;
+      button.addEventListener("click", () => sendConversationText(chip.text));
+      container.append(button);
+    }
+  }
+
+  async function handleConversation(data) {
+    if (data.session_id) sessionId = data.session_id;
+    if (data.transcript) addBubble("you", data.transcript);
+    addBubble("saakh", data.reply_text || say("generic_error"), data.audio_b64 || "");
+    renderChips(data.chips || []);
+    if (data.facts_pending) {
+      $("results").hidden = false;
+      $("readback-block").hidden = false;
+      $("transcript").textContent = data.transcript || "";
+      renderFacts(data.facts_pending);
+      $("readback-status").textContent = "";
+    } else {
+      $("readback-block").hidden = true;
+    }
+    if (data.discarded) $("results").hidden = true;
+    if (data.insight) {
+      $("results").hidden = false;
+      $("insight-text").textContent = data.insight.text || data.reply_text;
+      if (data.insight.rule === "insufficient_data") $("insight-text").dataset.rule = "insufficient_data";
+      else delete $("insight-text").dataset.rule;
+    }
+    renderDetails({
+      timings_ms: data.timings_ms || {}, estimated_cost_inr: data.estimated_cost_inr || 0,
+      incomplete_count: data.incomplete_count || 0,
     });
+    soundCue("success");
+    await playReply(data.audio_b64);
+  }
+
+  async function postConversation(payload, audioBlob = null) {
+    let response;
+    if (audioBlob) {
+      const form = new FormData();
+      form.append("audio", audioBlob, "saakh-note.wav");
+      form.append("browser_token", localStorage.getItem(TOKEN_KEY) || "");
+      form.append("language", language);
+      form.append("mode", language === "en-IN" ? "transcribe" : "codemix");
+      if (sessionId) form.append("session_id", sessionId);
+      response = await fetch("/api/converse", { method: "POST", headers: requestHeaders(), body: form });
+    } else {
+      response = await fetch("/api/converse", {
+        method: "POST",
+        headers: { ...requestHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...payload, browser_token: localStorage.getItem(TOKEN_KEY) || "",
+          language, session_id: sessionId,
+        }),
+      });
+    }
     const data = await response.json().catch(() => ({}));
     if (response.status === 428 || data.needs_consent) {
       showConsent(localError(data, "needs_consent"));
-      return;
+      return null;
     }
     if (!response.ok || data.ok === false) throw new Error(localError(data));
-    showTurn(data);
-    soundCue("success");
-    await playReply(data.audio_b64);
+    return data;
+  }
+
+  async function beginConversation() {
+    sessionId = null;
+    $("conversation-log").replaceChildren();
+    $("conversation-chips").replaceChildren();
+    try {
+      const data = await postConversation({ text: "" });
+      if (data) await handleConversation(data);
+    } catch (error) {
+      $("state").textContent = error.message || say("generic_error");
+    }
+  }
+
+  async function sendConversationText(text) {
+    if (!text) return;
+    addBubble("you", text);
+    setMicState("thinking");
+    soundCue("thinking");
+    try {
+      const data = await postConversation({ text });
+      if (data) {
+        data.transcript = "";
+        await handleConversation(data);
+      }
+    } catch (error) {
+      setMicState("ready");
+      $("state").textContent = error.message || say("generic_error");
+    }
+  }
+
+  async function uploadTurn(blob) {
+    if (!await hasSpeech(blob)) throw new Error(say("empty_audio"));
+    const data = await postConversation({}, blob);
+    if (data) await handleConversation(data);
   }
 
   async function startTurn() {
@@ -419,7 +542,6 @@
       showConsent(say("needs_consent"));
       return;
     }
-    $("results").hidden = true;
     $("replay-audio").hidden = true;
     try {
       const blob = await captureAudio();
@@ -482,8 +604,8 @@
       $("mic-button").addEventListener("click", () => activeCapture ? finishCapture() : startTurn());
       $("stop-button").addEventListener("click", finishCapture);
       $("replay-audio").addEventListener("click", () => replyAudio?.play().catch(() => {}));
-      $("readback-yes").addEventListener("click", () => { $("readback-status").textContent = say("readback_confirmed"); });
-      $("readback-no").addEventListener("click", () => { $("readback-status").textContent = say("readback_not_correct"); });
+      $("readback-yes").addEventListener("click", () => sendConversationText(say("confirm_yes_value")));
+      $("readback-no").addEventListener("click", () => sendConversationText(say("confirm_no_value")));
       $("talk-person").addEventListener("click", () => { $("person-message").textContent = say("person_placeholder"); });
       $("pin-form").addEventListener("submit", submitPin);
       $("delete-form").addEventListener("submit", submitDelete);
