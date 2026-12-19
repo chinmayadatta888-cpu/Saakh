@@ -2,7 +2,7 @@
 
 Saakh is a Tamil-first voice helper for small business owners. The prototype turns spoken business notes into facts and uses recorded numbers to make a simple, spoken insight.
 
-The pieces are currently tested separately. The complete web application is still planned.
+The backend now connects speech, structured records, local insights and spoken replies. The browser experience is still planned.
 
 ## Windows setup
 
@@ -23,3 +23,26 @@ Set-Location D:\saakh
 - Mock corroboration is planned to demonstrate a second source confirming a record.
 - Local test boards and their saved example runs are outside the application source.
 - The complete browser and phone experience is still planned.
+
+## Run the API
+
+Set the service settings in your local `.env` file. The app loads that file when it starts. Keep it out of Git.
+
+```powershell
+Set-Location D:\saakh
+.\venv\Scripts\python.exe -m uvicorn app.main:app --reload
+```
+
+The API runs at `http://127.0.0.1:8000`. Interactive endpoint details are available at `/docs`.
+
+- `GET /health` checks that the API is running.
+- `POST /api/consent` records consent before Saakh creates a profile.
+- `POST /api/turn` accepts a short audio clip for a consented browser profile.
+- `POST /api/turn_text` accepts a transcript for a consented caller profile.
+- `POST /api/pin` sets a four-digit PIN. Changing a PIN requires the current PIN.
+- `POST /api/delete-my-data` deletes a profile and its saved records after PIN verification.
+- `GET /api/founders/{slug}/summary` returns only opted-in totals. Sharing is off by default.
+
+The turn response includes the transcript, extracted facts, the saved-entry count, a Tamil and English insight, reply audio, a summary link, stage timings, incomplete-record count, and an estimated cost. Cost estimates use configurable rates for speech recognition, extraction tokens, and speech synthesis. They are estimates from service usage and do not include taxes.
+
+Run the free tests with `.\venv\Scripts\python.exe -m unittest discover -s tests -q` from PowerShell.
