@@ -1,0 +1,47 @@
+CREATE TABLE IF NOT EXISTS founders (
+    id INTEGER PRIMARY KEY,
+    slug TEXT UNIQUE NOT NULL,
+    display_name TEXT NOT NULL,
+    language TEXT DEFAULT 'ta-IN',
+    is_demo INTEGER DEFAULT 0,
+    created_at TEXT DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS turns (
+    id INTEGER PRIMARY KEY,
+    founder_id INTEGER NOT NULL REFERENCES founders(id),
+    channel TEXT NOT NULL,
+    transcript TEXT,
+    stt_mode TEXT,
+    extraction TEXT,
+    latency_ms INTEGER,
+    created_at TEXT DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS entries (
+    id INTEGER PRIMARY KEY,
+    founder_id INTEGER NOT NULL REFERENCES founders(id),
+    turn_id INTEGER REFERENCES turns(id),
+    entry_date TEXT NOT NULL,
+    entry_type TEXT NOT NULL,
+    item TEXT,
+    person TEXT,
+    quantity REAL,
+    unit TEXT,
+    unit_price REAL,
+    amount REAL,
+    source TEXT DEFAULT 'self_reported',
+    grade TEXT DEFAULT 'C',
+    created_at TEXT DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS insights (
+    id INTEGER PRIMARY KEY,
+    founder_id INTEGER NOT NULL REFERENCES founders(id),
+    turn_id INTEGER REFERENCES turns(id),
+    rule TEXT NOT NULL,
+    basis_json TEXT NOT NULL,
+    text_ta TEXT,
+    text_en TEXT,
+    created_at TEXT DEFAULT (datetime('now'))
+);
