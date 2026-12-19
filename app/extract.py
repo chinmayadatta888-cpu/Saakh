@@ -26,8 +26,13 @@ schema = {
             "properties": {"person": {"type": "string"}, "amount": num},
             "required": ["person", "amount"],
             "additionalProperties": False}},
+        "dues_paid": {"type": "array", "items": {
+            "type": "object",
+            "properties": {"person": {"type": "string"}, "amount": num},
+            "required": ["person", "amount"],
+            "additionalProperties": False}},
     },
-    "required": ["sold", "spent", "owed_to_me"],
+    "required": ["sold", "spent", "owed_to_me", "dues_paid"],
     "additionalProperties": False,
 }
 
@@ -40,7 +45,8 @@ system = (
     "If a number was not stated, use null. Never guess or calculate totals. "
     "For sold items, unit_price is the stated price per unit. For spent items, "
     "quantity and unit describe the purchase and amount is the total paid. "
-    "Use null for an unstated purchase quantity or unit. "
+    "Use null for an unstated purchase quantity or unit. Record money received against a prior debt "
+    "as dues_paid with the payer's person name and the amount; do not subtract it from an older entry. "
     "Write item and person names in English letters."
 )
 

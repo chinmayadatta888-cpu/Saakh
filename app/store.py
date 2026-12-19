@@ -1,4 +1,5 @@
 import json
+import uuid
 import sqlite3
 from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
@@ -65,6 +66,27 @@ def init_db():
                     previous = digest
                 else:
                     previous = row["hash"]
+            verified = [dict(row) for row in db.execute(
+                "SELECT * FROM entries WHERE founder_id = ? ORDER BY id", (founder[0],)
+            ).fetchall()]
+            if verified and not chain.verify_chain(verified):
+                raise sqlite3.DatabaseError("Entry hash-chain verification failed during migration.")
+        debts = db.execute(
+            "SELECT e.id, e.founder_id, e.entry_date, e.person FROM entries e "
+            "LEFT JOIN open_threads o ON o.entry_id = e.id AND o.kind = 'unpaid_dues' "
+            "WHERE e.entry_type = 'owed_to_me' AND e.amount IS NOT NULL AND o.id IS NULL"
+        ).fetchall()
+        for debt in debts:
+            try:
+                due_on = (date.fromisoformat(debt["entry_date"]) + timedelta(days=3)).isoformat()
+            except (TypeError, ValueError):
+                continue
+            db.execute(
+                "INSERT INTO open_threads (id, founder_id, kind, entry_id, params_json, due_on) "
+                "VALUES (?, ?, 'unpaid_dues', ?, ?, ?)",
+                (uuid.uuid4().hex, debt["founder_id"], debt["id"],
+                 json.dumps({"person": debt["person"]}, ensure_ascii=False), due_on),
+            )
         db.commit()
 
 
@@ -190,23 +212,23 @@ def _insert_entries(db, founder_id, turn_id, facts, business_date, source):
     ).fetchone()
     previous = latest["hash"] if latest is not None and latest["hash"] else chain.GENESIS
     count = 0
-    for kind in ("sold", "spent", "owed_to_me"):
-        items = facts[kind]
+    for kind in ("sold", "spent", "owed_to_me", "dues_paid"):
+        items = facts.get(kind, [])
         if not isinstance(items, list):
             raise ValueError(f"{kind} must be a list.")
         for fact in items:
             entry = {
                 "founder_id": founder_id, "entry_date": business_date, "entry_type": kind,
                 "item": fact["item"] if kind in ("sold", "spent") else None,
-                "person": fact["person"] if kind == "owed_to_me" else None,
-                "quantity": fact.get("quantity") if kind != "owed_to_me" else None,
+                "person": fact["person"] if kind in ("owed_to_me", "dues_paid") else None,
+                "quantity": fact.get("quantity") if kind in ("sold", "spent") else None,
                 "unit": fact.get("unit") if kind == "spent" else None,
                 "unit_price": fact.get("unit_price") if kind == "sold" else None,
                 "amount": fact.get("amount") if kind != "sold" else None,
                 "source": source, "grade": "C",
             }
             digest = chain.entry_hash(previous, entry)
-            db.execute(
+            cursor = db.execute(
                 "INSERT INTO entries "
                 "(founder_id, turn_id, entry_date, entry_type, item, person, quantity, unit, "
                 "unit_price, amount, source, grade, prev_hash, hash) "
@@ -215,8 +237,40 @@ def _insert_entries(db, founder_id, turn_id, facts, business_date, source):
                  entry["quantity"], entry["unit"], entry["unit_price"], entry["amount"],
                  source, "C", previous, digest),
             )
+            if kind == "owed_to_me" and entry["amount"] is not None:
+                due_on = (date.fromisoformat(business_date) + timedelta(days=3)).isoformat()
+                db.execute(
+                    "INSERT INTO open_threads (id, founder_id, kind, entry_id, params_json, due_on) "
+                    "VALUES (?, ?, 'unpaid_dues', ?, ?, ?)",
+                    (uuid.uuid4().hex, founder_id, cursor.lastrowid,
+                     json.dumps({"person": entry["person"]}, ensure_ascii=False), due_on),
+                )
             previous = digest
             count += 1
+    paid_people = {
+        (fact.get("person") or "").strip().casefold()
+        for fact in facts.get("dues_paid", [])
+        if isinstance(fact, dict)
+    }
+    for person in paid_people:
+        rows = db.execute(
+            "SELECT entry_type, amount FROM entries WHERE founder_id = ? AND lower(COALESCE(person, '')) = ?",
+            (founder_id, person),
+        ).fetchall()
+        owed = sum(row["amount"] or 0 for row in rows if row["entry_type"] == "owed_to_me")
+        paid = sum(row["amount"] or 0 for row in rows if row["entry_type"] == "dues_paid")
+        if paid >= owed:
+            threads = db.execute(
+                "SELECT id, params_json FROM open_threads WHERE founder_id = ? "
+                "AND kind = 'unpaid_dues' AND status = 'open'", (founder_id,)
+            ).fetchall()
+            for thread in threads:
+                try:
+                    thread_person = (json.loads(thread["params_json"]).get("person") or "").strip().casefold()
+                except (AttributeError, TypeError, ValueError):
+                    continue
+                if thread_person == person:
+                    db.execute("UPDATE open_threads SET status = 'closed' WHERE id = ?", (thread["id"],))
     return count
 
 
@@ -275,10 +329,106 @@ def delete_founder(founder_id: int) -> bool:
         exists = db.execute("SELECT id FROM founders WHERE id = ?", (founder_id,)).fetchone()
         if exists is None:
             return False
+        db.execute("DELETE FROM open_threads WHERE founder_id = ?", (founder_id,))
+        db.execute("DELETE FROM conversation_sessions WHERE founder_id = ?", (founder_id,))
         db.execute("DELETE FROM entries WHERE founder_id = ?", (founder_id,))
         db.execute("DELETE FROM insights WHERE founder_id = ?", (founder_id,))
         db.execute("DELETE FROM turns WHERE founder_id = ?", (founder_id,))
         db.execute("DELETE FROM founders WHERE id = ?", (founder_id,))
+        return True
+
+
+def create_conversation_session(founder_id: int, language: str, stage: str, state: dict) -> str:
+    session_id = uuid.uuid4().hex
+    with closing(_connect()) as db, db:
+        db.execute(
+            "INSERT INTO conversation_sessions (id, founder_id, language, stage, state_json) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (session_id, founder_id, language, stage, json.dumps(state, ensure_ascii=False)),
+        )
+    return session_id
+
+
+def get_conversation_session(session_id: str, founder_id: int):
+    with closing(_connect()) as db:
+        row = db.execute(
+            "SELECT * FROM conversation_sessions WHERE id = ? AND founder_id = ?",
+            (session_id, founder_id),
+        ).fetchone()
+    if row is None:
+        return None
+    result = dict(row)
+    result["state"] = json.loads(result.pop("state_json"))
+    return result
+
+
+def update_conversation_session(session_id: str, founder_id: int, language: str, stage: str, state: dict):
+    with closing(_connect()) as db, db:
+        cursor = db.execute(
+            "UPDATE conversation_sessions SET language = ?, stage = ?, state_json = ? "
+            "WHERE id = ? AND founder_id = ?",
+            (language, stage, json.dumps(state, ensure_ascii=False), session_id, founder_id),
+        )
+        return cursor.rowcount == 1
+
+
+def create_open_thread(founder_id: int, kind: str, *, entry_id=None, params=None, due_on=None):
+    thread_id = uuid.uuid4().hex
+    with closing(_connect()) as db, db:
+        db.execute(
+            "INSERT INTO open_threads (id, founder_id, kind, entry_id, params_json, due_on) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (thread_id, founder_id, kind, entry_id, json.dumps(params or {}, ensure_ascii=False), due_on),
+        )
+    return thread_id
+
+
+def list_open_threads(founder_id: int):
+    with closing(_connect()) as db:
+        rows = db.execute(
+            "SELECT * FROM open_threads WHERE founder_id = ? AND status = 'open' "
+            "ORDER BY COALESCE(due_on, created_at), created_at",
+            (founder_id,),
+        ).fetchall()
+    result = []
+    for row in rows:
+        item = dict(row)
+        item["params"] = json.loads(item.pop("params_json"))
+        result.append(item)
+    return result
+
+
+def close_open_thread(thread_id: str, founder_id: int):
+    with closing(_connect()) as db, db:
+        cursor = db.execute(
+            "UPDATE open_threads SET status = 'closed' WHERE id = ? AND founder_id = ? AND status = 'open'",
+            (thread_id, founder_id),
+        )
+        return cursor.rowcount == 1
+
+
+def confirm_open_dues_thread(thread_id: str, founder_id: int, *, channel="browser"):
+    """Append a grade-C dues_paid fact for the full amount on a confirmed dues thread."""
+    business_date = datetime.now(INDIA_TIME).date().isoformat()
+    with closing(_connect()) as db, db:
+        row = db.execute(
+            "SELECT t.entry_id, e.person, e.amount FROM open_threads t "
+            "JOIN entries e ON e.id = t.entry_id "
+            "WHERE t.id = ? AND t.founder_id = ? AND t.kind = 'unpaid_dues' "
+            "AND t.status = 'open' AND e.entry_type = 'owed_to_me'",
+            (thread_id, founder_id),
+        ).fetchone()
+        if row is None or row["amount"] is None:
+            return False
+        facts = {"sold": [], "spent": [], "owed_to_me": [],
+                 "dues_paid": [{"person": row["person"], "amount": row["amount"]}]}
+        turn_id = _insert_turn(db, founder_id, channel, "Confirmed an earlier business amount was paid.",
+                               "text", facts, None)
+        _insert_entries(db, founder_id, turn_id, facts, business_date, "self_reported")
+        db.execute(
+            "UPDATE open_threads SET status = 'closed' WHERE id = ? AND founder_id = ?",
+            (thread_id, founder_id),
+        )
         return True
 
 

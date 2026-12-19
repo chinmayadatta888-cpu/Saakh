@@ -16,7 +16,9 @@ def _number(value, field):
 
 def window_totals(entries):
     """Sum known amounts and count rows that cannot contribute to totals."""
-    revenue = units_sold = costs = dues = 0
+    revenue = units_sold = costs = 0
+    owed_by_person = {}
+    paid_by_person = {}
     incomplete = 0
     for entry in entries:
         kind = entry["entry_type"]
@@ -28,16 +30,22 @@ def window_totals(entries):
             else:
                 revenue += quantity * price
                 units_sold += quantity
-        elif kind in ("spent", "owed_to_me"):
+        elif kind in ("spent", "owed_to_me", "dues_paid"):
             amount = _number(entry.get("amount"), "amount")
             if amount is None:
                 incomplete += 1
             elif kind == "spent":
                 costs += amount
+            elif kind == "owed_to_me":
+                person = (entry.get("person") or "").strip().casefold()
+                owed_by_person[person] = owed_by_person.get(person, 0) + amount
             else:
-                dues += amount
+                person = (entry.get("person") or "").strip().casefold()
+                paid_by_person[person] = paid_by_person.get(person, 0) + amount
         else:
             raise ValueError(f"Unknown entry type: {kind}")
+    dues = sum(max(0, amount - paid_by_person.get(person, 0))
+               for person, amount in owed_by_person.items())
     return {
         "revenue": revenue,
         "units_sold": units_sold,

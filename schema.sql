@@ -56,3 +56,23 @@ CREATE TABLE IF NOT EXISTS insights (
     language TEXT NOT NULL DEFAULT 'ta-IN',
     created_at TEXT DEFAULT (datetime('now'))
 );
+
+CREATE TABLE IF NOT EXISTS conversation_sessions (
+    id TEXT PRIMARY KEY,
+    founder_id INTEGER NOT NULL REFERENCES founders(id),
+    language TEXT NOT NULL,
+    stage TEXT NOT NULL,
+    state_json TEXT NOT NULL,
+    started_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS open_threads (
+    id TEXT PRIMARY KEY,
+    founder_id INTEGER NOT NULL REFERENCES founders(id),
+    kind TEXT NOT NULL,
+    entry_id INTEGER REFERENCES entries(id),
+    params_json TEXT NOT NULL DEFAULT '{}',
+    due_on TEXT,
+    status TEXT NOT NULL DEFAULT 'open',
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);

@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import identity, pipeline, store, stt
+from app import identity, mentor, pipeline, store, stt
 from app.config import MAX_AUDIO_BYTES, configure_logging
 from app.extract import ExtractionError
 from app.i18n import UnsupportedLanguage, get_language, get_string
@@ -54,6 +54,7 @@ async def lifespan(_app):
 app = FastAPI(title="Saakh API", version="0.1.0", lifespan=lifespan)
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 app.mount("/web", StaticFiles(directory=WEB_DIR), name="web")
+app.state.mentor_clients = {}
 
 
 class ConsentRequest(BaseModel):
@@ -202,7 +203,7 @@ def _existing_founder(channel, *, caller_number=None, browser_token=None):
     )
 
 
-@app.post("/api/turn")
+@app.post("/api/turn", include_in_schema=False)
 def turn(
     http_request: Request,
     audio: UploadFile = File(...),
@@ -263,6 +264,85 @@ def turn_text(request: TextTurnRequest, http_request: Request):
     return {"ok": True, **pipeline.process_text(
         request.transcript, founder, language=language, channel="caller"
     )}
+
+
+@app.post("/api/converse")
+async def converse(http_request: Request):
+    """Advance a mentor session using JSON text or multipart audio."""
+    content_type = http_request.headers.get("content-type", "")
+    audio = None
+    if "application/json" in content_type:
+        try:
+            payload = await http_request.json()
+        except ValueError:
+            return _error_response(400, "validation_error", _request_language(http_request))
+        if not isinstance(payload, dict):
+            return _error_response(400, "validation_error", _request_language(http_request))
+    else:
+        try:
+            form = await http_request.form()
+        except Exception:
+            return _error_response(400, "validation_error", _request_language(http_request))
+        payload = dict(form)
+        audio = form.get("audio")
+
+    requested_language = payload.get("language")
+    if requested_language is not None:
+        try:
+            get_language(requested_language)
+        except UnsupportedLanguage:
+            return _unsupported_language_response(http_request)
+    token = payload.get("browser_token")
+    if not token:
+        return _error_response(428, "consent_required", requested_language or _request_language(http_request))
+    founder = _existing_founder("browser", browser_token=token)
+    language = requested_language or founder.get("language") or "ta-IN"
+    if language != founder.get("language"):
+        store.set_founder_language(founder["id"], language)
+        founder["language"] = language
+
+    text = payload.get("text", payload.get("transcript", ""))
+    if not isinstance(text, str) or len(text) > 5000:
+        return _error_response(422, "validation_error", language)
+    mode = payload.get("mode") or get_language(language).default_stt_mode
+    if mode not in ("codemix", "transcribe"):
+        return _error_response(422, "validation_error", language)
+    session_id = payload.get("session_id")
+    if session_id is not None and (not isinstance(session_id, str) or len(session_id) > 64):
+        return _error_response(422, "validation_error", language)
+
+    temp_path = None
+    try:
+        if audio is not None:
+            if not hasattr(audio, "file"):
+                return _error_response(422, "validation_error", language)
+            suffix = Path(audio.filename or "").suffix.lower()
+            if suffix not in (".wav", ".mp3", ".m4a", ".webm"):
+                suffix = ".wav"
+            total = 0
+            with tempfile.NamedTemporaryFile(prefix="saakh-converse-", suffix=suffix, delete=False) as temp_file:
+                temp_path = Path(temp_file.name)
+                while True:
+                    chunk = audio.file.read(64 * 1024)
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    if total > MAX_AUDIO_BYTES:
+                        raise StarletteHTTPException(status_code=413)
+                    temp_file.write(chunk)
+            if total == 0:
+                raise StarletteHTTPException(status_code=400)
+        result = mentor.converse(
+            founder, session_id=session_id, language=language, text=text,
+            audio_path=temp_path, channel="browser", mode=mode,
+            clients=http_request.app.state.mentor_clients,
+        )
+        return {"ok": True, **result}
+    finally:
+        if audio is not None and hasattr(audio, "file"):
+            audio.file.close()
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
 
 
 def _identity_for_request(channel, caller_number, browser_token):
