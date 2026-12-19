@@ -23,6 +23,7 @@ class TranscriptionTests(unittest.TestCase):
             self.assertEqual(kwargs["file"].read(), b"synthetic audio bytes")
             self.assertEqual(kwargs["mode"], "codemix")
             self.assertEqual(kwargs["model"], "saaras:v4")
+            self.assertEqual(kwargs["language_code"], "ta-IN")
             self.assertEqual(kwargs["request_options"]["max_retries"], 0)
             return SimpleNamespace(transcript="வணக்கம்")
 
@@ -44,6 +45,17 @@ class TranscriptionTests(unittest.TestCase):
             transcribe_file(self.audio, client=self.client)
         with self.assertRaisesRegex(ValueError, "mode"):
             transcribe_file(self.audio, mode="invalid", client=self.client)
+
+    def test_selected_language_hint_and_detected_language_metadata(self):
+        self.transcribe.return_value = SimpleNamespace(transcript="Hello", language_code="en-IN")
+        result = transcribe_file(
+            self.audio, mode="transcribe", language_code="en-IN", client=self.client,
+            return_metadata=True,
+        )
+        self.assertEqual(result, {"transcript": "Hello", "language_code": "en-IN"})
+        self.assertEqual(self.transcribe.call_args.kwargs["language_code"], "en-IN")
+        with self.assertRaisesRegex(ValueError, "ta-IN"):
+            transcribe_file(self.audio, language_code="fr-FR", client=self.client)
 
 
 if __name__ == "__main__":

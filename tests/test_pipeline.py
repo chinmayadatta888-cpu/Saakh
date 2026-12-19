@@ -62,16 +62,33 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual(db.execute("SELECT COUNT(*) FROM turns WHERE founder_id = ?",
                                         (founder_id,)).fetchone()[0], 0)
 
-    def test_text_path_returns_insufficient_data_with_approved_bilingual_wording(self):
+    def test_text_path_returns_insufficient_data_in_the_selected_language(self):
         founder_id = store.get_or_create_founder("new-founder", "Synthetic", is_demo=True)
         result = pipeline.process_text(
-            "Synthetic one-day shop note", store.get_founder(founder_id), clients=fake_clients()
+            "సింథటిక్ తెలుగు వ్యాపార గమనిక", store.get_founder(founder_id),
+            language="en-IN", clients=fake_clients(),
         )
         self.assertEqual(result["insight"]["rule"], "insufficient_data")
-        self.assertIn("too few", result["insight"]["text_en"].lower())
-        self.assertTrue(result["insight"]["text_ta"])
+        self.assertIn("not enough recorded business days", result["insight"]["text"].lower())
+        self.assertEqual(result["insight"]["language"], "en-IN")
+        self.assertNotRegex(result["insight"]["text"], r"[\u0B80-\u0BFF\u0C00-\u0C7F]")
         self.assertEqual(result["saved_entry_count"], len(FACTS["sold"] + FACTS["spent"] + FACTS["owed_to_me"]))
         self.assertIsNotNone(store.list_entries(founder_id)[0]["hash"])
+
+    def test_audio_path_uses_selected_language_for_stt_insight_and_tts(self):
+        founder_id = seed_demo("2026-12-19")["founder_id"]
+        clients = fake_clients(transcript="తెలుగు మాట, English mix")
+        result = pipeline.process_audio(
+            self.audio_path, store.get_founder(founder_id), language="te-IN", clients=clients
+        )
+        stt_options = clients["stt"].speech_to_text.transcribe.call_args.kwargs
+        tts_options = clients["tts"].text_to_speech.convert.call_args.kwargs
+        self.assertEqual(stt_options["language_code"], "te-IN")
+        self.assertEqual(stt_options["mode"], "codemix")
+        self.assertEqual(result["insight"]["language"], "te-IN")
+        self.assertRegex(result["insight"]["text"], r"[\u0C00-\u0C7F]")
+        self.assertEqual(tts_options["language_code"], "te-IN")
+        self.assertEqual(tts_options["speaker"], "neha")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 import unittest
 
-from app.extract import schema
+from app.extract import schema, system
 
 
 class ExtractSchemaTests(unittest.TestCase):
@@ -9,6 +9,12 @@ class ExtractSchemaTests(unittest.TestCase):
         self.assertEqual(set(purchase["required"]), {"item", "quantity", "unit", "amount"})
         self.assertIn("null", purchase["properties"]["quantity"]["type"])
         self.assertIn("null", purchase["properties"]["unit"]["type"])
+
+    def test_prompt_covers_tamil_telugu_english_number_words_and_nulls(self):
+        for phrase in ("Tamil", "Telugu", "English", "nooru", "irunooru", "aayiram",
+                       "vanda", "rendu vandalu", "veyyi", "hundred", "thousand", "null"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, system)
 
 
 if __name__ == "__main__":

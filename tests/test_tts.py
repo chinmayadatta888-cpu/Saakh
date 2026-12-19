@@ -59,6 +59,18 @@ class TamilSpeechTests(unittest.TestCase):
         self.assertEqual(opts["speaker"], "ratan")
         self.assertEqual(opts["request_options"]["max_retries"], 0)
 
+    def test_each_language_uses_its_registered_v3_speaker_and_language_code(self):
+        for code, expected_speaker in (("ta-IN", "ishita"), ("te-IN", "neha"), ("en-IN", "ratan")):
+            with self.subTest(language=code):
+                client = fake_client(wav_b64())
+                result = tts.synthesize("A short test.", language_code=code, client=client)
+                options = client.text_to_speech.convert.call_args.kwargs
+                self.assertEqual(options["language_code"], code)
+                self.assertEqual(options["model"], "bulbul:v3")
+                self.assertEqual(options["speaker"], expected_speaker)
+                self.assertEqual(result["language_code"], code)
+                self.assertEqual(result["estimated_cost_inr"], 1.0)
+
     def test_chunk_audio_is_joined_as_one_wav(self):
         first, second = b"\x01\x00" * 10, b"\x02\x00" * 15
         client = fake_client(wav_b64(first), wav_b64(second))
@@ -102,9 +114,9 @@ class TamilSpeechTests(unittest.TestCase):
             founder = seed_demo("2026-12-18")["founder_id"]
             result = insight.make_insight(founder, as_of="2026-12-18")
             client = fake_client(wav_b64())
-            audio = tts.speak(result["text_ta"], client=client)
+            audio = tts.speak(result["text"], client=client)
             self.assertTrue(base64.b64decode(audio).startswith(b"RIFF"))
-            self.assertEqual(client.text_to_speech.convert.call_args.kwargs["text"], result["text_ta"])
+            self.assertEqual(client.text_to_speech.convert.call_args.kwargs["text"], result["text"])
 
 
 if __name__ == "__main__":

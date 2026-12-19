@@ -1,9 +1,12 @@
 import asyncio
+import json
 import unittest
+from pathlib import Path
 
 import httpx
 
 from app.main import app
+from app.i18n import LANGUAGES, get_string
 
 
 class WebServeTests(unittest.TestCase):
@@ -21,33 +24,38 @@ class WebServeTests(unittest.TestCase):
     def get(self, path):
         return self.loop.run_until_complete(self._get(path))
 
-    def test_root_serves_call_page_with_required_content(self):
+    def test_root_serves_picker_and_required_phase7_controls(self):
         response = self.get("/")
         self.assertEqual(response.status_code, 200)
         self.assertIn("text/html", response.headers["content-type"])
         for required in (
-            "SIMULATED CALL",
-            "I am an AI",
-            "Yes, I agree",
-            "Start talking",
-            "00:30",
-            "Did I hear these business details correctly?",
-            "Talk to a person",
-            "Noto+Sans+Tamil",
-            "Delete my data",
-            "Details",
+            'data-language="ta-IN"', 'data-language="te-IN"', 'data-language="en-IN"',
+            "consent-panel", "mic-button", "countdown", "fact-list", "readback-yes",
+            "readback-no", "insight-text", "simulated-call-label", "Noto+Sans+Tamil",
+            "Noto+Sans+Telugu", "talk-person", "settings-panel", "delete-form",
         ):
             with self.subTest(required=required):
                 self.assertIn(required, response.text)
 
-    def test_static_javascript_and_styles_are_served(self):
+    def test_static_assets_and_language_dictionary_are_served(self):
         script = self.get("/web/app.js")
         styles = self.get("/web/styles.css")
+        dictionary = self.get("/web/i18n.json")
         self.assertEqual(script.status_code, 200)
         self.assertIn("encodeMono16kWav", script.text)
-        self.assertIn('form.append("mode", "codemix")', script.text)
+        self.assertIn('form.append("language", language)', script.text)
+        self.assertIn("setInterval", script.text)
         self.assertEqual(styles.status_code, 200)
         self.assertIn("prefers-reduced-motion", styles.text)
+        self.assertEqual(dictionary.status_code, 200)
+        strings = dictionary.json()
+        self.assertEqual(set(strings), set(LANGUAGES))
+        self.assertEqual(strings["en-IN"]["simulated_call"], "SIMULATED CALL")
+        keys = set(strings["ta-IN"])
+        for code in LANGUAGES:
+            self.assertEqual(set(strings[code]), keys)
+            self.assertTrue(all(isinstance(value, str) and value.strip() for value in strings[code].values()))
+            self.assertEqual(strings[code]["consent"], get_string(code, "consent"))
 
 
 if __name__ == "__main__":

@@ -43,6 +43,16 @@ class IdentityTests(unittest.TestCase):
         found_again = identity.identify_or_create("caller", caller_number="+91 9876543210")
         self.assertEqual(founder["id"], found_again["id"])
 
+    def test_preferred_language_is_saved_and_can_change_without_a_pin(self):
+        token = identity.new_browser_token()
+        founder = identity.identify_or_create(
+            "browser", browser_token=token, consent=True, language="te-IN"
+        )
+        self.assertEqual(founder["language"], "te-IN")
+        updated = identity.identify_or_create("browser", browser_token=token, language="en-IN")
+        self.assertEqual(updated["language"], "en-IN")
+        self.assertEqual(store.get_founder(founder["id"])["language"], "en-IN")
+
     def test_pin_lockout_after_five_wrong_attempts(self):
         founder = identity.identify_or_create(
             "browser", browser_token=identity.new_browser_token(), consent=True
@@ -77,7 +87,7 @@ class IdentityTests(unittest.TestCase):
         facts = {"sold": [{"item": "tea", "quantity": 2, "unit_price": 10}],
                  "spent": [], "owed_to_me": []}
         turn_id, _count = store.save_turn_with_entries(founder_id, "test", "synthetic", "text", facts)
-        store.save_insight(founder_id, turn_id, {"rule": "none"}, "தமிழ்", "English")
+        store.save_insight(founder_id, turn_id, {"rule": "none"}, "பதிவுகளில் பெரிய மாற்றம் தெரியவில்லை.", "ta-IN")
         self.assertTrue(store.delete_founder(founder_id))
         with closing(store._connect()) as db:
             for table in ("founders", "turns", "entries", "insights"):
@@ -111,6 +121,8 @@ class IdentityTests(unittest.TestCase):
                 INSERT INTO entries (founder_id, turn_id, entry_date, entry_type,
                     item, quantity, unit_price, source, grade)
                     VALUES (1, 1, '2026-12-18', 'sold', 'tea', 2, 10, 'seed_demo', 'C');
+                INSERT INTO insights (founder_id, turn_id, rule, basis_json, text_ta, text_en)
+                    VALUES (1, 1, 'none', '{"rule":"none"}', 'பழைய தமிழ் உரை', 'Old English text');
             """)
         store.init_db()
         self.assertEqual(store.get_founder_by_slug("demo-legacy")["is_demo"], 1)
@@ -118,6 +130,9 @@ class IdentityTests(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertTrue(chain.verify_chain(rows))
         self.assertEqual(rows[0]["source"], "seed_demo")
+        with closing(store._connect()) as db:
+            insight_row = db.execute("SELECT text, language FROM insights WHERE founder_id = 1").fetchone()
+        self.assertEqual(tuple(insight_row), ("பழைய தமிழ் உரை", "ta-IN"))
 
 
 if __name__ == "__main__":

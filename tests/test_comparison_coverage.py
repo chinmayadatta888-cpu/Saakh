@@ -72,13 +72,13 @@ class ComparisonCoverageTests(unittest.TestCase):
 
     def test_insufficient_templates_are_honest_and_grounded(self):
         for reason in ("too_few_days", "different_record_types", "unit_mismatch"):
-            for variant in ("standard", "brief"):
-                with self.subTest(reason=reason, variant=variant):
+            for language in ("ta-IN", "te-IN", "en-IN"):
+                with self.subTest(reason=reason, language=language):
                     basis = {"rule": "insufficient_data", "reason": reason}
-                    wording = insight.template_wording(basis, variant)
-                    self.assertTrue(insight.wording_is_grounded(wording, basis))
-                    self.assertNotIn("no major change", wording["text_en"].lower())
-                    self.assertNotRegex(wording["text_en"], r"\d")
+                    text = insight.template_text(basis, language)
+                    self.assertTrue(insight.text_is_grounded(text, basis))
+                    self.assertNotIn("no major change", text.lower())
+                    self.assertNotRegex(text, r"\d")
 
     def test_three_comparable_days_can_be_steady(self):
         now = sold(3, "2026-12-10") + spent(3, "2026-12-10", 100)

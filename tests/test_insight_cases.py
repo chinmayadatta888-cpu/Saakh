@@ -40,8 +40,9 @@ class SyntheticInsightCases(unittest.TestCase):
             with self.subTest(case=name):
                 basis = compute.pick_action(window(current), window(previous, "2026-12-01"))
                 self.assertEqual(basis["rule"], expected)
-                wording = insight.template_wording(basis)
-                self.assertTrue(insight.wording_is_grounded(wording, basis))
+                for language in ("ta-IN", "te-IN", "en-IN"):
+                    text = insight.template_text(basis, language)
+                    self.assertTrue(insight.text_is_grounded(text, basis))
 
 
 if __name__ == "__main__":
