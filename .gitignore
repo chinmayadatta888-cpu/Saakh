@@ -1,0 +1,16 @@
+.env
+venv/
+__pycache__/
+*.pyc
+*.db
+*.sqlite*
+samples/private/
+.idea/
+.vscode/
+*.m4a
+*.wav
+*.mp3
+*.webm
+saakh-test-board/
+test-board/
+tmp/
