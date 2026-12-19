@@ -1,4 +1,7 @@
-import os, json
+import json
+import os
+from math import isfinite
+
 from sarvamai import SarvamAI
 
 num = {"type": ["number", "null"]}
@@ -38,22 +41,73 @@ system = (
     "Write item and person names in English letters."
 )
 
-def extract(transcript: str) -> dict:
-    """Extract business facts from a Tamil, English, or mixed transcript."""
-    client = SarvamAI(api_subscription_key=os.environ["SARVAM_API_KEY"])
-    response = client.chat.completions(
-        model="sarvam-105b",
-        messages=[
-            {"role": "system", "content": system},
-            {"role": "user", "content": transcript},
-        ],
-        reasoning_effort=None,
-        request_options={"additional_body_parameters": {
-            "response_format": {"type": "json_schema", "json_schema": {
-                "name": "daily_record", "strict": True, "schema": schema}}
-        }},
-    )
-    return json.loads(response.choices[0].message.content)
+class ExtractionError(ValueError):
+    """The service could not return usable business facts."""
+
+
+def _validate(value, definition):
+    types = definition["type"]
+    types = types if isinstance(types, list) else [types]
+    matches = {
+        "null": value is None,
+        "string": isinstance(value, str),
+        "number": (isinstance(value, (int, float)) and not isinstance(value, bool)
+                   and (not isinstance(value, float) or isfinite(value))),
+        "object": isinstance(value, dict),
+        "array": isinstance(value, list),
+    }
+    if not any(matches[kind] for kind in types):
+        raise ValueError("Unexpected value type.")
+    if isinstance(value, dict):
+        properties = definition["properties"]
+        if not set(definition.get("required", ())).issubset(value):
+            raise ValueError("Missing required fields.")
+        if not definition.get("additionalProperties", True) and set(value) - set(properties):
+            raise ValueError("Unexpected fields.")
+        for key, child in value.items():
+            if key in properties:
+                _validate(child, properties[key])
+    elif isinstance(value, list):
+        for child in value:
+            _validate(child, definition["items"])
+
+
+def validate_facts(facts):
+    """Validate a daily record against the same schema sent to the service."""
+    _validate(facts, schema)
+    return facts
+
+
+def extract(transcript: str, *, client=None) -> dict:
+    """Extract and validate business facts, retrying malformed output once."""
+    if client is None:
+        client = SarvamAI(api_subscription_key=os.environ["SARVAM_API_KEY"])
+    for attempt in range(2):
+        instruction = system
+        if attempt:
+            instruction += " Return a JSON object matching the requested schema exactly."
+        response = client.chat.completions(
+            model="sarvam-105b",
+            messages=[
+                {"role": "system", "content": instruction},
+                {"role": "user", "content": transcript},
+            ],
+            reasoning_effort=None,
+            request_options={
+                "max_retries": 0,
+                "timeout_in_seconds": 45,
+                "additional_body_parameters": {
+                    "response_format": {"type": "json_schema", "json_schema": {
+                        "name": "daily_record", "strict": True, "schema": schema}}
+                },
+            },
+        )
+        try:
+            content = response.choices[0].message.content
+            return validate_facts(json.loads(content))
+        except (ValueError, TypeError, IndexError, AttributeError):
+            continue
+    raise ExtractionError("The speech service returned invalid business facts. Please try again.")
 
 
 if __name__ == "__main__":
