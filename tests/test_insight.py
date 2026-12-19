@@ -81,14 +81,14 @@ class InsightTests(unittest.TestCase):
     def test_insufficient_history_is_reported(self):
         founder = store.get_or_create_founder("demo-empty", "Empty demo", is_demo=True)
         result = insight.make_insight(founder, as_of="2026-12-18")
-        self.assertEqual(result["rule"], "none")
-        self.assertEqual(result["basis"]["reason"], "no_current_data")
+        self.assertEqual(result["rule"], "insufficient_data")
+        self.assertEqual(result["basis"]["reason"], "too_few_days")
         facts = {"sold": [{"item": "tea", "quantity": 2, "unit_price": 10}],
                  "spent": [], "owed_to_me": []}
         turn = store.save_turn(founder, "browser", "Synthetic", "codemix", facts)
         store.save_entries(founder, turn, facts, "2026-12-18", source="seed_demo")
         result = insight.make_insight(founder, as_of="2026-12-18")
-        self.assertEqual(result["basis"]["reason"], "insufficient_history")
+        self.assertEqual(result["basis"]["reason"], "too_few_days")
 
     def test_templates_cover_each_rule(self):
         cases = [

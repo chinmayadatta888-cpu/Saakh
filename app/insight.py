@@ -92,6 +92,25 @@ def template_wording(basis, variant="standard"):
         raise ValueError("Unknown wording variant.")
     brief = variant == "brief"
     rule = basis["rule"]
+    if rule == "insufficient_data":
+        messages = {
+            "too_few_days": (
+                "ஒப்பிடப் போதுமான நாட்களின் பதிவுகள் இல்லை. மேலும் சில நாட்களின் விற்பனை மற்றும் செலவுகளைப் பதிவு செய்யலாம்.",
+                "There are too few recorded days to compare. Record sales and expenses over more days.",
+            ),
+            "different_record_types": (
+                "இரு காலங்களிலும் ஒப்பிடக்கூடிய விற்பனை மற்றும் தேவையான செலவு விவரங்கள் வேண்டும். விடுபட்ட விவரங்களை மேலும் நாட்களுக்குப் பதிவு செய்யலாம்.",
+                "We need comparable sales and any required expense details in both periods. Record the missing details over more days.",
+            ),
+            "unit_mismatch": (
+                "இரு காலங்களிலும் ஒரே பொருளை ஒரே அலகில் வாங்கிய பதிவுகள் வேண்டும். ஒரே அலகில் வாங்கிய விவரங்களை மேலும் நாட்களுக்குப் பதிவு செய்யலாம்.",
+                "We need purchases of the same item in the same unit in both periods. Record the item and unit over more days.",
+            ),
+        }
+        if basis.get("reason") not in messages:
+            raise ValueError("Unknown insufficient-data reason.")
+        tamil, english = messages[basis["reason"]]
+        return {"text_ta": tamil, "text_en": english}
     if rule == "input_cost_rise":
         item = basis["item"]
         item_label = " ".join(str(item).split())[:100]
@@ -225,10 +244,6 @@ def make_insight(founder_id, turn_id=None, *, as_of=None, writer=None):
         founder_id, (day - timedelta(days=13)).isoformat(), (day - timedelta(days=7)).isoformat()
     )
     basis = compute.pick_action(current, previous)
-    if basis["rule"] == "none" and not basis.get("reason") and not any(
-        row["entry_type"] in ("sold", "spent") for row in previous
-    ):
-        basis["reason"] = "insufficient_history"
     wording = None
     source = "template"
     if writer is not None:

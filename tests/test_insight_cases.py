@@ -1,6 +1,7 @@
 import unittest
 
 from app import compute, insight
+from window_helpers import window
 
 
 def sold(quantity=100, price=100):
@@ -22,21 +23,22 @@ class SyntheticInsightCases(unittest.TestCase):
             ("rise threshold", [sold(), spent(110)], [sold(), spent(100)], "input_cost_rise"),
             ("small rise", [sold(), spent(109)], [sold(), spent(100)], "none"),
             ("dues threshold", [sold(100, 10), dues(150)], [], "dues_high"),
-            ("low dues", [sold(100, 10), dues(140)], [], "none"),
+            ("low dues", [sold(100, 10), dues(140)], [], "insufficient_data"),
             ("margin drop", [sold(10, 100), spent(300, unit=None)],
              [sold(10, 100), spent(100, unit=None)], "margin_drop"),
-            ("margin threshold", [sold(10, 100), spent(150, unit=None)], [sold(10, 100)], "none"),
-            ("empty current", [], [sold()], "none"),
-            ("no history", [sold()], [], "none"),
-            ("missing price", [sold(price=None)], [sold()], "none"),
+            ("margin threshold", [sold(10, 100), spent(150, unit=None)],
+             [sold(10, 100), spent(0, unit=None)], "none"),
+            ("empty current", [], [sold()], "insufficient_data"),
+            ("no history", [sold()], [], "insufficient_data"),
+            ("missing price", [sold(price=None)], [sold()], "insufficient_data"),
             ("different units", [sold(), spent(100, unit="kg")],
-             [sold(), spent(100, unit="litre")], "none"),
+             [sold(), spent(100, unit="litre")], "insufficient_data"),
             ("rule priority", [sold(10, 100), spent(150), dues(200)],
              [sold(10, 100), spent(100)], "input_cost_rise"),
         ]
         for name, current, previous, expected in cases:
             with self.subTest(case=name):
-                basis = compute.pick_action(current, previous)
+                basis = compute.pick_action(window(current), window(previous, "2026-12-01"))
                 self.assertEqual(basis["rule"], expected)
                 wording = insight.template_wording(basis)
                 self.assertTrue(insight.wording_is_grounded(wording, basis))

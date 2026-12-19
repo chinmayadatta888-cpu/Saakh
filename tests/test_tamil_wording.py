@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from app import compute, insight
+from window_helpers import window
 
 
 class TamilWordingTests(unittest.TestCase):
@@ -46,8 +47,8 @@ class TamilWordingTests(unittest.TestCase):
     def test_per_unit_estimate_keeps_paise(self):
         sold = {"entry_type": "sold", "quantity": 100, "unit_price": 50}
         spent = {"entry_type": "spent", "item": "oil", "quantity": 10, "unit": "litre"}
-        basis = compute.pick_action([{**sold}, {**spent, "amount": 1250}],
-                                    [{**sold}, {**spent, "amount": 1000}])
+        basis = compute.pick_action(window([sold, {**spent, "amount": 1250}]),
+                                    window([sold, {**spent, "amount": 1000}], "2026-12-01"))
         self.assertEqual(basis["suggested_price_increase_per_unit"], 2.5)
         self.assertIn("₹2.5", insight.template_wording(basis)["text_ta"])
 
@@ -64,11 +65,11 @@ class TamilWordingTests(unittest.TestCase):
             self.assertTrue(insight.wording_is_grounded(margin, self.margin))
 
     def test_no_data_and_history_have_distinct_wording(self):
-        reasons = ("no_current_data", "insufficient_history", "incomplete_data", None)
+        reasons = ("too_few_days", "different_record_types", "unit_mismatch")
         for variant in insight.WORDING_VARIANTS:
             results = []
             for reason in reasons:
-                basis = {"rule": "none", "reason": reason}
+                basis = {"rule": "insufficient_data", "reason": reason}
                 wording = insight.template_wording(basis, variant)
                 results.append(wording["text_ta"])
                 self.assertTrue(insight.wording_is_grounded(wording, basis))
@@ -84,7 +85,7 @@ class TamilWordingTests(unittest.TestCase):
             (self.margin, {"text_ta": "நாளை 500 பொருட்கள் விற்றால் ₹3,000 கிடைக்கும்.",
                            "text_en": "If you sell 500 tomorrow, you will get ₹3,000."}),
             (self.dues, {"text_ta": "நிலுவை 150 உள்ளது.", "text_en": "Dues are 150."}),
-            ({"rule": "none", "reason": "insufficient_history"},
+            ({"rule": "insufficient_data", "reason": "too_few_days"},
              {"text_ta": "இன்றைய வருவாய் ₹500.", "text_en": "Today's revenue is ₹500."}),
             (self.cost, {**insight.template_wording(self.cost),
                          "text_ta": insight.template_wording(self.cost)["text_ta"] + " நாளை லாபம் உயரும்."}),
@@ -132,10 +133,10 @@ class TamilWordingTests(unittest.TestCase):
         owed = lambda amount: {"entry_type": "owed_to_me", "amount": amount}
         cases = [([sold(10, 100), owed(150)], [], "dues_high"),
                  ([sold(10, 100), spent(600)], [sold(10, 100), spent(200)], "margin_drop"),
-                 ([sold(10, None)], [sold(10, 100)], "none"),
-                 ([], [], "none")]
+                 ([sold(10, None)], [sold(10, 100)], "insufficient_data"),
+                 ([], [], "insufficient_data")]
         for current, previous, expected in cases:
-            basis = compute.pick_action(current, previous)
+            basis = compute.pick_action(window(current), window(previous, "2026-12-01"))
             self.assertEqual(basis["rule"], expected)
             for variant in insight.WORDING_VARIANTS:
                 self.assertTrue(insight.wording_is_grounded(insight.template_wording(basis, variant), basis))
