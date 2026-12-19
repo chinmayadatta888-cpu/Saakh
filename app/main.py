@@ -9,8 +9,9 @@ from typing import Literal
 
 from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
+from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import identity, pipeline, store, stt
@@ -36,6 +37,8 @@ async def lifespan(_app):
 
 
 app = FastAPI(title="Saakh API", version="0.1.0", lifespan=lifespan)
+WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+app.mount("/web", StaticFiles(directory=WEB_DIR), name="web")
 
 
 class ConsentRequest(BaseModel):
@@ -158,6 +161,11 @@ async def unexpected_error_handler(_request: Request, exc: Exception):
 @app.get("/health")
 def health():
     return {"ok": True}
+
+
+@app.get("/", include_in_schema=False)
+def call_page():
+    return FileResponse(WEB_DIR / "index.html", media_type="text/html; charset=utf-8")
 
 
 @app.post("/api/consent")
