@@ -23,7 +23,9 @@ class PipelineTests(unittest.TestCase):
         self.audio_path.write_bytes(wav_bytes(1))
 
     def test_audio_happy_path_saves_chained_grade_c_entries_and_returns_costs(self):
-        founder_id = seed_demo("2026-12-19")["founder_id"]
+        # The pipeline uses today's India date for the new entry and insight
+        # window, so seed the synthetic history relative to the same day.
+        founder_id = seed_demo()["founder_id"]
         clients = fake_clients()
         founder = store.get_founder(founder_id)
         result = pipeline.process_audio(self.audio_path, founder, clients=clients)
