@@ -1,61 +1,83 @@
 # Saakh
 
-Saakh is a voice helper for small business owners in Tamil, Telugu, and English. Its mentor mode guides a short business conversation, reads facts back for confirmation, and explains only what the saved business records support.
+Saakh is a voice helper for small business owners in Tamil, Telugu, and English. Its mentor mode guides a short business conversation, reads facts back for confirmation, and explains only what the confirmed business records support.
 
-The backend connects speech, structured records, local insights and spoken replies. The browser call page is a clearly labelled simulator; it does not place a real phone call.
-
-## Languages
-
-Choose Tamil (தமிழ்), Telugu (తెలుగు), or English on the first screen. Saakh keeps the chosen language for consent, page labels, error messages, insight text, and spoken replies, even when the note contains mixed languages. Use **Change language** at any time; it updates the saved preference without asking for a PIN. Tamil and Telugu use code-mix speech recognition by default; English uses the same-language transcription mode.
+The browser keypad and ringing animation are clearly marked **SIMULATED**. They do not place a real phone call. Saakh always discloses that it is an AI assistant and does not advise on household savings.
 
 ## Windows setup
 
-Use an approved Python installation, version 3.10 or newer. Create a virtual environment named `venv` in the project folder and install the packages listed in `requirements.txt` through your approved setup process.
-
-Open PowerShell in the project folder and run the local tests.
+Use Python 3.10 or newer and the project virtual environment. If `venv` has not been provisioned yet, create it through your approved Python setup process. After that, run project Python commands through `venv`.
 
 ```powershell
 Set-Location D:\saakh
-.\venv\Scripts\python.exe -m unittest discover -s tests -q
+.\venv\Scripts\python.exe -m pip install -r requirements.txt
+.\venv\Scripts\python.exe -m pytest
 ```
+
+## Architecture
+
+- The browser records a short note and sends it to FastAPI. Speech recognition and structured fact extraction use configured services when enabled.
+- Extracted facts stay pending until the founder confirms them. Confirmed entries go to SQLite with grade C and a hash chain.
+- The planner can use `sarvam-105b-conversations` to choose deterministic Python tools. Python computes product margins, cash gaps, and message drafts; the model does not calculate.
+- A verifier checks claims before speech. Tamil and Telugu replies are rewritten in the selected language and checked again; English skips rewriting. TTS receives the final selected-language reply.
+- The Saakh Card shares opted-in aggregates only. It hides names and household details and can display a QR code for the public card.
+- Tests set `ADVICE_PLANNER_ENABLED=false`. The offline pushback replay is a separate synthetic fixture for recording fallback.
 
 ## What is simulated
 
-- The demo founder and four weeks of business records are made up.
-- Most automated tests use made-up records and simulated service responses.
-- The browser keypad and ringing animation are a simulated call, not a real telephone connection.
-- Mock corroboration is planned to demonstrate a second source confirming a record.
-- Local test boards and their saved example runs are outside the application source.
-- Phone microphone use requires HTTPS. Laptop microphone use works on `localhost`.
+- **Synthetic demo data · DEMO ONLY:** demo founders, business records, cash figures, replies, and WhatsApp drafts are fictional.
+- The pushback preflight uses a temporary SQLite database. The cached browser replay makes no provider call, creates no profile, saves no business data, and does not send a WhatsApp message.
+- **SIMULATED:** the keypad-phone picture and ringing animation do not make a telephone call.
+- Automated tests use synthetic inputs and fake service responses. Pytest keeps the planner disabled and makes no paid calls. Optional live checks can contact paid providers.
+- Mock corroboration is not implemented; it remains a planned demonstration feature.
+- Laptop microphone access works on `localhost`. A phone browser needs HTTPS.
 
 ## Run the API
 
-Set the service settings in your local `.env` file. The app loads that file when it starts. Keep it out of Git.
+Set any needed service settings in the private local `.env` file. Saakh loads it at startup; keep it out of Git. The pushback replay does not require an API key.
 
 ```powershell
 Set-Location D:\saakh
-.\venv\Scripts\python.exe -m uvicorn app.main:app --reload
+.\venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-The API runs at `http://127.0.0.1:8000`. Interactive endpoint details are available at `/docs`.
+The API runs at `http://127.0.0.1:8000`; interactive endpoint details are at `/docs`. Open `http://localhost:8000` for the browser call page. See `docs/phase7_checklist.md` for microphone and browser checks.
 
-The optional business advice planner uses `sarvam-105b-conversations` and deterministic local tools for product margin and credit-order cash-gap calculations. To enable it, set `ADVICE_PLANNER_ENABLED=true` in `.env`; keep `SARVAM_API_KEY` only in that private file. The model's replies are checked locally and fall back to the existing offline insight template if verification fails. Automated tests use fake model responses and make no paid calls.
+The optional business advice planner uses deterministic local tools for product margin and credit-order cash-gap calculations. Set `ADVICE_PLANNER_ENABLED=true` in `.env` to enable it. Keep `SARVAM_API_KEY` only in that private file. Planner output is checked locally and falls back to an offline template when verification fails.
 
-Open `http://localhost:8000` for the browser call page. The phone simulator does not place real calls. See `docs/phase7_checklist.md` for laptop and phone checks and the microphone permission cases.
+## Pushback demo for recording
 
-- `GET /health` checks that the API is running.
-- `POST /api/consent` records consent before Saakh creates a profile.
-- `POST /api/converse` accepts text or a short audio clip and guides one step of a conversation. Facts stay pending until the founder confirms them.
-- `POST /api/turn` is the internal record-and-insight engine; the conversation page uses `/api/converse` for read-back before saving.
+Run the deterministic preflight first. It seeds synthetic cash and commitments in a temporary database, verifies the ₹5,800 gap, and prints the selected-language reply and WhatsApp draft.
+
+```powershell
+Set-Location D:\saakh
+.\venv\Scripts\python.exe -m scripts.pushback_demo --language ta-IN
+```
+
+Use `--language en-IN` or `--language te-IN` to preview the other languages. For the browser recording, start the API in one PowerShell window, then:
+
+1. Open `http://localhost:8000/?demo=pushback` on the laptop.
+2. Select Tamil, Telugu, or English.
+3. On the consent screen, choose **Open offline demo · DEMO ONLY**. This displays the prepared pushback story without creating a profile or saving anything.
+4. To check automatic fallback, first load this demo page, then use the normal consent and recording path. If a request fails, the demo URL shows the cached synthetic story and labels it as a fallback. A request may have reached the server before the connection failed, so check the live record before retrying. The regular URL never substitutes synthetic results for a founder’s conversation.
+
+The cached fallback covers Wi-Fi or provider hiccups while the page is open. It cannot load the page if the local FastAPI server is stopped.
+
+## API endpoints
+
+- `GET /health` checks whether the API is running.
+- `POST /api/consent` records consent before profile creation.
+- `POST /api/converse` guides one step of the conversation. Facts stay pending until confirmed.
+- `POST /api/turn` is the internal record-and-insight engine; the browser uses `/api/converse` for read-back before saving.
 - `POST /api/turn_text` accepts a transcript for a consented caller profile.
-- `POST /api/pin` sets a four-digit PIN. Changing a PIN requires the current PIN.
-- `POST /api/delete-my-data` deletes a profile and its saved records after PIN verification.
-- `GET /api/founders/{slug}/summary` returns only opted-in totals. Sharing is off by default.
+- `POST /api/pin` sets or changes a four-digit PIN.
+- `POST /api/delete-my-data` deletes a profile and its records after PIN verification.
+- `POST /api/undo` undoes the latest confirmed turn once.
+- `GET /api/founders/{slug}/summary` returns opted-in totals.
+- `GET /card/{slug}` and `GET /api/card/{slug}` serve the aggregate Saakh Card; its QR SVG is at `/api/card/{slug}/qr`.
 
-The conversation response includes the session stage, localized reply, reply audio, tap-to-answer chips, pending facts where applicable, and timings. After confirmation, entries are appended with grade C and a hash chain. See `docs/demo_conversation.md` for synthetic scripts in all three languages and `docs/phase7_checklist.md` for manual browser checks. Cost estimates use configured speech and extraction rates; they are estimates and do not include taxes.
+Run the full test suite from PowerShell with `.\venv\Scripts\python.exe -m pytest`.
 
-Run the full suite with `.\venv\Scripts\python.exe -m pytest` from PowerShell.
+## Optional mentor voice preview
 
-## Optional live mentor voice check
-
-Preview the scripted replies without a network call by running `.\venv\Scripts\python.exe -m scripts.live_mentor_demo --dry-run`. After revoking the previously exposed service key and replacing it only in the private local environment, run `.\venv\Scripts\python.exe -m scripts.live_mentor_demo --key-rotated`. The live check uses fake local speech recognition and synthetic extraction, then makes six live speech-synthesis requests: two replies in each supported language. The script estimates each request and stops before the estimated total would reach ₹10. It writes only to a temporary database and never confirms or saves the pending synthetic facts.
+Preview scripted mentor replies without a network call using `.\venv\Scripts\python.exe -m scripts.live_mentor_demo --dry-run`. Its optional live mode makes six paid speech-synthesis requests and is not needed for this pushback demo or for pytest.

@@ -4,6 +4,8 @@
   const LANGUAGE_KEY = "saakh_language";
   const TOKEN_KEY = "saakh_browser_token";
   const SLUG_KEY = "saakh_founder_slug";
+  const DEMO_CACHE_KEY = "saakh_pushback_demo_cache";
+  const PUSHBACK_DEMO_REQUESTED = new URLSearchParams(window.location.search).get("demo") === "pushback";
   const LANGUAGE_CODES = ["ta-IN", "te-IN", "en-IN"];
   const $ = (id) => document.getElementById(id);
   const panels = [$("language-picker"), $("consent-panel"), $("call-panel")];
@@ -13,6 +15,9 @@
   let replyAudio = null;
   let microphoneStream = null;
   let sessionId = null;
+  let pushbackDemo = null;
+  let pushbackDemoPromise = null;
+  let offlineDemoActive = false;
 
   function showPanel(panel) {
     for (const item of panels) item.hidden = item !== panel;
@@ -73,6 +78,8 @@
       ["pin-tip", "pin_tip"], ["save-pin", "save_pin"], ["delete-heading", "delete_heading"],
       ["delete-warning", "delete_warning"], ["delete-pin-label", "delete_pin"],
       ["delete-button", "delete_button"],
+      ["offline-demo-button", "offline_demo_button"],
+      ["offline-demo-note", "offline_demo_note"],
       ["undo-button", "undo_button"], ["card-heading", "card_heading"],
       ["card-explanation", "card_explanation"], ["card-pin-label-text", "card_pin"],
       ["card-share-enable", "card_share_on"], ["card-share-disable", "card_share_off"],
@@ -90,8 +97,100 @@
     $("new-pin").setAttribute("aria-label", say("new_pin"));
     $("delete-pin").setAttribute("aria-label", say("delete_pin"));
     $("card-pin").setAttribute("aria-label", say("card_pin"));
+    $("offline-demo-button").hidden = !PUSHBACK_DEMO_REQUESTED;
+    $("offline-demo-note").hidden = !PUSHBACK_DEMO_REQUESTED;
+    $("offline-demo-button").setAttribute("aria-describedby", "offline-demo-note");
     $("state").textContent = say("state_ready");
     return true;
+  }
+
+  function validPushbackDemo(value) {
+    return value?.label === "Synthetic demo data · DEMO ONLY"
+      && value.languages && LANGUAGE_CODES.every((code) => value.languages[code])
+      && value.inputs?.cash === 500 && value.expected?.cash_gap === 5800;
+  }
+
+  async function ensurePushbackDemo() {
+    if (validPushbackDemo(pushbackDemo)) return pushbackDemo;
+    try {
+      const cached = JSON.parse(localStorage.getItem(DEMO_CACHE_KEY) || "null");
+      if (validPushbackDemo(cached)) pushbackDemo = cached;
+    } catch (_) {}
+    if (validPushbackDemo(pushbackDemo)) return pushbackDemo;
+    if (!pushbackDemoPromise) {
+      pushbackDemoPromise = fetch("/web/pushback_demo.json", { cache: "force-cache" })
+        .then((response) => {
+          if (!response.ok) throw new Error("demo_fixture_unavailable");
+          return response.json();
+        })
+        .then((fixture) => {
+          if (!validPushbackDemo(fixture)) throw new Error("demo_fixture_invalid");
+          pushbackDemo = fixture;
+          try { localStorage.setItem(DEMO_CACHE_KEY, JSON.stringify(fixture)); } catch (_) {}
+          return fixture;
+        })
+        .catch(() => null);
+    }
+    pushbackDemo = await pushbackDemoPromise;
+    return pushbackDemo;
+  }
+
+  function demoAmount(value) {
+    return `₹${Number(value).toLocaleString("en-IN")}`;
+  }
+
+  async function showOfflinePushbackDemo(reason = "manual") {
+    const fixture = await ensurePushbackDemo();
+    if (!fixture) {
+      $("consent-status").textContent = say("demo_load_failed");
+      return;
+    }
+    const selected = fixture.languages[language];
+    const input = fixture.inputs;
+    offlineDemoActive = true;
+    showPanel($("call-panel"));
+    $("offline-demo-status").hidden = false;
+    $("offline-demo-status").textContent = reason === "fallback"
+      ? say("demo_fallback_status") : say("demo_offline_status");
+    $("conversation-log").replaceChildren();
+    $("conversation-chips").replaceChildren();
+    addBubble("you", selected.user_prompt);
+    addBubble("saakh", selected.reply);
+    $("results").hidden = true;
+    $("offline-demo-result").hidden = false;
+    $("offline-demo-heading").textContent = `${say("demo_heading")} · ${demoAmount(fixture.expected.cash_gap)}`;
+    $("offline-demo-badge").textContent = fixture.label;
+    $("offline-demo-no-save").textContent = say("demo_no_save");
+    $("offline-demo-draft-heading").textContent = say("demo_draft_heading");
+    $("offline-demo-draft").textContent = selected.draft;
+    $("offline-demo-replay").textContent = say("demo_replay");
+    const fields = [
+      ["demo_cash", input.cash], ["demo_expected_in", input.expected_in],
+      ["demo_committed_out", input.existing_committed_outflows],
+      ["demo_order_cost", input.proposed_order_cost],
+      ["demo_customer_payment", input.customer_payment],
+      ["demo_cash_gap", fixture.expected.cash_gap],
+      ["demo_after_payment", fixture.expected.cash_after_customer_payment],
+    ];
+    const list = $("offline-demo-facts");
+    list.replaceChildren();
+    for (const [key, value] of fields) {
+      const term = document.createElement("dt");
+      const detail = document.createElement("dd");
+      term.textContent = say(key);
+      detail.textContent = demoAmount(value);
+      list.append(term, detail);
+    }
+    $("mic-button").hidden = true;
+    $("stop-button").hidden = true;
+    $("offline-demo-replay").onclick = () => showOfflinePushbackDemo("manual");
+  }
+
+  function returnToLiveConversation() {
+    offlineDemoActive = false;
+    $("offline-demo-status").hidden = true;
+    $("offline-demo-result").hidden = true;
+    $("mic-button").hidden = false;
   }
 
   function showConsent(status = "") {
@@ -121,11 +220,13 @@
       }
       if (profile.browser_token) localStorage.setItem(TOKEN_KEY, profile.browser_token);
       if (profile.slug) localStorage.setItem(SLUG_KEY, profile.slug);
+      returnToLiveConversation();
       showPanel($("call-panel"));
       setMicState("ready");
       await beginConversation();
     } catch (error) {
-      showConsent(error.message || say("generic_error"));
+      if (PUSHBACK_DEMO_REQUESTED) await showOfflinePushbackDemo("fallback");
+      else showConsent(error.message || say("generic_error"));
     }
   }
 
@@ -139,11 +240,13 @@
       if (!profile.accepted || !profile.browser_token) throw new Error(say("generic_error"));
       localStorage.setItem(TOKEN_KEY, profile.browser_token);
       if (profile.slug) localStorage.setItem(SLUG_KEY, profile.slug);
+      returnToLiveConversation();
       showPanel($("call-panel"));
       setMicState("ready");
       await beginConversation();
     } catch (error) {
-      $("consent-status").textContent = error.message || say("generic_error");
+      if (PUSHBACK_DEMO_REQUESTED) await showOfflinePushbackDemo("fallback");
+      else $("consent-status").textContent = error.message || say("generic_error");
     } finally {
       $("agree-consent").disabled = false;
     }
@@ -602,7 +705,8 @@
       if (data) await handleConversation(data);
       await refreshCard();
     } catch (error) {
-      $("state").textContent = error.message || say("generic_error");
+      if (PUSHBACK_DEMO_REQUESTED) await showOfflinePushbackDemo("fallback");
+      else $("state").textContent = error.message || say("generic_error");
     }
   }
 
@@ -619,7 +723,8 @@
       }
     } catch (error) {
       setMicState("ready");
-      $("state").textContent = error.message || say("generic_error");
+      if (PUSHBACK_DEMO_REQUESTED) await showOfflinePushbackDemo("fallback");
+      else $("state").textContent = error.message || say("generic_error");
     }
   }
 
@@ -630,6 +735,7 @@
   }
 
   async function startTurn() {
+    if (offlineDemoActive) return;
     if (!localStorage.getItem(TOKEN_KEY)) {
       showConsent(say("needs_consent"));
       return;
@@ -647,7 +753,8 @@
       microphoneStream?.getTracks().forEach((track) => track.stop());
       microphoneStream = null;
       setMicState("ready");
-      $("state").textContent = error.message || say("generic_error");
+      if (PUSHBACK_DEMO_REQUESTED) await showOfflinePushbackDemo("fallback");
+      else $("state").textContent = error.message || say("generic_error");
     }
   }
 
@@ -692,6 +799,7 @@
       $("hear-consent").addEventListener("click", speakConsent);
       $("agree-consent").addEventListener("click", agreeToConsent);
       $("decline-consent").addEventListener("click", declineConsent);
+      $("offline-demo-button").addEventListener("click", () => showOfflinePushbackDemo("manual"));
       $("change-language").addEventListener("click", () => showPanel($("language-picker")));
       $("mic-button").addEventListener("click", () => activeCapture ? finishCapture() : startTurn());
       $("stop-button").addEventListener("click", finishCapture);
@@ -713,6 +821,7 @@
         applyLanguage("en-IN");
         showPanel($("language-picker"));
       }
+      void ensurePushbackDemo();
     }).catch(() => {
       document.documentElement.lang = "en";
       showPanel($("language-picker"));

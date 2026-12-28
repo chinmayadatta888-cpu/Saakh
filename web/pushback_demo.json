@@ -1,0 +1,40 @@
+{
+  "label": "Synthetic demo data · DEMO ONLY",
+  "as_of": "2026-12-31",
+  "inputs": {
+    "cash": 500,
+    "expected_in": 1000,
+    "existing_committed_outflows": 4300,
+    "proposed_order_cost": 3000,
+    "customer_payment": 10000,
+    "customer_payment_days": 5,
+    "order_due_days": 2,
+    "existing_outflows": [
+      { "amount": 1800, "due_in_days": 1 },
+      { "amount": 1300, "due_in_days": 2 },
+      { "amount": 1200, "due_in_days": 4 }
+    ],
+    "expected_in_due_days": 2
+  },
+  "expected": {
+    "cash_gap": 5800,
+    "cash_after_customer_payment": 4200
+  },
+  "languages": {
+    "ta-IN": {
+      "user_prompt": "ஒரு வாடிக்கையாளர் ₹10,000 தருவார். அதற்கு முன் ₹3,000 ஆர்டர் செலவு கட்ட வேண்டும். இதை ஏற்றால் பணம் போதுமா?",
+      "reply": "நான் சாக், ஒரு செயற்கை நுண்ணறிவு உதவியாளர். இது கற்பனை வணிகத் தரவு. இப்போது கையில் ₹500 உள்ளது. வரவாக ₹1,000 எதிர்பார்க்கப்படுகிறது. ஏற்கெனவே ₹4,300 செலுத்த வேண்டியுள்ளது. ₹3,000 ஆர்டர் செலவு, வாடிக்கையாளரின் ₹10,000 பணம் வருவதற்கு முன் செலுத்த வேண்டும். கணக்கின்படி, அதற்கு முன் ₹5,800 பணப் பற்றாக்குறை வரும். அந்தப் பணம் நிச்சயம் வரும் என்று இதனால் சொல்ல முடியாது. முடிவு உங்களுடையது.",
+      "draft": "வணக்கம், வணிக ஆர்டருக்காக ₹5,800 முன்பணம் அனுப்ப முடியுமா? நன்றி."
+    },
+    "te-IN": {
+      "user_prompt": "ఒక కస్టమర్ ₹10,000 చెల్లిస్తారు. అంతకు ముందు ₹3,000 ఆర్డర్ ఖర్చు చెల్లించాలి. దీన్ని తీసుకుంటే నగదు సరిపోతుందా?",
+      "reply": "నేను సాఖ్, ఒక కృత్రిమ మేధ సహాయకుడిని. ఇది కల్పిత వ్యాపార డేటా. ప్రస్తుతం నగదు ₹500. ₹1,000 రావచ్చని ఉంది. ఇప్పటికే చెల్లించాల్సిన మొత్తం ₹4,300. ₹3,000 ఆర్డర్ ఖర్చు, కస్టమర్ చెల్లించే ₹10,000 కంటే ముందే చెల్లించాలి. లెక్క ప్రకారం అంతకు ముందు ₹5,800 నగదు లోటు ఉంటుంది. కస్టమర్ తప్పకుండా చెల్లిస్తారని ఈ లెక్క చెప్పదు. నిర్ణయం మీది.",
+      "draft": "నమస్కారం, వ్యాపార ఆర్డర్ కోసం ₹5,800 ముందస్తు మొత్తం పంపగలరా? ధన్యవాదాలు."
+    },
+    "en-IN": {
+      "user_prompt": "A customer will pay ₹10,000. The ₹3,000 order cost is due first. If I accept it, will I have enough cash?",
+      "reply": "I’m Saakh, an AI assistant. This is synthetic business data. Current cash is ₹500. ₹1,000 is expected in. Existing committed outflows are ₹4,300. The proposed ₹3,000 order cost is due before the customer’s ₹10,000 payment. The deterministic Python check finds a ₹5,800 cash gap before that payment. This does not guarantee the customer payment will arrive. The decision is yours.",
+      "draft": "Hello, could you please send an advance of ₹5,800 for the business order? Thank you."
+    }
+  }
+}

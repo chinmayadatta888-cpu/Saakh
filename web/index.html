@@ -30,6 +30,8 @@
         <button id="agree-consent" type="button" class="primary-button"></button>
         <button id="decline-consent" type="button" class="secondary-button"></button>
       </div>
+      <button id="offline-demo-button" type="button" class="secondary-button" hidden></button>
+      <p id="offline-demo-note" class="status" hidden></p>
       <p id="consent-status" class="status" role="status" aria-live="polite"></p>
     </section>
 
@@ -38,6 +40,7 @@
         <p id="ai-disclosure" class="ai-line"></p>
         <button id="change-language" type="button" class="secondary-button"></button>
       </header>
+      <p id="offline-demo-status" class="demo-badge" role="status" aria-live="polite" hidden></p>
 
       <section class="simulator" aria-labelledby="simulated-call-label">
         <p id="simulated-call-label" class="simulator-label"></p>
@@ -59,6 +62,16 @@
         <div id="conversation-log" class="conversation-log" role="log" aria-live="polite" aria-relevant="additions"></div>
         <p id="chips-label" class="chips-label"></p>
         <div id="conversation-chips" class="conversation-chips" role="group" aria-label=""></div>
+      </section>
+
+      <section id="offline-demo-result" class="result-block" aria-labelledby="offline-demo-heading" hidden>
+        <h2 id="offline-demo-heading"></h2>
+        <p id="offline-demo-badge" class="demo-badge"></p>
+        <p id="offline-demo-no-save" class="status"></p>
+        <dl id="offline-demo-facts" class="details-list"></dl>
+        <h3 id="offline-demo-draft-heading"></h3>
+        <blockquote id="offline-demo-draft"></blockquote>
+        <button id="offline-demo-replay" type="button" class="secondary-button"></button>
       </section>
 
       <p id="state" class="status" role="status" aria-live="polite"></p>

@@ -64,6 +64,7 @@ p { line-height: 1.65; }
 .stop-button { display: block; margin: 0 auto 24px; }
 .results { margin-top: 28px; }
 .result-block { border-top: 1px solid #b8cac6; padding: 20px 0; }
+.result-block blockquote { margin: 8px 0 18px; padding: 14px 16px; border-left: 4px solid #08645e; background: #edf5f2; white-space: pre-wrap; }
 .insight-block { background: #edf5f2; border-radius: 14px; padding: 18px; }
 .fact-list { margin: 0 0 18px; padding-left: 0; list-style: none; }
 .fact-list li { border: 1px solid #a7bbb6; border-radius: 10px; padding: 12px; margin: 8px 0; }
