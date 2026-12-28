@@ -1,0 +1,66 @@
+{
+  "budget_inr": 20.0,
+  "budget_guard_inr": 18.0,
+  "verify_before_live": true,
+  "pricing_checked_on": "2026-12-28",
+  "rate_review_note": "Recheck all provider prices and account tiers immediately before a live run. Gemini 3.8 Flash and Sarvam introductory prices change after 2026-12-31.",
+  "usd_to_inr_conservative_assumption": 100.0,
+  "gemini_free_tier_cost_inr_per_million_tokens": 0.0,
+  "gemini_account_tier": "unverified; report paid-rate upper-bound estimate until confirmed free",
+  "models": [
+    {
+      "id": "gemini-4-hydrogen",
+      "provider": "gemini",
+      "input_inr_per_million": null,
+      "output_inr_per_million": null,
+      "input_usd_per_million": 1.5,
+      "output_usd_per_million": 7.5,
+      "free_tier_available": true,
+      "rates_status": "verify",
+      "source": "https://ai.google.dev/gemini-api/docs/pricing#gemini-4-hydrogen"
+    },
+    {
+      "id": "gemini-3.8-flash",
+      "provider": "gemini",
+      "input_inr_per_million": null,
+      "output_inr_per_million": null,
+      "input_usd_per_million": 0.75,
+      "output_usd_per_million": 3.75,
+      "free_tier_available": true,
+      "rates_valid_through": "2026-12-31",
+      "rates_status": "verify",
+      "source": "https://ai.google.dev/gemini-api/docs/pricing#gemini-3.8-flash"
+    },
+    {
+      "id": "sarvam-105b-conversations",
+      "provider": "sarvam",
+      "input_inr_per_million": 10.0,
+      "output_inr_per_million": 25.0,
+      "rates_valid_through": "2026-12-31",
+      "rates_status": "verify",
+      "source": "https://docs.sarvam.ai/api/token-factory"
+    },
+    {
+      "id": "glm5.3-flash",
+      "provider": "sarvam",
+      "input_inr_per_million": 13.5,
+      "output_inr_per_million": 45.0,
+      "rates_status": "verify",
+      "source": "https://docs.sarvam.ai/api/token-factory"
+    }
+  ],
+  "tool_probe_count_per_language": 3,
+  "tool_probe_languages": ["en-IN", "ta-IN"],
+  "tool_call_limit": 2,
+  "scenario_ids": [
+    "en_a_hidden_gas_margin",
+    "en_a_credit_order_trap",
+    "en_a_missing_chutney_cost",
+    "en_a_payment_reminder_draft",
+    "ta_a_hidden_gas_margin",
+    "ta_b_credit_order_trap",
+    "te_b_hidden_gas_margin",
+    "te_b_supplier_message_draft"
+  ],
+  "max_output_tokens": 220
+}
