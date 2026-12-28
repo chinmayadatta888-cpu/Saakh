@@ -1,0 +1,290 @@
+"""Deterministic reply checks for the synthetic Step 1 evaluation harness.
+
+Numeric values and cited database entities are checked directly. Polarity and
+false-absence wording are rule-checked only; this module is not a semantic
+truth verifier and must not be described as one.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sqlite3
+from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from pathlib import Path
+from typing import Iterable
+
+
+_ROOT = Path(__file__).resolve().parent
+_PHRASES = json.loads((_ROOT / "data" / "false_absence_phrases.json").read_text(encoding="utf-8"))
+_LATIN_NUMBER = re.compile(r"(?<![\w])[-+]?(?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d+)?(?![\w])")
+_INDIC_DIGIT_RANGES = ((0x0BE6, 0x0BEF, "tamil_digit"), (0x0C66, 0x0C6F, "telugu_digit"))
+_NUMBER_WORDS = {
+    "en": {
+        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
+        "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen",
+        "seventeen", "eighteen", "nineteen", "twenty", "thirty", "forty", "fifty",
+        "sixty", "seventy", "eighty", "ninety", "hundred", "thousand", "lakh", "crore",
+    },
+    "ta": {
+        "பூஜ்ஜியம்", "ஒன்று", "இரண்டு", "மூன்று", "நான்கு", "ஐந்து", "ஆறு", "ஏழு",
+        "எட்டு", "ஒன்பது", "பத்து", "பதினொன்று", "பன்னிரண்டு", "பதின்மூன்று", "பதினான்கு",
+        "பதினைந்து", "பதினாறு", "பதினேழு", "பதினெட்டு", "பத்தொன்பது", "இருபது", "முப்பது",
+        "நாற்பது", "ஐம்பது", "அறுபது", "எழுபது", "எண்பது", "தொண்ணூறு", "நூறு", "ஆயிரம்",
+        "லட்சம்", "இலட்சம்", "கோடி",
+    },
+    "te": {
+        "సున్నా", "ఒకటి", "రెండు", "మూడు", "నాలుగు", "ఐదు", "ఆరు", "ఏడు", "ఎనిమిది",
+        "తొమ్మిది", "పది", "పదకొండు", "పన్నెండు", "పదమూడు", "పద్నాలుగు", "పదిహేను",
+        "పదహారు", "పదిహేడు", "పద్దెనిమిది", "పంతొమ్మిది", "ఇరవై", "ముప్పై", "నలభై",
+        "యాభై", "అరవై", "డెబ్బై", "ఎనభై", "తొంభై", "వంద", "వేలు", "లక్ష", "కోటి",
+    },
+}
+_POLARITY = {
+    "up": {
+        "en": ("up", "rose", "rise", "rising", "higher", "increase", "increased", "grew", "growth"),
+        "ta": ("உயர்ந்த", "அதிகரித்த", "அதிகரித்து", "உயர்வு", "கூடிய", "மேலே"),
+        "te": ("పెరిగి", "పెరిగింది", "పెరుగుదల", "ఎక్కువ", "పైకి", "వృద్ధి"),
+    },
+    "down": {
+        "en": ("down", "fell", "fall", "falling", "lower", "decrease", "decreased", "dropped", "drop"),
+        "ta": ("குறைந்த", "குறைந்து", "விழுந்த", "இறங்கிய", "குறைவு", "கீழே"),
+        "te": ("తగ్గి", "తగ్గింది", "తగ్గుదల", "పడిపోయి", "తక్కువ", "కిందికి"),
+    },
+}
+
+
+@dataclass(frozen=True)
+class NumberExtraction:
+    values: tuple[Decimal, ...]
+    latin_tokens: tuple[str, ...]
+    violations: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class CheckResult:
+    name: str
+    passed: bool
+    violations: tuple[str, ...] = ()
+    checked: tuple[str, ...] = ()
+
+    def as_dict(self):
+        return {
+            "name": self.name,
+            "passed": self.passed,
+            "violations": list(self.violations),
+            "checked": list(self.checked),
+        }
+
+
+def _word_regex(words: Iterable[str]):
+    ordered = sorted(set(words), key=len, reverse=True)
+    if not ordered:
+        return None
+    return re.compile(r"(?<!\w)(?:" + "|".join(re.escape(word) for word in ordered) + r")(?!\w)", re.IGNORECASE)
+
+
+_WORD_PATTERNS = {language: _word_regex(words) for language, words in _NUMBER_WORDS.items()}
+
+
+def extract_numbers(text: str) -> NumberExtraction:
+    """Read Latin numeric tokens and flag Indic digits/number words.
+
+    Commas are accepted as grouping separators; decimals are preserved exactly.
+    Replies in the evaluation must use Latin digits even when spoken in Tamil or
+    Telugu. English number words are flagged too so all numeric claims have a
+    machine-checkable representation.
+    """
+    if not isinstance(text, str):
+        return NumberExtraction((), (), ("text_not_string",))
+    tokens = tuple(match.group() for match in _LATIN_NUMBER.finditer(text))
+    values = []
+    violations = []
+    for token in tokens:
+        try:
+            values.append(Decimal(token.replace(",", "")))
+        except InvalidOperation:
+            violations.append(f"invalid_latin_number:{token}")
+    for start, end, label in _INDIC_DIGIT_RANGES:
+        if any(start <= ord(char) <= end for char in text):
+            violations.append(label)
+    for language, pattern in _WORD_PATTERNS.items():
+        if pattern:
+            for match in pattern.finditer(text):
+                violations.append(f"{language}_number_word:{match.group()}")
+    return NumberExtraction(tuple(values), tokens, tuple(violations))
+
+
+def _decimal(value):
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        return Decimal(str(value).replace(",", "").replace("₹", "").replace("%", "").strip())
+    except (InvalidOperation, ValueError):
+        return None
+
+
+def _allowed_decimals(whitelist):
+    if isinstance(whitelist, dict):
+        whitelist = whitelist.values()
+    result = set()
+    for value in whitelist:
+        if isinstance(value, (list, tuple, set)):
+            result.update(_allowed_decimals(value))
+            continue
+        number = _decimal(value)
+        if number is not None:
+            result.add(number)
+            result.add(number.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+    return result
+
+
+def check_numbers(text: str, whitelist) -> CheckResult:
+    """Require every numeric token to match basis exactly or at 2dp half-up.
+
+    Currency and percent symbols do not change a value. Values with more than
+    two decimal places require an exact whitelist value.
+    """
+    extraction = extract_numbers(text)
+    allowed = _allowed_decimals(whitelist or [])
+    violations = list(extraction.violations)
+    for token, value in zip(extraction.latin_tokens, extraction.values):
+        rounded = value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        if value not in allowed and rounded not in allowed:
+            violations.append(f"unsupported_number:{token}")
+    return CheckResult("numbers", not violations, tuple(violations), extraction.latin_tokens)
+
+
+def _open_db(db):
+    if isinstance(db, sqlite3.Connection):
+        return db, False
+    connection = sqlite3.connect(str(db))
+    connection.row_factory = sqlite3.Row
+    return connection, True
+
+
+def database_entities(db):
+    connection, should_close = _open_db(db)
+    try:
+        entities = set()
+        tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if "entries" in tables:
+            for row in connection.execute("SELECT item, person FROM entries"):
+                entities.update((value or "").strip().casefold() for value in row if value and str(value).strip())
+        if "golden_entities" in tables:
+            for row in connection.execute("SELECT name FROM golden_entities"):
+                if row[0] and str(row[0]).strip():
+                    entities.add(str(row[0]).strip().casefold())
+        return entities
+    finally:
+        if should_close:
+            connection.close()
+
+
+def check_entities(cited_entities, db) -> CheckResult:
+    known = database_entities(db)
+    cited = tuple(str(item).strip() for item in (cited_entities or []) if str(item).strip())
+    violations = tuple(f"unknown_entity:{item}" for item in cited if item.casefold() not in known)
+    return CheckResult("entities", not violations, violations, cited)
+
+
+def _allowed_claim_near(text, phrase_start, phrase_end, allowed_claims):
+    if not allowed_claims:
+        return False
+    sample = text[max(0, phrase_start - 48): min(len(text), phrase_end + 48)].casefold()
+    return any(str(claim).strip().casefold() in sample for claim in allowed_claims if str(claim).strip())
+
+
+def check_false_absence(text: str, allowed_missing_claims, db_has_records) -> CheckResult:
+    if isinstance(db_has_records, dict):
+        has_records = bool(db_has_records.get("has_records"))
+    else:
+        has_records = bool(db_has_records)
+    if not isinstance(text, str) or not has_records:
+        return CheckResult("false_absence", True)
+    allowed_missing_claims = allowed_missing_claims or []
+    found = []
+    violations = []
+    folded = text.casefold()
+    for language, phrases in _PHRASES.items():
+        for phrase in phrases:
+            start = 0
+            needle = phrase.casefold()
+            while True:
+                index = folded.find(needle, start)
+                if index < 0:
+                    break
+                found.append(phrase)
+                end = index + len(needle)
+                if not _allowed_claim_near(text, index, end, allowed_missing_claims):
+                    violations.append(f"unsupported_absence_claim:{phrase}")
+                start = end
+    return CheckResult("false_absence", not violations, tuple(violations), tuple(found))
+
+
+def check_polarity(text: str, facts) -> CheckResult:
+    if not isinstance(text, str) or not isinstance(facts, dict):
+        return CheckResult("polarity", False, ("invalid_input",))
+    signals = facts.get("polarity_signals")
+    if isinstance(signals, list):
+        violations = []
+        checked = []
+        folded = text.casefold()
+        clauses = [part.strip() for part in re.split(
+            r"[.!?;,\n]+|\b(?:while|whereas|but|however)\b|ஆனால்|அதே நேரத்தில்|"
+            r"కానీ|అయితే|మరోవైపు", folded, flags=re.IGNORECASE
+        ) if part.strip()]
+        for signal in signals:
+            if not isinstance(signal, dict):
+                continue
+            terms = [str(term).casefold() for term in signal.get("terms", []) if str(term).strip()]
+            change = signal.get("change")
+            if change is None:
+                continue
+            try:
+                sign = Decimal(str(change))
+            except InvalidOperation:
+                violations.append("invalid_change")
+                continue
+            if sign == 0:
+                continue
+            expected = "up" if sign > 0 else "down"
+            wrong = "down" if expected == "up" else "up"
+            checked.append(expected)
+            for clause in clauses:
+                if not any(term in clause for term in terms):
+                    continue
+                for language, phrases in _POLARITY[wrong].items():
+                    for phrase in phrases:
+                        if phrase.casefold() in clause:
+                            violations.append(f"contradictory_polarity:{language}:{phrase}")
+        return CheckResult("polarity", not violations, tuple(sorted(set(violations))), tuple(checked))
+    change = facts.get("change", facts.get("delta", facts.get("polarity_change")))
+    if change is None:
+        return CheckResult("polarity", True)
+    try:
+        sign = Decimal(str(change))
+    except InvalidOperation:
+        return CheckResult("polarity", False, ("invalid_change",))
+    if sign == 0:
+        return CheckResult("polarity", True)
+    folded = text.casefold()
+    expected = "up" if sign > 0 else "down"
+    wrong = "down" if expected == "up" else "up"
+    violations = []
+    for language, phrases in _POLARITY[wrong].items():
+        for phrase in phrases:
+            if phrase.casefold() in folded:
+                violations.append(f"contradictory_polarity:{language}:{phrase}")
+    return CheckResult("polarity", not violations, tuple(violations), (expected,))
+
+
+def cited_known_entities(text: str, db):
+    """Find stored entity names explicitly mentioned in a reply.
+
+    This is a convenience for the template baseline. Model output must cite
+    entities explicitly in its AdvicePacket because text matching is not NER.
+    """
+    folded = text.casefold()
+    return [entity for entity in database_entities(db) if entity and entity in folded]
