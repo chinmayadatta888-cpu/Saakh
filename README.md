@@ -39,6 +39,8 @@ Set-Location D:\saakh
 
 The API runs at `http://127.0.0.1:8000`. Interactive endpoint details are available at `/docs`.
 
+The optional business advice planner uses `sarvam-105b-conversations` and deterministic local tools for product margin and credit-order cash-gap calculations. To enable it, set `ADVICE_PLANNER_ENABLED=true` in `.env`; keep `SARVAM_API_KEY` only in that private file. The model's replies are checked locally and fall back to the existing offline insight template if verification fails. Automated tests use fake model responses and make no paid calls.
+
 Open `http://localhost:8000` for the browser call page. The phone simulator does not place real calls. See `docs/phase7_checklist.md` for laptop and phone checks and the microphone permission cases.
 
 - `GET /health` checks that the API is running.
@@ -52,7 +54,7 @@ Open `http://localhost:8000` for the browser call page. The phone simulator does
 
 The conversation response includes the session stage, localized reply, reply audio, tap-to-answer chips, pending facts where applicable, and timings. After confirmation, entries are appended with grade C and a hash chain. See `docs/demo_conversation.md` for synthetic scripts in all three languages and `docs/phase7_checklist.md` for manual browser checks. Cost estimates use configured speech and extraction rates; they are estimates and do not include taxes.
 
-Run the free tests with `.\venv\Scripts\python.exe -m unittest discover -s tests -q` from PowerShell.
+Run the full suite with `.\venv\Scripts\python.exe -m pytest` from PowerShell.
 
 ## Optional live mentor voice check
 

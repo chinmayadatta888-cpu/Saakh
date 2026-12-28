@@ -8,7 +8,7 @@ import time
 from datetime import date, timedelta
 from math import isfinite
 
-from app import compute, extract, insight, store, stt, tts
+from app import compute, extract, insight, planner, store, stt, tts
 from app.i18n import get_language
 
 LOG = logging.getLogger(__name__)
@@ -613,6 +613,7 @@ def converse(founder, *, session_id=None, language=None, text=None, audio_path=N
         saved_insight = insight.make_insight(founder_id, saved_turn, language=language)
         timings["insight"] = round((time.perf_counter() - t0) * 1000)
         LOG.info("Mentor stage=insight founder_id=%s elapsed_ms=%s rule=%s", founder_id, timings["insight"], saved_insight["rule"])
+        original_request = state.get("pending_transcript") or transcript
         state["pending_facts"] = None
         state["pending_transcript"] = None
         state["pending_outlier"] = None
@@ -635,6 +636,26 @@ def converse(founder, *, session_id=None, language=None, text=None, audio_path=N
         reflection = _template("insight", language, session_id, state, detail=saved_insight["text"])
         ask = _template("insight_prompt", language, session_id, state)
         reply = reflection if saved_insight["rule"] == "insufficient_data" else reflection + " " + ask
+        planner_result = None
+        if clients.get("planner") is not None or clients.get("planner_enabled"):
+            planner_started = time.perf_counter()
+            planner_result = planner.plan_advice(
+                founder_id,
+                language=language,
+                user_request=original_request,
+                offline_context={"rule": saved_insight["rule"], "basis": saved_insight["basis"]},
+                offline_reply=reply,
+                client=clients.get("planner"),
+            )
+            timings["planner"] = max(
+                planner_result.get("latency_ms", 0),
+                round((time.perf_counter() - planner_started) * 1000),
+            )
+            state["planner_status"] = planner_result["verifier_status"]
+            LOG.info("Mentor stage=planner founder_id=%s verifier_status=%s elapsed_ms=%s",
+                     founder_id, planner_result["verifier_status"], timings["planner"])
+            if planner_result["verifier_status"] == "verified":
+                reply = planner_result["packet"]["spoken_reply"]
         incomplete_rows = compute.window_totals([
             {"entry_type": kind, **fact} for kind in ("sold", "spent", "owed_to_me", "dues_paid")
             for fact in facts.get(kind, [])
@@ -643,7 +664,13 @@ def converse(founder, *, session_id=None, language=None, text=None, audio_path=N
                              clients, timings, extra={"transcript": transcript,
                                                       "saved_entry_count": count,
                                                       "insight": saved_insight,
-                                                      "incomplete_count": incomplete_rows})
+                                                      "incomplete_count": incomplete_rows,
+                                                      **({
+                                                          "advice_packet": planner_result["packet"],
+                                                          "verifier_status": planner_result["verifier_status"],
+                                                          "verifier_checks": planner_result["verifier_checks"],
+                                                          "planner_tool_results": planner_result["tool_results"],
+                                                      } if planner_result else {})})
 
     # INSIGHT is already spoken with the previous response; the next answer is a follow-up.
     if stage == "INSIGHT":

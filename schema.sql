@@ -76,3 +76,39 @@ CREATE TABLE IF NOT EXISTS open_threads (
     status TEXT NOT NULL DEFAULT 'open',
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+CREATE TABLE IF NOT EXISTS product_costs (
+    id INTEGER PRIMARY KEY,
+    founder_id INTEGER NOT NULL REFERENCES founders(id),
+    product TEXT NOT NULL,
+    unit TEXT NOT NULL,
+    unit_cost REAL NOT NULL CHECK (unit_cost >= 0),
+    source TEXT NOT NULL DEFAULT 'self_reported',
+    source_entry_id INTEGER REFERENCES entries(id),
+    recorded_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS business_cash_positions (
+    id INTEGER PRIMARY KEY,
+    founder_id INTEGER NOT NULL REFERENCES founders(id),
+    amount REAL NOT NULL CHECK (amount >= 0),
+    source TEXT NOT NULL DEFAULT 'self_reported',
+    recorded_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS business_commitments (
+    id INTEGER PRIMARY KEY,
+    founder_id INTEGER NOT NULL REFERENCES founders(id),
+    kind TEXT NOT NULL CHECK (kind IN ('expected_cash_in', 'expected_cash_out', 'supplier_due', 'pending_order')),
+    amount REAL NOT NULL CHECK (amount >= 0),
+    party TEXT,
+    description TEXT,
+    due_on TEXT,
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'closed')),
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_product_costs_founder_product
+    ON product_costs(founder_id, product, recorded_at);
+CREATE INDEX IF NOT EXISTS idx_business_commitments_founder_due
+    ON business_commitments(founder_id, status, due_on);

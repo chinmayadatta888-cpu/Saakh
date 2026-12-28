@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import identity, mentor, pipeline, store, stt
-from app.config import MAX_AUDIO_BYTES, configure_logging
+from app.config import ADVICE_PLANNER_ENABLED, MAX_AUDIO_BYTES, configure_logging
 from app.extract import ExtractionError
 from app.i18n import UnsupportedLanguage, get_language, get_string
 
@@ -54,7 +54,7 @@ async def lifespan(_app):
 app = FastAPI(title="Saakh API", version="0.1.0", lifespan=lifespan)
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 app.mount("/web", StaticFiles(directory=WEB_DIR), name="web")
-app.state.mentor_clients = {}
+app.state.mentor_clients = {"planner_enabled": ADVICE_PLANNER_ENABLED}
 
 
 class ConsentRequest(BaseModel):

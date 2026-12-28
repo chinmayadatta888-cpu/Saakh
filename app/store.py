@@ -3,6 +3,7 @@ import uuid
 import sqlite3
 from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
+from math import isfinite
 from pathlib import Path
 
 from app import chain
@@ -304,6 +305,92 @@ def list_entries(
         return [dict(row) for row in db.execute(query, values)]
 
 
+def record_product_cost(founder_id: int, product: str, unit: str, unit_cost: float, *, source="self_reported", source_entry_id=None):
+    """Append a product's explicitly recorded cost per selling unit."""
+    product = (product or "").strip()
+    unit = (unit or "").strip()
+    try:
+        value = float(unit_cost)
+    except (TypeError, ValueError):
+        value = float("nan")
+    if not product or not unit or isinstance(unit_cost, bool) or not isfinite(value) or value < 0:
+        raise ValueError("Product, unit, and a non-negative recorded unit cost are required.")
+    with closing(_connect()) as db, db:
+        cursor = db.execute(
+            "INSERT INTO product_costs (founder_id, product, unit, unit_cost, source, source_entry_id) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (founder_id, product, unit, value, source, source_entry_id),
+        )
+        return cursor.lastrowid
+
+
+def latest_product_cost(founder_id: int, product: str):
+    """Return the latest stored product cost; never derive or guess one."""
+    folded = (product or "").strip().casefold()
+    with closing(_connect()) as db:
+        rows = db.execute(
+            "SELECT * FROM product_costs WHERE founder_id = ? ORDER BY recorded_at DESC, id DESC",
+            (founder_id,),
+        ).fetchall()
+    return next((dict(row) for row in rows if row["product"].strip().casefold() == folded), None)
+
+
+def record_cash_position(founder_id: int, amount: float, *, source="self_reported"):
+    """Append an explicitly recorded current business cash position."""
+    try:
+        value = float(amount)
+    except (TypeError, ValueError):
+        value = float("nan")
+    if isinstance(amount, bool) or not isfinite(value) or value < 0:
+        raise ValueError("Cash position must be a non-negative number.")
+    with closing(_connect()) as db, db:
+        cursor = db.execute(
+            "INSERT INTO business_cash_positions (founder_id, amount, source) VALUES (?, ?, ?)",
+            (founder_id, value, source),
+        )
+        return cursor.lastrowid
+
+
+def latest_cash_position(founder_id: int):
+    with closing(_connect()) as db:
+        row = db.execute(
+            "SELECT * FROM business_cash_positions WHERE founder_id = ? ORDER BY recorded_at DESC, id DESC LIMIT 1",
+            (founder_id,),
+        ).fetchone()
+        return dict(row) if row is not None else None
+
+
+def add_business_commitment(founder_id: int, kind: str, amount: float, *, due_on=None, party=None, description=None):
+    if kind not in {"expected_cash_in", "expected_cash_out", "supplier_due", "pending_order"}:
+        raise ValueError("Unknown business commitment type.")
+    try:
+        value = float(amount)
+    except (TypeError, ValueError):
+        value = float("nan")
+    if isinstance(amount, bool) or not isfinite(value) or value < 0:
+        raise ValueError("Commitment amount must be a non-negative number.")
+    if due_on is not None:
+        due_on = _iso_date(due_on)
+    with closing(_connect()) as db, db:
+        cursor = db.execute(
+            "INSERT INTO business_commitments (founder_id, kind, amount, party, description, due_on) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (founder_id, kind, value, (party or "").strip() or None,
+             (description or "").strip() or None, due_on),
+        )
+        return cursor.lastrowid
+
+
+def list_business_commitments(founder_id: int, *, open_only=True):
+    query = "SELECT * FROM business_commitments WHERE founder_id = ?"
+    values = [founder_id]
+    if open_only:
+        query += " AND status = 'open'"
+    query += " ORDER BY due_on, id"
+    with closing(_connect()) as db:
+        return [dict(row) for row in db.execute(query, values)]
+
+
 def save_insight(
     founder_id: int, turn_id: int | None, basis: dict, text: str, language: str
 ) -> int:
@@ -333,6 +420,9 @@ def delete_founder(founder_id: int) -> bool:
         db.execute("DELETE FROM conversation_sessions WHERE founder_id = ?", (founder_id,))
         db.execute("DELETE FROM entries WHERE founder_id = ?", (founder_id,))
         db.execute("DELETE FROM insights WHERE founder_id = ?", (founder_id,))
+        db.execute("DELETE FROM business_commitments WHERE founder_id = ?", (founder_id,))
+        db.execute("DELETE FROM business_cash_positions WHERE founder_id = ?", (founder_id,))
+        db.execute("DELETE FROM product_costs WHERE founder_id = ?", (founder_id,))
         db.execute("DELETE FROM turns WHERE founder_id = ?", (founder_id,))
         db.execute("DELETE FROM founders WHERE id = ?", (founder_id,))
         return True

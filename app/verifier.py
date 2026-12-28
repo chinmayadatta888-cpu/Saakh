@@ -176,6 +176,14 @@ def database_entities(db):
             for row in connection.execute("SELECT name FROM golden_entities"):
                 if row[0] and str(row[0]).strip():
                     entities.add(str(row[0]).strip().casefold())
+        if "product_costs" in tables:
+            for row in connection.execute("SELECT product FROM product_costs"):
+                if row[0] and str(row[0]).strip():
+                    entities.add(str(row[0]).strip().casefold())
+        if "business_commitments" in tables:
+            for row in connection.execute("SELECT party FROM business_commitments"):
+                if row[0] and str(row[0]).strip():
+                    entities.add(str(row[0]).strip().casefold())
         return entities
     finally:
         if should_close:
