@@ -13,7 +13,7 @@ def preserved_environment(environment):
     """Keep valid process settings, but never let a short hash key mask .env."""
     configured = {
         name: environment[name]
-        for name in ("SARVAM_API_KEY", "PHONE_HASH_KEY", "ADMIN_TOKEN")
+        for name in ("SARVAM_API_KEY", "PHONE_HASH_KEY", "ADMIN_TOKEN", "ADVICE_PLANNER_ENABLED")
         if environment.get(name)
     }
     phone_key = configured.get("PHONE_HASH_KEY")

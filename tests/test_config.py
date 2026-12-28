@@ -1,9 +1,12 @@
 import unittest
 
-from app.config import preserved_environment
+from app.config import ADVICE_PLANNER_ENABLED, preserved_environment
 
 
 class PreservedEnvironmentTests(unittest.TestCase):
+    def test_live_advice_planner_is_disabled_under_pytest(self):
+        self.assertFalse(ADVICE_PLANNER_ENABLED)
+
     def test_short_process_hash_key_does_not_override_local_settings(self):
         configured = preserved_environment({
             "PHONE_HASH_KEY": "short",

@@ -8,7 +8,7 @@ import time
 from datetime import date, timedelta
 from math import isfinite
 
-from app import compute, extract, insight, planner, store, stt, tts
+from app import compute, extract, insight, planner, rewriter, store, stt, tts
 from app.i18n import get_language
 
 LOG = logging.getLogger(__name__)
@@ -637,11 +637,15 @@ def converse(founder, *, session_id=None, language=None, text=None, audio_path=N
         ask = _template("insight_prompt", language, session_id, state)
         reply = reflection if saved_insight["rule"] == "insufficient_data" else reflection + " " + ask
         planner_result = None
+        rewrite_result = None
+        final_packet = None
+        presented_tool_results = {}
+        whatsapp_draft = None
         if clients.get("planner") is not None or clients.get("planner_enabled"):
             planner_started = time.perf_counter()
             planner_result = planner.plan_advice(
                 founder_id,
-                language=language,
+                language="en-IN",
                 user_request=original_request,
                 offline_context={"rule": saved_insight["rule"], "basis": saved_insight["basis"]},
                 offline_reply=reply,
@@ -655,7 +659,45 @@ def converse(founder, *, session_id=None, language=None, text=None, audio_path=N
             LOG.info("Mentor stage=planner founder_id=%s verifier_status=%s elapsed_ms=%s",
                      founder_id, planner_result["verifier_status"], timings["planner"])
             if planner_result["verifier_status"] == "verified":
-                reply = planner_result["packet"]["spoken_reply"]
+                rewrite_result = rewriter.rewrite_packet(
+                    planner_result["packet"], language=language,
+                    tool_results=planner_result["tool_results"], founder_id=founder_id,
+                    offline_reply=reply, client=clients.get("rewriter"),
+                )
+                timings["rewrite"] = rewrite_result["latency_ms"]
+                reply = rewrite_result["spoken_reply"]
+                whatsapp_draft = rewrite_result["whatsapp_draft"]
+                if rewrite_result["rewrite_status"] != "fallback":
+                    final_packet = dict(planner_result["packet"])
+                    final_packet["spoken_reply"] = reply
+                presented_tool_results = dict(planner_result["tool_results"])
+                if "draft_message" in presented_tool_results:
+                    if whatsapp_draft is None:
+                        presented_tool_results.pop("draft_message")
+                    else:
+                        draft = dict(presented_tool_results["draft_message"])
+                        draft["message"] = whatsapp_draft
+                        presented_tool_results["draft_message"] = draft
+            else:
+                rewrite_status = "skipped_en" if language == "en-IN" else "fallback"
+                reply = rewriter.ensure_ai_disclosure(reply, language)
+                rewrite_result = {
+                    "rewrite_status": rewrite_status, "latency_ms": 0,
+                    "spoken_reply": reply, "whatsapp_draft": None,
+                    "verifier_checks": [], "retries": 0,
+                }
+        else:
+            rewrite_status = "skipped_en" if language == "en-IN" else "fallback"
+            reply = rewriter.ensure_ai_disclosure(reply, language)
+            rewrite_result = {
+                "rewrite_status": rewrite_status, "latency_ms": 0,
+                "spoken_reply": reply, "whatsapp_draft": None,
+                "verifier_checks": [], "retries": 0,
+            }
+        timings["rewrite"] = rewrite_result["latency_ms"]
+        state["rewrite_status"] = rewrite_result["rewrite_status"]
+        LOG.info("Mentor stage=rewrite founder_id=%s rewrite_status=%s elapsed_ms=%s",
+                 founder_id, rewrite_result["rewrite_status"], rewrite_result["latency_ms"])
         incomplete_rows = compute.window_totals([
             {"entry_type": kind, **fact} for kind in ("sold", "spent", "owed_to_me", "dues_paid")
             for fact in facts.get(kind, [])
@@ -665,11 +707,15 @@ def converse(founder, *, session_id=None, language=None, text=None, audio_path=N
                                                       "saved_entry_count": count,
                                                       "insight": saved_insight,
                                                       "incomplete_count": incomplete_rows,
+                                                      "rewrite_status": rewrite_result["rewrite_status"],
+                                                      "rewrite_latency_ms": rewrite_result["latency_ms"],
+                                                      "rewrite_verifier_checks": rewrite_result["verifier_checks"],
+                                                      "whatsapp_draft": whatsapp_draft,
+                                                      "advice_packet": final_packet,
                                                       **({
-                                                          "advice_packet": planner_result["packet"],
                                                           "verifier_status": planner_result["verifier_status"],
                                                           "verifier_checks": planner_result["verifier_checks"],
-                                                          "planner_tool_results": planner_result["tool_results"],
+                                                          "planner_tool_results": presented_tool_results,
                                                       } if planner_result else {})})
 
     # INSIGHT is already spoken with the previous response; the next answer is a follow-up.

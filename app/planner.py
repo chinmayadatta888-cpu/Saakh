@@ -213,13 +213,16 @@ def _argument_is_grounded(value, user_numbers):
     return False
 
 
-def _language_is_clean(reply, language):
+def _language_is_clean(reply, language, allowed_entities=()):
+    cleaned = reply
+    for entity in sorted((item for item in allowed_entities if item), key=len, reverse=True):
+        cleaned = re.sub(re.escape(entity), "", cleaned, flags=re.IGNORECASE)
     if language == "ta-IN":
-        return not re.search(r"[\u0C00-\u0C7F]|[A-Za-z]", reply)
+        return not re.search(r"[\u0C00-\u0C7F]|[A-Za-z]", cleaned)
     if language == "te-IN":
-        return not re.search(r"[\u0B80-\u0BFF]|[A-Za-z]", reply)
+        return not re.search(r"[\u0B80-\u0BFF]|[A-Za-z]", cleaned)
     if language == "en-IN":
-        return not re.search(r"[\u0B80-\u0BFF\u0C00-\u0C7F]", reply)
+        return not re.search(r"[\u0B80-\u0BFF\u0C00-\u0C7F]", cleaned)
     return False
 
 
@@ -304,7 +307,7 @@ def _polarity_basis(tool_results, language):
     return {"polarity_signals": [{"terms": terms, "change": projected - current}]}
 
 
-def _check_packet(packet, *, language, user_request, tool_results, founder_id):
+def _check_packet(packet, *, language, user_request, tool_results, founder_id, allowed_language_entities=()):
     fact_ids, grounded_entities, _ = _facts_and_entities(tool_results)
     used_fact_ids = {fact.fact_id for fact in packet.cited_facts}
     if not used_fact_ids.issubset(fact_ids):
@@ -327,7 +330,7 @@ def _check_packet(packet, *, language, user_request, tool_results, founder_id):
     polarity_check = verifier.check_polarity(packet.spoken_reply, _polarity_basis(tool_results, language))
     if not all((numeric_check.passed, entity_check.passed, absence_check.passed, polarity_check.passed)):
         raise PlannerError("verifier_rejected_reply")
-    if not _language_is_clean(packet.spoken_reply, language):
+    if not _language_is_clean(packet.spoken_reply, language, allowed_language_entities):
         raise PlannerError("reply_language_mismatch")
     if not _has_disclosure(packet.spoken_reply, language):
         raise PlannerError("ai_disclosure_missing")
