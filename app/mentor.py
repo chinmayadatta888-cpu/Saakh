@@ -641,6 +641,7 @@ def converse(founder, *, session_id=None, language=None, text=None, audio_path=N
         final_packet = None
         presented_tool_results = {}
         whatsapp_draft = None
+        final_verifier_status = "fallback"
         if clients.get("planner") is not None or clients.get("planner_enabled"):
             planner_started = time.perf_counter()
             planner_result = planner.plan_advice(
@@ -670,6 +671,7 @@ def converse(founder, *, session_id=None, language=None, text=None, audio_path=N
                 if rewrite_result["rewrite_status"] != "fallback":
                     final_packet = dict(planner_result["packet"])
                     final_packet["spoken_reply"] = reply
+                    final_verifier_status = "verified"
                 presented_tool_results = dict(planner_result["tool_results"])
                 if "draft_message" in presented_tool_results:
                     if whatsapp_draft is None:
@@ -696,6 +698,9 @@ def converse(founder, *, session_id=None, language=None, text=None, audio_path=N
             }
         timings["rewrite"] = rewrite_result["latency_ms"]
         state["rewrite_status"] = rewrite_result["rewrite_status"]
+        state["verifier_status"] = final_verifier_status
+        LOG.info("Mentor stage=verifier founder_id=%s verifier_status=%s",
+                 founder_id, final_verifier_status)
         LOG.info("Mentor stage=rewrite founder_id=%s rewrite_status=%s elapsed_ms=%s",
                  founder_id, rewrite_result["rewrite_status"], rewrite_result["latency_ms"])
         incomplete_rows = compute.window_totals([
@@ -709,6 +714,7 @@ def converse(founder, *, session_id=None, language=None, text=None, audio_path=N
                                                       "incomplete_count": incomplete_rows,
                                                       "rewrite_status": rewrite_result["rewrite_status"],
                                                       "rewrite_latency_ms": rewrite_result["latency_ms"],
+                                                      "verifier_status": final_verifier_status,
                                                       "rewrite_verifier_checks": rewrite_result["verifier_checks"],
                                                       "whatsapp_draft": whatsapp_draft,
                                                       "advice_packet": final_packet,

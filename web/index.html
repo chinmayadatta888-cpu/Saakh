@@ -87,6 +87,10 @@
         <article class="result-block insight-block">
           <h2 id="insight-heading"></h2>
           <p id="insight-text" class="large-copy"></p>
+          <p id="verifier-badge" class="trust-badge" role="status" hidden></p>
+          <p id="rewrite-badge" class="trust-badge" role="status" hidden></p>
+          <button id="undo-button" type="button" class="secondary-button" hidden></button>
+          <p id="undo-status" class="status" role="status" aria-live="polite"></p>
           <button id="replay-audio" type="button" class="secondary-button" hidden></button>
         </article>
         <details id="details-panel">
@@ -118,6 +122,25 @@
         </form>
         <p id="delete-status" class="status" role="status" aria-live="polite"></p>
       </details>
+
+      <section id="card-panel" class="result-block card-panel" aria-labelledby="card-heading">
+        <h2 id="card-heading"></h2>
+        <p id="card-explanation"></p>
+        <label class="card-pin-label"><span id="card-pin-label-text"></span>
+          <input id="card-pin" type="password" inputmode="numeric" autocomplete="current-password" pattern="[0-9]{4}" maxlength="4">
+        </label>
+        <div class="button-row">
+          <button id="card-share-enable" type="button" class="primary-button"></button>
+          <button id="card-share-disable" type="button" class="secondary-button" hidden></button>
+        </div>
+        <p id="card-status" class="status" role="status" aria-live="polite"></p>
+        <div id="card-preview" hidden>
+          <a id="card-link" target="_blank" rel="noopener noreferrer"></a>
+          <p id="card-demo-badge" class="demo-badge" hidden></p>
+          <img id="card-qr" class="card-qr" alt="Saakh Card QR code">
+          <button id="card-print" type="button" class="secondary-button"></button>
+        </div>
+      </section>
     </section>
   </main>
   <script src="/web/app.js" defer></script>

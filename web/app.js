@@ -3,6 +3,7 @@
 
   const LANGUAGE_KEY = "saakh_language";
   const TOKEN_KEY = "saakh_browser_token";
+  const SLUG_KEY = "saakh_founder_slug";
   const LANGUAGE_CODES = ["ta-IN", "te-IN", "en-IN"];
   const $ = (id) => document.getElementById(id);
   const panels = [$("language-picker"), $("consent-panel"), $("call-panel")];
@@ -72,6 +73,10 @@
       ["pin-tip", "pin_tip"], ["save-pin", "save_pin"], ["delete-heading", "delete_heading"],
       ["delete-warning", "delete_warning"], ["delete-pin-label", "delete_pin"],
       ["delete-button", "delete_button"],
+      ["undo-button", "undo_button"], ["card-heading", "card_heading"],
+      ["card-explanation", "card_explanation"], ["card-pin-label-text", "card_pin"],
+      ["card-share-enable", "card_share_on"], ["card-share-disable", "card_share_off"],
+      ["card-print", "card_print"],
     ];
     for (const [id, key] of visibleMap) setText(id, key);
     $("change-language").textContent = say("language_button");
@@ -84,6 +89,7 @@
     $("current-pin").setAttribute("aria-label", say("current_pin"));
     $("new-pin").setAttribute("aria-label", say("new_pin"));
     $("delete-pin").setAttribute("aria-label", say("delete_pin"));
+    $("card-pin").setAttribute("aria-label", say("card_pin"));
     $("state").textContent = say("state_ready");
     return true;
   }
@@ -114,6 +120,7 @@
         return;
       }
       if (profile.browser_token) localStorage.setItem(TOKEN_KEY, profile.browser_token);
+      if (profile.slug) localStorage.setItem(SLUG_KEY, profile.slug);
       showPanel($("call-panel"));
       setMicState("ready");
       await beginConversation();
@@ -131,6 +138,7 @@
       });
       if (!profile.accepted || !profile.browser_token) throw new Error(say("generic_error"));
       localStorage.setItem(TOKEN_KEY, profile.browser_token);
+      if (profile.slug) localStorage.setItem(SLUG_KEY, profile.slug);
       showPanel($("call-panel"));
       setMicState("ready");
       await beginConversation();
@@ -345,7 +353,8 @@
     list.replaceChildren();
     const labels = {
       stt: "timing_stt", extract: "timing_extract", save: "timing_save",
-      insight: "timing_insight", tts: "timing_tts", total: "timing_total",
+      insight: "timing_insight", planner: "timing_planner", rewrite: "timing_rewrite",
+      tts: "timing_tts", total: "timing_total",
     };
     for (const [key, value] of Object.entries(data.timings_ms || {})) {
       const term = document.createElement("dt");
@@ -384,6 +393,70 @@
     } catch (_error) {
       $("replay-audio").hidden = false;
       setMicState("ready");
+    }
+  }
+
+  async function undoLastTurn() {
+    if (!window.confirm(say("undo_confirm"))) return;
+    try {
+      const result = await requestJson("/api/undo", {
+        browser_token: localStorage.getItem(TOKEN_KEY),
+      });
+      $("undo-status").textContent = result.text || say("undo_done");
+      $("undo-button").hidden = true;
+      $("readback-block").hidden = true;
+      $("insight-text").textContent = "";
+      await refreshCard();
+    } catch (error) {
+      $("undo-status").textContent = error.message || say("undo_nothing");
+    }
+  }
+
+  async function refreshCard() {
+    const slug = localStorage.getItem(SLUG_KEY);
+    if (!slug) {
+      $("card-status").textContent = say("card_not_shared");
+      $("card-preview").hidden = true;
+      return;
+    }
+    try {
+      const response = await fetch(`/api/card/${encodeURIComponent(slug)}`, { headers: requestHeaders() });
+      const card = await response.json();
+      if (!response.ok) throw new Error(say("generic_error"));
+      const shared = Boolean(card.shared);
+      $("card-share-enable").hidden = shared;
+      $("card-share-disable").hidden = !shared;
+      $("card-preview").hidden = !shared;
+      if (!shared) {
+        $("card-status").textContent = say("card_not_shared");
+        return;
+      }
+      const link = `/card/${encodeURIComponent(slug)}`;
+      $("card-link").href = link;
+      $("card-link").textContent = `${say("card_link_label")}: ${window.location.origin}${link}`;
+      $("card-qr").src = `/api/card/${encodeURIComponent(slug)}/qr?refresh=${Date.now()}`;
+      $("card-demo-badge").hidden = !card.demo_badge;
+      $("card-demo-badge").textContent = card.demo_badge || "";
+      $("card-status").textContent = say("card_status_label");
+    } catch (error) {
+      $("card-status").textContent = error.message || say("generic_error");
+      $("card-preview").hidden = true;
+    }
+  }
+
+  async function setCardSharing(shared) {
+    if (!window.confirm(say("card_share_confirm"))) return;
+    try {
+      const result = await requestJson("/api/card/share", {
+        browser_token: localStorage.getItem(TOKEN_KEY),
+        pin: $("card-pin").value,
+        shared,
+      });
+      $("card-status").textContent = result.text || say("card_status_label");
+      $("card-pin").value = "";
+      await refreshCard();
+    } catch (error) {
+      $("card-status").textContent = error.message || say("generic_error");
     }
   }
 
@@ -449,6 +522,23 @@
     if (data.transcript) addBubble("you", data.transcript);
     addBubble("saakh", data.reply_text || say("generic_error"), data.audio_b64 || "");
     renderChips(data.chips || []);
+    if (data.verifier_status) {
+      $("verifier-badge").hidden = false;
+      $("verifier-badge").dataset.status = data.verifier_status === "verified" ? "verified" : "fallback";
+      $("verifier-badge").textContent = data.verifier_status === "verified"
+        ? say("verifier_verified") : say("verifier_fallback");
+      const showRewrite = language !== "en-IN" && Boolean(data.rewrite_status);
+      $("rewrite-badge").hidden = !showRewrite;
+      if (showRewrite) {
+        const rewriteKey = data.rewrite_status === "verified" ? "rewrite_verified" : "rewrite_fallback";
+        $("rewrite-badge").dataset.status = data.rewrite_status === "verified" ? "verified" : "fallback";
+        $("rewrite-badge").textContent = say(rewriteKey);
+      }
+    }
+    if (data.saved_entry_count > 0) {
+      $("undo-button").hidden = false;
+      $("undo-status").textContent = "";
+    }
     if (data.facts_pending) {
       $("results").hidden = false;
       $("readback-block").hidden = false;
@@ -471,6 +561,7 @@
     });
     soundCue("success");
     await playReply(data.audio_b64);
+    if (data.saved_entry_count > 0 || data.discarded) await refreshCard();
   }
 
   async function postConversation(payload, audioBlob = null) {
@@ -509,6 +600,7 @@
     try {
       const data = await postConversation({ text: "" });
       if (data) await handleConversation(data);
+      await refreshCard();
     } catch (error) {
       $("state").textContent = error.message || say("generic_error");
     }
@@ -606,6 +698,10 @@
       $("replay-audio").addEventListener("click", () => replyAudio?.play().catch(() => {}));
       $("readback-yes").addEventListener("click", () => sendConversationText(say("confirm_yes_value")));
       $("readback-no").addEventListener("click", () => sendConversationText(say("confirm_no_value")));
+      $("undo-button").addEventListener("click", undoLastTurn);
+      $("card-share-enable").addEventListener("click", () => setCardSharing(true));
+      $("card-share-disable").addEventListener("click", () => setCardSharing(false));
+      $("card-print").addEventListener("click", () => window.print());
       $("talk-person").addEventListener("click", () => { $("person-message").textContent = say("person_placeholder"); });
       $("pin-form").addEventListener("submit", submitPin);
       $("delete-form").addEventListener("submit", submitDelete);

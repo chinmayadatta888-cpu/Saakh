@@ -72,6 +72,14 @@ def init_db():
             ).fetchall()]
             if verified and not chain.verify_chain(verified):
                 raise sqlite3.DatabaseError("Entry hash-chain verification failed during migration.")
+            latest_turn = db.execute(
+                "SELECT turn_id FROM entries WHERE founder_id = ? AND turn_id IS NOT NULL ORDER BY id DESC LIMIT 1",
+                (founder[0],),
+            ).fetchone()
+            db.execute(
+                "INSERT OR IGNORE INTO founder_undo_state (founder_id, available_turn_id) VALUES (?, ?)",
+                (founder[0], latest_turn[0] if latest_turn else None),
+            )
         debts = db.execute(
             "SELECT e.id, e.founder_id, e.entry_date, e.person FROM entries e "
             "LEFT JOIN open_threads o ON o.entry_id = e.id AND o.kind = 'unpaid_dues' "
@@ -272,6 +280,13 @@ def _insert_entries(db, founder_id, turn_id, facts, business_date, source):
                     continue
                 if thread_person == person:
                     db.execute("UPDATE open_threads SET status = 'closed' WHERE id = ?", (thread["id"],))
+    if count:
+        db.execute(
+            "INSERT INTO founder_undo_state (founder_id, available_turn_id, last_undone_turn_id) "
+            "VALUES (?, ?, NULL) ON CONFLICT(founder_id) DO UPDATE SET "
+            "available_turn_id = excluded.available_turn_id, last_undone_turn_id = NULL",
+            (founder_id, turn_id),
+        )
     return count
 
 
@@ -421,11 +436,92 @@ def delete_founder(founder_id: int) -> bool:
         db.execute("DELETE FROM entries WHERE founder_id = ?", (founder_id,))
         db.execute("DELETE FROM insights WHERE founder_id = ?", (founder_id,))
         db.execute("DELETE FROM business_commitments WHERE founder_id = ?", (founder_id,))
+        db.execute("DELETE FROM founder_undo_state WHERE founder_id = ?", (founder_id,))
         db.execute("DELETE FROM business_cash_positions WHERE founder_id = ?", (founder_id,))
         db.execute("DELETE FROM product_costs WHERE founder_id = ?", (founder_id,))
         db.execute("DELETE FROM turns WHERE founder_id = ?", (founder_id,))
         db.execute("DELETE FROM founders WHERE id = ?", (founder_id,))
         return True
+
+
+def undo_last_confirmed_turn(founder_id: int):
+    """Undo only the latest eligible confirmed turn, once, in one transaction."""
+    with closing(_connect()) as db:
+        db.execute("BEGIN IMMEDIATE")
+        try:
+            state = db.execute(
+                "SELECT available_turn_id FROM founder_undo_state WHERE founder_id = ?",
+                (founder_id,),
+            ).fetchone()
+            if state is None or state["available_turn_id"] is None:
+                db.commit()
+                return None
+            turn_id = state["available_turn_id"]
+            latest_entry = db.execute(
+                "SELECT turn_id FROM entries WHERE founder_id = ? ORDER BY id DESC LIMIT 1",
+                (founder_id,),
+            ).fetchone()
+            if latest_entry is None or latest_entry["turn_id"] != turn_id:
+                raise sqlite3.DatabaseError("Undo is not the latest founder entry.")
+            rows_before = [dict(row) for row in db.execute(
+                "SELECT * FROM entries WHERE founder_id = ? ORDER BY id", (founder_id,)
+            ).fetchall()]
+            if rows_before and not chain.verify_chain(rows_before):
+                raise sqlite3.DatabaseError("The founder hash chain is already broken.")
+            count = db.execute(
+                "SELECT COUNT(*) FROM entries WHERE founder_id = ? AND turn_id = ?",
+                (founder_id, turn_id),
+            ).fetchone()[0]
+            if not count:
+                db.execute(
+                    "UPDATE founder_undo_state SET available_turn_id = NULL, last_undone_turn_id = ? "
+                    "WHERE founder_id = ?", (turn_id, founder_id),
+                )
+                db.commit()
+                return None
+            db.execute(
+                "DELETE FROM open_threads WHERE founder_id = ? AND entry_id IN "
+                "(SELECT id FROM entries WHERE founder_id = ? AND turn_id = ?)",
+                (founder_id, founder_id, turn_id),
+            )
+            db.execute("DELETE FROM insights WHERE founder_id = ? AND turn_id = ?", (founder_id, turn_id))
+            db.execute("DELETE FROM entries WHERE founder_id = ? AND turn_id = ?", (founder_id, turn_id))
+            db.execute("DELETE FROM turns WHERE founder_id = ? AND id = ?", (founder_id, turn_id))
+            db.execute(
+                "UPDATE founder_undo_state SET available_turn_id = NULL, last_undone_turn_id = ? "
+                "WHERE founder_id = ?", (turn_id, founder_id),
+            )
+            sessions = db.execute(
+                "SELECT id, state_json FROM conversation_sessions WHERE founder_id = ?", (founder_id,)
+            ).fetchall()
+            for session in sessions:
+                try:
+                    session_state = json.loads(session["state_json"])
+                except (TypeError, ValueError):
+                    continue
+                if session_state.get("turn_id") != turn_id:
+                    continue
+                for key, value in (("turn_id", None), ("basis", {}), ("reply_basis", {}),
+                                   ("insight_text", None), ("sales_basis", {}),
+                                   ("pending_facts", None), ("pending_transcript", None),
+                                   ("pending_slot", None), ("pending_outlier", None),
+                                   ("followup_count", 0)):
+                    session_state[key] = value
+                db.execute(
+                    "UPDATE conversation_sessions SET stage = 'LISTEN', state_json = ? WHERE id = ?",
+                    (json.dumps(session_state, ensure_ascii=False), session["id"]),
+                )
+            remaining = [dict(row) for row in db.execute(
+                "SELECT * FROM entries WHERE founder_id = ? ORDER BY id", (founder_id,)
+            ).fetchall()]
+            if remaining and not chain.verify_chain(remaining):
+                raise sqlite3.DatabaseError("Undo did not preserve the founder hash chain.")
+            db.commit()
+            return {"undone": True, "turn_id": turn_id, "entry_count": count,
+                    "chain_valid": True, "remaining_entries": len(remaining)}
+        except Exception:
+            db.rollback()
+            raise
 
 
 def create_conversation_session(founder_id: int, language: str, stage: str, state: dict) -> str:
@@ -544,6 +640,55 @@ def public_summary(slug: str):
             "sales_total": round(sales, 2),
             "chain_valid": chain.verify_chain(entries),
         }
+
+
+def set_card_sharing(founder_id: int, shared: bool):
+    with closing(_connect()) as db, db:
+        cursor = db.execute(
+            "UPDATE founders SET share_card = ? WHERE id = ? AND deleted_at IS NULL",
+            (int(bool(shared)), founder_id),
+        )
+        return cursor.rowcount == 1
+
+
+def public_card(slug: str):
+    """Return aggregate-only Saakh Card data when the founder opted in."""
+    with closing(_connect()) as db:
+        founder = db.execute(
+            "SELECT id, share_card, is_demo FROM founders WHERE slug = ? AND deleted_at IS NULL",
+            (slug,),
+        ).fetchone()
+        if founder is None:
+            return None
+        if not founder["share_card"]:
+            return {"shared": False, "message": "This Saakh Card is not shared."}
+        entries = [dict(row) for row in db.execute(
+            "SELECT * FROM entries WHERE founder_id = ? ORDER BY id", (founder["id"],)
+        )]
+        is_demo = bool(founder["is_demo"])
+    days = sorted({row["entry_date"] for row in entries})
+    sales_by_day = {}
+    grades = {"A": 0, "B": 0, "C": 0}
+    for row in entries:
+        grade = (row.get("grade") or "").upper()
+        if grade in grades:
+            grades[grade] += 1
+        if row["entry_type"] != "sold" or row.get("quantity") is None or row.get("unit_price") is None:
+            continue
+        sales_by_day[row["entry_date"]] = sales_by_day.get(row["entry_date"], 0.0) + (
+            float(row["quantity"]) * float(row["unit_price"])
+        )
+    sales_values = [round(value, 2) for value in sales_by_day.values()]
+    return {
+        "shared": True,
+        "date_range": {"from": days[0], "to": days[-1]} if days else None,
+        "business_days_recorded": len(days),
+        "sales_range": {"min": min(sales_values), "max": max(sales_values)} if sales_values else None,
+        "grade_mix": grades,
+        "hash_chain_status": "Verified" if chain.verify_chain(entries) else "Broken",
+        "is_demo": is_demo,
+        "demo_badge": "Synthetic demo data · DEMO ONLY" if is_demo else None,
+    }
 
 
 if __name__ == "__main__":

@@ -16,6 +16,7 @@ pydantic_core==2.50.5
 pytest==9.2.0
 python-dotenv==1.2.4
 python-multipart==0.0.32
+qrcode==8.3.1
 sarvamai==0.1.50
 starlette==1.7.0
 typing-inspection==0.4.5

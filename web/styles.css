@@ -78,6 +78,19 @@ summary { cursor: pointer; min-height: 42px; display: flex; align-items: center;
 .form-stack label { display: grid; gap: 6px; font-weight: 600; }
 .form-stack input { min-height: 52px; border: 2px solid #607b76; border-radius: 9px; padding: 10px; }
 .settings-panel hr { border: 0; border-top: 1px solid #b8cac6; margin: 24px 0; }
+.trust-badge, .demo-badge { display: inline-block; width: fit-content; border: 2px solid #08645e; border-radius: 999px; padding: 7px 12px; font-weight: 700; background: #fff; }
+.trust-badge[data-status="fallback"] { border-color: #855600; background: #fff4d6; color: #543700; }
+.card-panel { margin-top: 24px; }
+.card-pin-label { display: grid; gap: 6px; max-width: 480px; margin: 12px 0; font-weight: 600; }
+.card-pin-label input { min-height: 52px; border: 2px solid #607b76; border-radius: 9px; padding: 10px; }
+.card-qr { display: block; width: min(100%, 260px); height: auto; margin: 14px 0; border: 1px solid #9bb8b3; }
+#card-link { display: inline-block; overflow-wrap: anywhere; margin-top: 16px; }
+@media print {
+  body * { visibility: hidden !important; }
+  #card-panel, #card-panel * { visibility: visible !important; }
+  #card-panel { position: absolute; inset: 0; width: 100%; border: 0; }
+  #card-pin, #card-pin-label-text, #card-share-enable, #card-share-disable, #card-status, #undo-button { display: none !important; }
+}
 @media (max-width: 560px) {
   .page { padding: 10px 8px 28px; }
   .panel { border-radius: 16px; padding: 20px 16px; }

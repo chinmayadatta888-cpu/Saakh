@@ -108,6 +108,12 @@ CREATE TABLE IF NOT EXISTS business_commitments (
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS founder_undo_state (
+    founder_id INTEGER PRIMARY KEY REFERENCES founders(id),
+    available_turn_id INTEGER,
+    last_undone_turn_id INTEGER
+);
+
 CREATE INDEX IF NOT EXISTS idx_product_costs_founder_product
     ON product_costs(founder_id, product, recorded_at);
 CREATE INDEX IF NOT EXISTS idx_business_commitments_founder_due

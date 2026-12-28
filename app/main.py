@@ -1,6 +1,8 @@
 """FastAPI endpoints for one Saakh voice or text turn."""
 
 import logging
+import html
+import io
 import tempfile
 import traceback
 from contextlib import asynccontextmanager
@@ -9,7 +11,7 @@ from typing import Literal
 
 from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -78,6 +80,16 @@ class DeleteRequest(BaseModel):
     caller_number: str | None = None
     browser_token: str | None = None
     pin: str = Field(min_length=4, max_length=4, pattern=r"^\d{4}$")
+
+
+class UndoRequest(BaseModel):
+    browser_token: str = Field(min_length=24, max_length=200)
+
+
+class CardShareRequest(BaseModel):
+    browser_token: str = Field(min_length=24, max_length=200)
+    pin: str = Field(min_length=4, max_length=4, pattern=r"^\d{4}$")
+    shared: bool
 
 
 class TextTurnRequest(BaseModel):
@@ -365,9 +377,96 @@ def delete_my_data(request: DeleteRequest, http_request: Request):
     return {"ok": True, **_message("data_deleted", _request_language(http_request))}
 
 
+@app.post("/api/undo")
+def undo_last_turn(request: UndoRequest, http_request: Request):
+    founder = _existing_founder("browser", browser_token=request.browser_token)
+    result = store.undo_last_confirmed_turn(founder["id"])
+    if result is None:
+        return JSONResponse(status_code=409, content={"ok": False, **_message("undo_nothing", founder["language"])})
+    return {"ok": True, **result, **_message("undo_done", founder["language"])}
+
+
+@app.post("/api/card/share")
+def set_card_share(request: CardShareRequest):
+    founder = _existing_founder("browser", browser_token=request.browser_token)
+    identity.verify_pin(founder["id"], request.pin)
+    if not store.set_card_sharing(founder["id"], request.shared):
+        raise StarletteHTTPException(status_code=404)
+    key = "card_shared" if request.shared else "card_unshared"
+    return {"ok": True, "shared": request.shared, **_message(key, founder["language"])}
+
+
 @app.get("/api/founders/{slug}/summary")
 def founder_summary(slug: str):
     summary = store.public_summary(slug)
     if summary is None:
         raise StarletteHTTPException(status_code=404)
     return summary
+
+
+@app.get("/api/card/{slug}")
+def card_json(slug: str):
+    result = store.public_card(slug)
+    if result is None:
+        raise StarletteHTTPException(status_code=404)
+    return result
+
+
+def _money_for_card(value):
+    if value is None:
+        return "Not available"
+    number = float(value)
+    return f"₹{number:,.2f}" if not number.is_integer() else f"₹{int(number):,}"
+
+
+@app.get("/card/{slug}", response_class=HTMLResponse, name="founder_card")
+def founder_card(slug: str):
+    result = store.public_card(slug)
+    if result is None:
+        raise StarletteHTTPException(status_code=404)
+    if not result["shared"]:
+        content = "<h1>Saakh Card</h1><p>Saakh is an AI assistant.</p><p>This card is not shared.</p>"
+    else:
+        date_range = result["date_range"]
+        dates = "Not available" if not date_range else f"{date_range['from']} to {date_range['to']}"
+        sales = result["sales_range"]
+        sales_range = "Not available" if not sales else (
+            f"{_money_for_card(sales['min'])} to {_money_for_card(sales['max'])}"
+        )
+        grades = result["grade_mix"]
+        badge = f'<p class="badge">{html.escape(result["demo_badge"])}</p>' if result["is_demo"] else ""
+        content = (
+            '<h1>Saakh Card</h1><p>Saakh is an AI assistant.</p>' + badge +
+            f'<dl><dt>Date range</dt><dd>{html.escape(dates)}</dd>'
+            f'<dt>Business days recorded</dt><dd>{result["business_days_recorded"]}</dd>'
+            f'<dt>Daily sales range</dt><dd>{html.escape(sales_range)}</dd>'
+            f'<dt>Grade mix (A / B / C)</dt><dd>{grades["A"]} / {grades["B"]} / {grades["C"]}</dd>'
+            f'<dt>Hash-chain status</dt><dd>{html.escape(result["hash_chain_status"])}</dd></dl>'
+        )
+    return HTMLResponse(
+        '<!doctype html><html lang="en"><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        '<title>Saakh Card</title><style>body{font:18px system-ui;max-width:42rem;margin:2rem auto;padding:1rem;color:#143b39}'
+        'dl{display:grid;grid-template-columns:1fr 1fr;gap:.8rem;border:1px solid #9bbab5;padding:1.2rem;border-radius:1rem}'
+        'dt{font-weight:600}.badge{display:inline-block;background:#fff2c2;padding:.5rem;border-radius:.5rem}'
+        '@media print{body{margin:0}}</style><body>' + content + '</body></html>'
+    )
+
+
+@app.get("/api/card/{slug}/qr")
+def card_qr(slug: str, http_request: Request):
+    result = store.public_card(slug)
+    if result is None or not result["shared"]:
+        raise StarletteHTTPException(status_code=404)
+    import qrcode
+    from qrcode.image.svg import SvgPathImage
+
+    target = str(http_request.url_for("founder_card", slug=slug))
+    qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=8, border=4)
+    qr.add_data(target)
+    qr.make(fit=True)
+    image = qr.make_image(image_factory=SvgPathImage)
+    output = io.BytesIO()
+    image.save(output)
+    return Response(content=output.getvalue(), media_type="image/svg+xml",
+                    headers={"Cache-Control": "private, no-store"})

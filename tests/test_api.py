@@ -113,6 +113,8 @@ class ApiTests(unittest.TestCase):
             })
             self.assertEqual(saved.json()["stage"], "INSIGHT")
             self.assertEqual(saved.json()["saved_entry_count"], 3)
+            self.assertEqual(saved.json()["verifier_status"], "fallback")
+            self.assertEqual(saved.json()["rewrite_status"], "skipped_en")
             self.assertEqual(len(store.list_entries(founder["id"])), 3)
         finally:
             main.app.state.mentor_clients = previous

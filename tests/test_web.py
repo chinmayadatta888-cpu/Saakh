@@ -34,6 +34,7 @@ class WebServeTests(unittest.TestCase):
             "readback-no", "insight-text", "simulated-call-label", "Noto+Sans+Tamil",
             "Noto+Sans+Telugu", "talk-person", "settings-panel", "delete-form",
             "conversation-log", "conversation-chips",
+            "undo-button", "verifier-badge", "rewrite-badge", "card-panel", "card-qr",
         ):
             with self.subTest(required=required):
                 self.assertIn(required, response.text)
