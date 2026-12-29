@@ -23,8 +23,10 @@ class RewriteError(ValueError):
     pass
 
 
-def ensure_ai_disclosure(text: str, language: str) -> str:
-    """Keep the offline fallback honest about Saakh being an AI."""
+def ensure_ai_disclosure(text: str, language: str, *, required=True) -> str:
+    """Add the AI disclosure only when the session or user request calls for it."""
+    if not required:
+        return text.strip()
     if planner._has_disclosure(text, language):
         return text
     return f"{DISCLOSURE_TEXT[language]} {text.strip()}".strip()
@@ -71,7 +73,8 @@ def _source_draft(tool_results):
     return message if isinstance(message, str) and message.strip() else None
 
 
-def _verify_rewrite(source_packet, rewritten, source_draft, output_draft, *, language, tool_results, founder_id):
+def _verify_rewrite(source_packet, rewritten, source_draft, output_draft, *, language, tool_results,
+                    founder_id, allowed_code_mix_terms=()):
     source_text = source_packet.spoken_reply
     basis_text = source_text + (" " + source_draft if source_draft else "")
     citation_entities = [entity for fact in source_packet.cited_facts for entity in fact.entities]
@@ -98,6 +101,7 @@ def _verify_rewrite(source_packet, rewritten, source_draft, output_draft, *, lan
         translated_packet, language=language, user_request=basis_text,
         tool_results=tool_results or {}, founder_id=founder_id,
         allowed_language_entities=allowed_entities,
+        allowed_code_mix_terms=allowed_code_mix_terms,
     )
     if output_draft is not None:
         allowed_numbers = planner._numbers_with_basis("", basis_text, tool_results or {})
@@ -111,7 +115,9 @@ def _verify_rewrite(source_packet, rewritten, source_draft, output_draft, *, lan
         )
         if not all((draft_numbers.passed, draft_absence.passed, draft_polarity.passed)):
             raise RewriteError("draft_verifier_rejected")
-        if not planner._language_is_clean(output_draft, language, allowed_entities):
+        if not planner._language_is_clean_with_terms(
+            output_draft, language, allowed_entities, allowed_code_mix_terms
+        ):
             raise RewriteError("draft_language_mismatch")
         if any(term in output_draft.casefold() for term in planner._HOUSEHOLD_TERMS[language]):
             raise RewriteError("household_money_advice_rejected")
@@ -126,7 +132,8 @@ def _verify_rewrite(source_packet, rewritten, source_draft, output_draft, *, lan
     return checks
 
 
-def rewrite_packet(packet, *, language, tool_results, founder_id, offline_reply, client=None):
+def rewrite_packet(packet, *, language, tool_results, founder_id, offline_reply,
+                   user_transcript="", client=None):
     """Rewrite verified English advice and draft into Tamil/Telugu, retry once."""
     started = time.perf_counter()
     source = _source_packet(packet)
@@ -139,6 +146,9 @@ def rewrite_packet(packet, *, language, tool_results, founder_id, offline_reply,
         }
     if language not in SUPPORTED_NATIVE:
         raise RewriteError("unsupported_language")
+
+    input_code_mix = planner.detect_code_mix(user_transcript, language)
+    loanwords = planner.code_mix_loanwords(user_transcript) if input_code_mix.endswith("-mixed") else []
 
     fallback = ensure_ai_disclosure(offline_reply, language)
     if client is None:
@@ -160,11 +170,17 @@ def rewrite_packet(packet, *, language, tool_results, founder_id, offline_reply,
         },
         "english_whatsapp_draft": source_draft,
         "selected_language": language,
+        "current_turn_code_mix": input_code_mix,
+        "business_loanwords_to_mirror": loanwords,
+        "founder_current_transcript": user_transcript,
     }
     system = (
-        "Rewrite the provided verified English Saakh business advice into only the requested native language. "
-        "Use simple, natural, respectful conversational phrasing. Preserve every amount, number, date, and cited business name exactly. "
-        "Do not calculate, add facts, change the warning, or change who decides. Saakh must disclose it is an AI in the spoken reply. "
+        "Rewrite the verified English Saakh advice into the requested native language as its base language; use only listed English business loanwords when natural. "
+        "Use everyday spoken words, short punchy sentences, natural commas and question marks, and no stiff literary phrasing. "
+        "Mirror the founder's emotional energy: be calm, direct and serious for stress, losses or tight cash; use light friendly humor only for clearly casual or joking turns. Never mock the founder or treat money figures casually. "
+        "When the current transcript is code-mixed, naturally keep its listed English business loanwords in Latin script while writing Tamil/Telugu grammar and Indic words in native script. Do not add other English or romanized Indic words. "
+        "Preserve every amount, number, date, and cited business name exactly. "
+        "Do not calculate, add facts, change the warning, or change who decides. Preserve the AI disclosure only when it appears in the verified source text; do not add or repeat it otherwise. "
         "Never advise on household or personal savings. Translate the WhatsApp draft too when one is provided; leave it null otherwise. "
         "Return exactly JSON with keys spoken_reply and whatsapp_draft."
     )
@@ -190,6 +206,7 @@ def rewrite_packet(packet, *, language, tool_results, founder_id, offline_reply,
             checks = _verify_rewrite(
                 source, spoken, source_draft, draft, language=language,
                 tool_results=tool_results or {}, founder_id=founder_id,
+                allowed_code_mix_terms=loanwords,
             )
             elapsed = round((time.perf_counter() - started) * 1000)
             LOG.info("Native rewrite status=verified language=%s latency_ms=%s retries=%s",

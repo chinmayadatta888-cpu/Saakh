@@ -13,7 +13,11 @@ def preserved_environment(environment):
     """Keep valid process settings, but never let a short hash key mask .env."""
     configured = {
         name: environment[name]
-        for name in ("SARVAM_API_KEY", "PHONE_HASH_KEY", "ADMIN_TOKEN", "ADVICE_PLANNER_ENABLED")
+        for name in (
+            "SARVAM_API_KEY", "PHONE_HASH_KEY", "ADMIN_TOKEN", "ADVICE_PLANNER_ENABLED",
+            "TTS_SPEAKER_TA", "TTS_SPEAKER_TE", "TTS_SPEAKER_EN",
+            "TTS_PACE_TA", "TTS_PACE_TE", "TTS_PACE_EN",
+        )
         if environment.get(name)
     }
     phone_key = configured.get("PHONE_HASH_KEY")
@@ -36,6 +40,30 @@ LLM_RUPEES_PER_MILLION_OUTPUT_TOKENS = 25.00
 ADVICE_PLANNER_ENABLED = os.environ.get("ADVICE_PLANNER_ENABLED", "false").strip().casefold() in {
     "1", "true", "yes", "on",
 }
+
+TTS_SPEAKER_TA = os.environ.get("TTS_SPEAKER_TA", "ishita").strip() or "ishita"
+TTS_SPEAKER_TE = os.environ.get("TTS_SPEAKER_TE", "neha").strip() or "neha"
+TTS_SPEAKER_EN = os.environ.get("TTS_SPEAKER_EN", "ratan").strip() or "ratan"
+
+
+def _tts_pace(name, default=0.9):
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        pace = float(raw)
+    except ValueError:
+        logging.getLogger(__name__).warning("Ignoring invalid %s; using safe default.", name)
+        return default
+    if not 0.5 <= pace <= 2.0:
+        logging.getLogger(__name__).warning("Ignoring out-of-range %s; using safe default.", name)
+        return default
+    return pace
+
+
+TTS_PACE_TA = _tts_pace("TTS_PACE_TA")
+TTS_PACE_TE = _tts_pace("TTS_PACE_TE")
+TTS_PACE_EN = _tts_pace("TTS_PACE_EN")
 MAX_AUDIO_SECONDS = 30
 MAX_AUDIO_BYTES = 15 * 1024 * 1024
 

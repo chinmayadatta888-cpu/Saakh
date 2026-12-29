@@ -43,18 +43,18 @@ TEMPLATES = {
         "clarify_again": ["இந்த விவரம் இன்னும் தெளிவாகவில்லை. எண்ணை மட்டும் சொல்லுங்கள்.", "அந்த விலை அல்லது அளவை மீண்டும் சொல்ல முடியுமா?", "ஒரு எண்ணை மட்டும் சொல்லிப் பாருங்கள்."],
         "confirm": ["நான் கேட்ட விவரங்கள் சரியா? ஆம் அல்லது இல்லை என்று சொல்லுங்கள்.", "இந்தப் படத்தில் உள்ள விற்பனை மற்றும் செலவு சரியா? ஆம் அல்லது இல்லை.", "நான் சரியாகக் கேட்டேனா? ஆம் அல்லது இல்லை என்று சொல்லுங்கள்."],
         "no_discard": ["சரி, இந்த விவரங்களைச் சேமிக்கவில்லை. மீண்டும் சொல்லுங்கள்.", "பரவாயில்லை. இந்தப் பதிவு நீக்கப்பட்டது. மீண்டும் சொல்லிப் பாருங்கள்.", "சரி. எதையும் சேமிக்கவில்லை. விவரங்களை மீண்டும் சொல்லுங்கள்."],
-        "insight_prompt": ["இதைக் குறித்து ஏன் என்று கேட்கலாம் அல்லது விலையை மாற்றிப் பார்த்து கணக்கிடலாம். முடிவு உங்களுடையது.", "இந்தக் கணக்கை விளக்கச் சொல்லலாம் அல்லது வேறு விலையை முயன்று பார்க்கலாம். நீங்கள் முடிவு செய்யுங்கள்.", "ஏன் என்று கேட்கலாம்; விலையை மாற்றினால் என்ன ஆகும் என்றும் பார்க்கலாம். தேர்வு உங்களுடையது."],
+        "insight_prompt": ["இந்தப் பதிவில் உங்களுக்கு எந்தப் பகுதியைப் பற்றி பேசுவது முக்கியமாகத் தோன்றுகிறது?", "இதைப் பற்றி இன்னும் ஏதாவது தெரிந்துகொள்ள விரும்புகிறீர்களா?", "இந்த வணிக விஷயத்தில் இப்போது எது உங்கள் கவனத்தில் இருக்கிறது?"],
         "insight": ["பதிவுகள் காட்டுவது இதுதான்: {detail}", "நீங்கள் உறுதிப்படுத்திய பதிவுகளிலிருந்து: {detail}", "உங்கள் வணிகப் பதிவுகள் சொல்வது: {detail}"],
-        "followup_prompt": ["இதற்கான காரணம், விலை மாற்றக் கணக்கு, அடுத்த செயல், அல்லது முடிவு என்று சொல்லலாம்.", "ஏன் என்று கேளுங்கள், விலை மாற்றத்தைப் பாருங்கள், அடுத்த செயலைக் கேளுங்கள், அல்லது முடிக்கலாம்.", "காரணம், விலை மாற்றம், அடுத்த செயல், முடிவு, அல்லது மனித உதவி என்று தேர்வு செய்யுங்கள்."],
+        "followup_prompt": ["இதில் உங்களுக்கு இப்போது எது அதிகம் கவலையாக இருக்கிறது?", "இந்தப் பதிவைப் பற்றி இன்னும் என்ன பேசலாம்?", "நாம் அடுத்து எந்தப் பகுதியைப் பார்க்கலாம்?"],
         "why": ["இந்த விளக்கம் பதிவிட்ட விற்பனை மற்றும் செலவுகளை ஒப்பிட்டது. தேவையெனில் பதிவுகளைப் பார்க்கலாம்.", "நான் சேமித்த வணிகப் பதிவுகளை ஒப்பிட்டே இதைச் சொன்னேன். முடிவு உங்களுடையது.", "இந்தக் கருத்து பதிவுகளில் உள்ள விற்பனை மற்றும் செலவு விவரங்களிலிருந்து வந்தது."],
         "ask_delta": ["ஒவ்வொன்றின் விலையை எவ்வளவு மாற்றிப் பார்க்க விரும்புகிறீர்கள்?", "ஒரு பொருளுக்கு எவ்வளவு விலை மாற்றம் என்று சொல்லுங்கள்.", "விற்கும் ஒவ்வொன்றின் விலையில் எவ்வளவு மாற்றம் என்று கூறுங்கள்."],
         "what_if": ["ஒரு அலகின் விலையை {delta} மாற்றி, அதே அளவு விற்றதாகக் கொண்டால், வருவாய் {new_revenue} ஆகும். வாடிக்கையாளர் தேவை மாறுமா என்பதை இது கணக்கிடாது.", "ஒரு விற்பனை அலகுக்கு {delta} மாற்றம் செய்து, விற்பனை அளவு மாறவில்லை என்றால், கணக்கிட்ட வருவாய் {new_revenue}. தேவை எப்படி மாறும் என்று இது கூறாது.", "விற்பனை அளவு அதேபடி இருக்கும் என்ற கருதுகோளில், ஒவ்வொன்றின் விலையில் {delta} மாற்றம் செய்தால் வருவாய் {new_revenue}. இது தேவையைப் பற்றிய கணிப்பு அல்ல."],
-        "what_if_unknown": ["இந்த விற்பனைக்கு பதிவு செய்த அளவு இல்லை. அதனால் இந்தக் கணக்கைச் செய்ய முடியவில்லை.", "எத்தனை விற்றது என்ற பதிவு இல்லை. அளவைச் சொன்னால் கணக்கிடலாம்.", "இந்த விற்பனை அளவு தெரியாததால் விலை மாற்றக் கணக்கைச் சொல்ல முடியாது."],
+        "what_if_unknown": ["இந்த விற்பனைக்கான அளவு இன்னும் பதிவாகவில்லை. அதைச் சொன்னால், விலை மாறினால் வருவாய் எப்படி மாறும் என்று கணக்கிடலாம்.", "எத்தனை பொருட்கள் விற்றீர்கள் என்ற தகவல் இல்லை. அளவு தெரியுமா?", "விற்பனை அளவு கிடைத்ததும், அதே அளவு விற்பனை என்ற கணிப்பில் வருவாய் மாற்றத்தைக் கணக்கிடலாம்."],
         "what_to_do": ["நாளை விற்பனை, செலவைப் பதிவு செய்யலாம் அல்லது வாங்கும் விலையைச் சரிபார்க்கலாம். இரண்டுக்கும் உங்கள் நேரம் தேவை; அதன் மதிப்பை நான் கணிக்க முடியாது. முடிவு உங்களுடையது.", "ஒரு தேர்வு: நாளைய விற்பனையைப் பதிவு செய்யுங்கள். மற்றொரு தேர்வு: வாங்கும் விலையைப் பாருங்கள். இரண்டுக்கும் நேரம் தேவை; செலவை நான் ஊகிக்க மாட்டேன்.", "நீங்கள் விரும்பினால் பதிவைத் தொடரலாம் அல்லது வாங்கும் விலையைப் பார்க்கலாம். இவற்றுக்கு நேரம் தேவை; அதன் மதிப்பை நான் ஊகிக்க மாட்டேன். தேர்வு உங்களுடையது."],
-        "other": ["நான் வணிகப் பதிவுகளைப் புரியவைத்து, விலை மாற்றக் கணக்கைக் காட்ட முடியும். வேறு விஷயத்திற்கு மனிதரிடம் பேசுங்கள்.", "நான் விற்பனை, செலவு, வரவேண்டிய தொகை, விலை மாற்றக் கணக்கு ஆகியவற்றில் உதவுகிறேன். வேறு உதவிக்கு மனிதரிடம் பேசுங்கள்.", "வணிகப் பதிவுகள் அல்லது விலை மாற்றம் பற்றி கேட்கலாம். வேறு விஷயத்திற்கு மனித உதவி தேவைப்படும்."],
+        "other": ["சரி, உங்கள் வணிகத்தில் இந்த நேரம் எது முக்கியமாக இருக்கிறது என்று சொல்ல முடியுமா?", "நீங்கள் சொல்வதைப் புரிந்துகொள்கிறேன். இதை இன்னும் கொஞ்சம் விளக்க முடியுமா?", "இதைப் பற்றி நீங்கள் என்ன நினைக்கிறீர்கள்? நான் கேட்கிறேன்."],
         "talk": ["மனித உதவி இன்னும் இணைக்கப்படவில்லை. தயவுசெய்து உங்கள் உள்ளூர் ஆதரவு நபரைத் தொடர்புகொள்ளுங்கள்.", "இங்கு நேரடி மனிதர் இல்லை. நம்பகமான உள்ளூர் உதவியாளரை அணுகுங்கள்.", "மனிதருடன் பேசும் வசதி இன்னும் இல்லை. உங்கள் வழக்கமான ஆதரவு நபரிடம் பேசுங்கள்."],
         "close": ["நாளைக்கு ஒரு எளிய செயல்: வணிக நாள் முடிந்ததும் விற்பனையைப் பதிவு செய்யுங்கள். நேரம் தேவை; முடிவு உங்களுடையது.", "நாளை விற்பனை அல்லது செலவைப் பதிவு செய்யலாம். நேரத்தின் மதிப்பை நான் கணிக்க மாட்டேன்; செய்வதா வேண்டாமா என்பது உங்கள் முடிவு.", "நாளைக்கு ஒரு தேர்வு: வணிகப் பதிவைத் தொடருங்கள். நேரம் தேவைப்படும்; முடிவு உங்களுடையது."],
-        "safe_fallback": ["இந்த வணிகப் பதிவைப் புரியச் சொல்ல முடியவில்லை. மீண்டும் முயற்சிக்கவும்.", "இந்த விவரத்தை விளக்க முடியவில்லை. மீண்டும் சொல்லுங்கள்.", "வணிக விவரம் தெளிவாகவில்லை. மறுபடியும் முயற்சிக்கவும்."],
+        "safe_fallback": ["சரி, இதைப் பற்றி பேசலாம். உங்களுக்கு முக்கியமாகத் தோன்றுவது எது?", "நான் கேட்கிறேன். எந்தப் பகுதியிலிருந்து தொடங்கலாம்?", "உங்கள் மனதில் இருப்பதைச் சொல்லுங்கள்; அங்கிருந்து சேர்ந்து பார்க்கலாம்."],
     },
     "te-IN": {
         "greeting": ["నమస్కారం, నేను సాఖ్, ఒక కృత్రిమ మేధస్సు సహాయకుడిని. ఈరోజు మీ వ్యాపారం ఎలా సాగింది?", "హలో. నేను సాఖ్, కృత్రిమ మేధస్సు. ఈరోజు వ్యాపారంలో ఏమైంది?", "నమస్కారం. నేను సాఖ్ అనే కృత్రిమ మేధస్సును. మీ వ్యాపార రోజు ఎలా ఉంది?"],
@@ -69,18 +69,18 @@ TEMPLATES = {
         "clarify_again": ["ఈ వివరాలు ఇంకా స్పష్టంగా లేవు. సంఖ్య మాత్రమే చెప్పండి.", "ఆ ధర లేదా పరిమాణం మళ్లీ చెప్పగలరా?", "ఒక సంఖ్య మాత్రమే చెప్పి చూడండి."],
         "confirm": ["నేను విన్న వివరాలు సరైనవా? అవును లేదా కాదు అని చెప్పండి.", "ఈ చిత్రంలో ఉన్న అమ్మకం, ఖర్చు వివరాలు సరైనవా? అవును లేదా కాదు.", "నేను సరిగ్గా విన్నానా? అవును లేదా కాదు అని చెప్పండి."],
         "no_discard": ["సరే, ఈ వివరాలను భద్రపరచలేదు. మళ్లీ చెప్పండి.", "పర్లేదు. ఈ నమోదు తొలగించబడింది. మళ్లీ చెప్పండి.", "సరే. ఏదీ భద్రపరచలేదు. వివరాలు మళ్లీ చెప్పండి."],
-        "insight_prompt": ["దీనికి కారణం అడగండి లేదా ధర మారితే ఎలా ఉంటుందో చూడండి. నిర్ణయం మీదే.", "ఈ లెక్కను వివరించమని అడగండి లేదా మరో ధరతో లెక్కించండి. మీరు నిర్ణయించండి.", "ఎందుకు అని అడగవచ్చు; ధర మారితే ఏమవుతుందో చూడవచ్చు. ఎంపిక మీదే."],
+        "insight_prompt": ["ఈ నమోదులో మీకు ఏ విషయం గురించి మాట్లాడటం ముఖ్యం అనిపిస్తోంది?", "దీని గురించి ఇంకేమైనా తెలుసుకోవాలనుకుంటున్నారా?", "ఈ వ్యాపార విషయంలో ఇప్పుడు మీ దృష్టిలో ఏది ఉంది?"],
         "insight": ["నమోదులు ఇలా చూపిస్తున్నాయి: {detail}", "మీరు నిర్ధారించిన నమోదుల ప్రకారం: {detail}", "మీ వ్యాపార నమోదులు చెప్పేది: {detail}"],
-        "followup_prompt": ["కారణం, ధర మార్పు లెక్క, తదుపరి పని, లేదా ముగింపు అని చెప్పండి.", "ఎందుకు అని అడగండి, ధర మార్పు చూడండి, తదుపరి పని అడగండి, లేదా ముగించండి.", "కారణం, ధర మార్పు, తదుపరి పని, ముగింపు, లేదా మనిషితో మాట్లాడటం ఎంచుకోండి."],
+        "followup_prompt": ["ఇందులో ఇప్పుడు మీకు ఏ విషయం ఎక్కువగా ఆలోచన కలిగిస్తోంది?", "ఈ నమోదులో ఇంకా ఏ విషయం గురించి మాట్లాడాలి?", "తర్వాత ఏ భాగాన్ని కలిసి చూడాలి?"],
         "why": ["ఈ వివరణ నమోదు చేసిన అమ్మకాలు, ఖర్చులను పోల్చింది. కావాలంటే ఆ నమోదులను చూడండి.", "భద్రపరిచిన వ్యాపార నమోదులను పోల్చి ఈ మాట చెప్పాను. నిర్ణయం మీదే.", "ఈ సూచన నమోదు చేసిన అమ్మకాలు, ఖర్చుల వివరాలపై ఆధారపడింది."],
         "ask_delta": ["ఒక్కో వస్తువు ధరను ఎంత మార్చి చూడాలనుకుంటున్నారు?", "ఒక్కో వస్తువుకు ఎంత ధర మార్పు అని చెప్పండి.", "అమ్మే ఒక్కో వస్తువు ధరలో ఎంత మార్పు చేయాలి?"],
         "what_if": ["ఒక్కో యూనిట్ ధరను {delta} మార్చి, అమ్మిన పరిమాణం అలాగే ఉంటే, లెక్కించిన ఆదాయం {new_revenue}. డిమాండ్ మారుతుందో ఇది చెప్పదు.", "అమ్మిన పరిమాణం మారలేదని అనుకుంటే, ఒక్కో అమ్మకపు యూనిట్ ధరలో {delta} మార్పుతో ఆదాయం {new_revenue}. ఇది డిమాండ్ అంచనా కాదు.", "అదే సంఖ్యలో అమ్మారని అనుకుంటే, ఒక్కో వస్తువు ధరను {delta} మార్చినప్పుడు ఆదాయం {new_revenue}. కస్టమర్ల డిమాండ్ గురించి ఇది చెప్పదు."],
-        "what_if_unknown": ["ఈ అమ్మకానికి పరిమాణం నమోదు కాలేదు. అందుకే ఈ లెక్క చేయలేను.", "ఎన్ని అమ్మారో నమోదు లేదు. పరిమాణం చెబితే లెక్కిస్తాను.", "అమ్మిన పరిమాణం తెలియక ధర మార్పు లెక్క చెప్పలేను."],
+        "what_if_unknown": ["ఈ అమ్మకానికి సంబంధించిన పరిమాణం ఇంకా నమోదు కాలేదు. అది చెబితే ధర మారితే ఆదాయం ఎలా మారుతుందో లెక్కించగలను.", "ఎన్ని వస్తువులు అమ్మారో సమాచారం లేదు. ఆ పరిమాణం గుర్తుందా?", "అమ్మిన పరిమాణం తెలిసిన తర్వాత, అదే పరిమాణం అమ్ముడవుతుందనే అంచనాతో ఆదాయ మార్పును లెక్కించగలను."],
         "what_to_do": ["రేపు అమ్మకాలు, ఖర్చులు నమోదు చేయవచ్చు లేదా కొనుగోలు ధర చూడవచ్చు. రెండింటికీ మీ సమయం అవసరం; దాని విలువను నేను అంచనా వేయలేను. నిర్ణయం మీదే.", "ఒక ఎంపిక: రేపటి అమ్మకాలు నమోదు చేయండి. మరో ఎంపిక: కొనుగోలు ధర చూడండి. రెండింటికీ సమయం పడుతుంది; ఖర్చును నేను ఊహించను.", "మీకు నచ్చితే నమోదులు కొనసాగించండి లేదా కొనుగోలు ధరను చూడండి. సమయం పడుతుంది; దాని విలువను నేను ఊహించను. ఎంపిక మీదే."],
-        "other": ["వ్యాపార నమోదులను వివరించగలను, ధర మార్పు లెక్క చూపగలను. వేరే విషయం కోసం మనిషితో మాట్లాడండి.", "అమ్మకాలు, ఖర్చులు, రావాల్సిన బాకీ, ధర మార్పు లెక్కలో సహాయం చేస్తాను. ఇతర సహాయం కోసం మనిషిని సంప్రదించండి.", "వ్యాపార నమోదులు లేదా ధర మార్పు గురించి అడగండి. వేరే విషయానికి మనిషి సహాయం అవసరం."],
+        "other": ["సరే, మీ వ్యాపారంలో ఇప్పుడు ఏ విషయం ముఖ్యమో చెప్పగలరా?", "మీరు చెప్పింది అర్థం చేసుకుంటున్నాను. దీని గురించి ఇంకొంచెం చెబుతారా?", "దీని గురించి మీరు ఏమనుకుంటున్నారు? నేను వింటున్నాను."],
         "talk": ["ప్రత్యక్ష మానవ సహాయం ఇంకా అందుబాటులో లేదు. మీ స్థానిక సహాయకుడిని సంప్రదించండి.", "ఇక్కడ మనిషి సహాయకుడు లేరు. మీకు తెలిసిన స్థానిక సహాయకుడితో మాట్లాడండి.", "మనిషితో మాట్లాడే సదుపాయం ఇంకా కలపలేదు. మీ సాధారణ సహాయకుడిని సంప్రదించండి."],
         "close": ["రేపటి కోసం ఒక సులభమైన పని: వ్యాపారం ముగిసినప్పుడు అమ్మకాలను నమోదు చేయండి. సమయం పడుతుంది; నిర్ణయం మీదే.", "రేపు అమ్మకాలు లేదా ఖర్చులు నమోదు చేయవచ్చు. సమయం విలువను నేను అంచనా వేయను; చేయాలా వద్దా మీరే నిర్ణయించండి.", "రేపటి ఎంపిక: వ్యాపార నమోదును కొనసాగించండి. సమయం పడుతుంది; నిర్ణయం మీదే."],
-        "safe_fallback": ["ఈ వ్యాపార నమోదును వివరించలేకపోయాను. మళ్లీ ప్రయత్నించండి.", "ఈ వివరాన్ని చెప్పలేకపోయాను. మళ్లీ చెప్పండి.", "వ్యాపార వివరాలు స్పష్టంగా లేవు. మరోసారి ప్రయత్నించండి."],
+        "safe_fallback": ["సరే, దీని గురించి మాట్లాడుకుందాం. మీకు ముఖ్యంగా అనిపిస్తున్నది ఏది?", "నేను వింటున్నాను. ఏ విషయం నుంచి మొదలుపెడదాం?", "మీ మనసులో ఉన్నది చెప్పండి; అక్కడి నుంచి కలిసి చూద్దాం."],
     },
     "en-IN": {
         "greeting": ["Hello, I am Saakh, an AI assistant. How was your business today?", "Hello. I am Saakh, an artificial intelligence assistant. What happened in your business today?", "I am Saakh, an AI assistant. How did the business day go?"],
@@ -95,18 +95,18 @@ TEMPLATES = {
         "clarify_again": ["I still need this detail. Please say the number by itself.", "Could you repeat that price or quantity?", "Please try saying only the number."],
         "confirm": ["Did I hear these details correctly? Please say yes or no.", "Are the sales and expenses in this picture right? Say yes or no.", "Did I get this right? Please say yes or no."],
         "no_discard": ["All right, I did not save these details. Please say them again.", "That is okay. I discarded this entry. Please try again.", "All right. Nothing was saved. Please tell me the details again."],
-        "insight_prompt": ["You can ask why, or try a price change calculation. The choice is yours.", "Ask me to explain this, or try a different price in a calculation. You decide.", "You can ask why or see a price change calculation. It is your choice."],
+        "insight_prompt": ["What part of this record feels most important to talk through?", "Is there another detail you want to understand?", "What is on your mind about this business situation?"],
         "insight": ["Here is what the records show: {detail}", "From the entries you confirmed: {detail}", "Your business records show this: {detail}"],
-        "followup_prompt": ["You can ask why, try a price change, ask what to do, or say done.", "Ask why, try a price change calculation, ask for an action, or finish.", "Choose why, a price change, a next action, done, or talk to a person."],
+        "followup_prompt": ["What feels most important to talk through now?", "Is there another part of the record you want to understand?", "What is on your mind about this?"],
         "why": ["This explanation compares the recorded sales and expenses. You can review those entries.", "I compared the business entries you recorded. The decision is yours.", "This reflection comes from the recorded sales and expenses."],
         "ask_delta": ["How much would you like to change the price per item?", "Tell me the price change per item to try.", "By how much should we change the selling price of each item?"],
         "what_if": ["If the price changes by {delta} per unit and the same number is sold, calculated revenue is {new_revenue}. This does not predict demand.", "Assuming the same number of units sold, a {delta} change per unit gives revenue of {new_revenue}. This is not a demand forecast.", "With the recorded sales quantity unchanged, a {delta} price change per unit gives revenue of {new_revenue}. Customer demand may change; this calculation does not estimate it."],
-        "what_if_unknown": ["There is no recorded quantity for this sale, so I cannot calculate this.", "I do not have the number of units sold. Tell me the quantity and I can calculate it.", "The recorded sales quantity is missing, so I cannot show a price change calculation."],
+        "what_if_unknown": ["I do not have the recorded quantity for this sale yet. If you can share it, I can show how a price change would affect the recorded revenue.", "The number of items sold is missing, so I cannot work out the revenue change yet. Do you know the quantity?", "I am missing the sales quantity. Once we have it, I can calculate the revenue change with the same number of items."],
         "what_to_do": ["Tomorrow you could record sales and expenses or check a purchase price. Both take your time; I cannot price that time. The choice is yours.", "One option is to record tomorrow's sales. Another is to check a purchase price. Both take time; I will not guess their cost.", "You could continue the records or review a purchase price. Both take time, which I cannot estimate. You decide."],
-        "other": ["I can explain business records and calculate a price change. Please ask a person about other matters.", "I can help with sales, expenses, unpaid amounts, and price change calculations. For other help, talk to a person.", "Ask me about business records or a price change. Other matters need help from a person."],
+        "other": ["I hear you. What feels most important about the business right now?", "Tell me a little more about what is on your mind.", "I’m with you. Which part would you like to think through?"],
         "talk": ["Live human support is not connected yet. Please contact your local support person.", "There is no live person here yet. Please speak with someone you trust locally.", "A person is not connected through this page. Please contact your usual support person."],
         "close": ["One simple thing for tomorrow: record sales after the business day. It takes time; the choice is yours.", "Tomorrow you could record sales or expenses. I cannot price the time it takes; you decide whether to do it.", "One option for tomorrow is to continue the business record. It takes time; the choice is yours."],
-        "safe_fallback": ["I could not explain this business record. Please try again.", "I could not explain that detail. Please say it again.", "That business detail is unclear. Please try once more."],
+        "safe_fallback": ["I hear you. What feels most important to talk through?", "I’m with you. Which part should we look at first?", "Tell me what’s on your mind, and we can work through it together."],
     },
 }
 
@@ -121,7 +121,9 @@ def _template(act, language, session_id, state, **values):
         text = variants[index]
     basis = state.get("reply_basis") or {}
     if not insight.text_is_grounded(text, basis):
-        return TEMPLATES[language]["safe_fallback"][0]
+        LOG.warning("Mentor template rejected act=%s language=%s verifier_rule=number_basis",
+                    act, language)
+        return TEMPLATES[language]["other"][0]
     return text
 
 
@@ -358,9 +360,183 @@ def _speak(text, language, clients, timings):
     return speech
 
 
+def _known_business_state(founder_id, state, stage):
+    entries = store.list_entries(founder_id)
+    recent_entries = []
+    for row in entries[-10:]:
+        recent_entries.append({
+            key: row.get(key) for key in (
+                "entry_date", "entry_type", "item", "person", "quantity", "unit",
+                "unit_price", "amount", "grade",
+            ) if row.get(key) is not None
+        })
+    cash = store.latest_cash_position(founder_id)
+    commitments = store.list_business_commitments(founder_id)
+    return {
+        "stage": stage,
+        "confirmed_recent_entries": recent_entries,
+        "current_business_cash": cash.get("amount") if cash else None,
+        "open_business_commitments": [
+            {key: row.get(key) for key in ("kind", "amount", "party", "description", "due_on")
+             if row.get(key) is not None}
+            for row in commitments[-10:]
+        ],
+        "latest_python_tool_results": state.get("last_planner_tool_results", {}),
+        "latest_confirmed_insight_basis": state.get("basis", {}),
+    }
+
+
+def _friendly_fallback(language, pending_facts=None, *, require_disclosure=False, base=""):
+    facts = pending_facts or {}
+    sales = facts.get("sold") or []
+    expenses = facts.get("spent") or []
+    missing = _missing_slots(facts)
+    sale_missing = [item["field"] for item in missing if item["kind"] == "sold"]
+    if sales and expenses and {"quantity", "unit_price"}.issubset(set(sale_missing)):
+        fallback = {
+            "en-IN": "I heard the expense. Roughly how many tea cups did you sell, and what do you usually charge for one?",
+            "ta-IN": "செலவைக் கேட்டேன். தோராயமாக எத்தனை தேநீர் குவளைகள் விற்றீர்கள், ஒவ்வொன்றுக்கும் வழக்கமாக என்ன விலை?",
+            "te-IN": "ఖర్చును విన్నాను. సుమారుగా ఎన్ని టీ కప్పులు అమ్మారు, ఒక్కో కప్పుకు సాధారణంగా ఎంత తీసుకుంటారు?",
+        }[language]
+    elif sales and expenses and "unit_price" in sale_missing:
+        fallback = {
+            "en-IN": "I heard the sale and the expense. What do you usually charge for each cup?",
+            "ta-IN": "விற்பனையையும் செலவையும் கேட்டேன். ஒவ்வொரு குவளைக்கும் வழக்கமாக என்ன விலை வாங்குவீர்கள்?",
+            "te-IN": "అమ్మకం, ఖర్చు రెండూ విన్నాను. ఒక్కో కప్పుకు సాధారణంగా ఎంత తీసుకుంటారు?",
+        }[language]
+    elif sales and expenses and "quantity" in sale_missing:
+        fallback = {
+            "en-IN": "I heard the sale and the expense. About how many cups did you sell?",
+            "ta-IN": "விற்பனையையும் செலவையும் கேட்டேன். தோராயமாக எத்தனை குவளைகள் விற்றீர்கள்?",
+            "te-IN": "అమ్మకం, ఖర్చు రెండూ విన్నాను. సుమారుగా ఎన్ని కప్పులు అమ్మారు?",
+        }[language]
+    elif base and not pending_facts:
+        fallback = base
+    else:
+        fallback = TEMPLATES[language]["other"][0]
+    return rewriter.ensure_ai_disclosure(fallback, language, required=require_disclosure)
+
+
+_CLARIFY_INTERRUPT_CUES = {
+    "en-IN": ("cash", "cash gap", "credit", "order", "supplier", "customer", "wedding",
+              "hall", "payment", "pay", "accept", "advance", "should i", "should we"),
+    "ta-IN": ("பணம்", "பண இடைவெளி", "கடன்", "ஆர்டர்", "வாடிக்கையாளர்", "திருமண", "மண்டப", "செலுத்த", "ஏற்க"),
+    "te-IN": ("నగదు", "క్యాష్ గ్యాప్", "క్రెడిట్", "ఆర్డర్", "కస్టమర్", "పెళ్లి", "హాల్", "చెల్లించ", "అంగీకరించ"),
+}
+
+
+def _is_short_slot_answer(text, language):
+    """Only treat a compact numeric answer as the answer to an old slot prompt."""
+    value = (text or "").strip()
+    if not value or len(value) > 72 or "?" in value or "؟" in value:
+        return False
+    if any(cue in value.casefold() for cue in _CLARIFY_INTERRUPT_CUES[language]):
+        return False
+    if len(re.findall(r"(?<!\w)[+-]?\d+(?:[.,]\d+)?(?!\w)", value)) > 1:
+        return False
+    if len(value.split()) > 8:
+        return False
+    return _number_in_text(value, language) is not None
+
+
 def _finish_reply(session_id, founder_id, language, stage, state, text, clients, timings,
                   *, response_stage=None, facts_pending=None, extra=None):
-    state["turn_index"] = state.get("turn_index", 0) + 1
+    extra = dict(extra or {})
+    previous_turn_index = state.get("turn_index", 0)
+    user_message = extra.get("transcript") if isinstance(extra.get("transcript"), str) else ""
+    prior_history = list(state.get("conversation_history", []))[-planner.HISTORY_MESSAGE_LIMIT:]
+    require_disclosure = previous_turn_index == 0 or planner.user_asks_about_ai(user_message, language)
+    planner_result = None
+    planner_tool_results = {}
+    planner_checks = []
+    verifier_status = "fallback"
+    rewrite_status = "skipped_en" if language == "en-IN" else "fallback"
+    advice_packet = None
+    whatsapp_draft = None
+
+    if clients.get("planner") is not None or clients.get("planner_enabled"):
+        known_state = _known_business_state(founder_id, state, stage)
+        tool_grounding_text = json.dumps({
+            "current_user_message": user_message,
+            "known_business_state": known_state,
+        }, ensure_ascii=False)
+        grounding_text = json.dumps({
+            "current_user_message": user_message,
+            "recent_conversation_for_reply_grounding": prior_history,
+            "known_business_state": known_state,
+        }, ensure_ascii=False)
+        suspend_pending = bool(extra.get("suspend_pending_context"))
+        pending = {} if suspend_pending else (
+            facts_pending if facts_pending is not None else state.get("pending_facts")
+        )
+        offline_reply = _friendly_fallback(
+            language, pending, require_disclosure=require_disclosure,
+            base=text if not user_message.strip() else "",
+        )
+        planner_started = time.perf_counter()
+        planner_result = planner.plan_advice(
+            founder_id,
+            language=language,
+            user_request=user_message,
+            offline_context={
+                "stage": stage,
+                "reply_basis": state.get("reply_basis", {}),
+                "insight_text": state.get("insight_text"),
+            },
+            offline_reply=offline_reply,
+            conversation_history=prior_history,
+            current_state=known_state,
+            pending_facts=pending,
+            grounding_text=grounding_text,
+            tool_grounding_text=tool_grounding_text,
+            require_disclosure=require_disclosure,
+            client=clients.get("planner"),
+        )
+        timings["planner"] = max(
+            planner_result.get("latency_ms", 0),
+            round((time.perf_counter() - planner_started) * 1000),
+        )
+        verifier_status = planner_result["verifier_status"]
+        planner_tool_results = planner_result.get("tool_results", {})
+        planner_checks = planner_result.get("verifier_checks", [])
+        LOG.info("Mentor stage=planner founder_id=%s verifier_status=%s elapsed_ms=%s",
+                 founder_id, verifier_status, timings["planner"])
+        if verifier_status == "verified":
+            text = planner_result["packet"]["spoken_reply"]
+            if not require_disclosure:
+                text = planner.remove_unrequested_ai_disclosure(text, language)
+            if not text:
+                LOG.warning("Mentor planner reply suppressed stage=%s reason=empty_after_disclosure_cleanup",
+                            stage)
+                text = offline_reply
+                verifier_status = "fallback"
+            else:
+                advice_packet = dict(planner_result["packet"])
+                advice_packet["spoken_reply"] = text
+            rewrite_status = ("skipped_en" if language == "en-IN" else "direct_native") if verifier_status == "verified" else (
+                "skipped_en" if language == "en-IN" else "fallback"
+            )
+            draft_result = planner_tool_results.get("draft_message")
+            whatsapp_draft = draft_result.get("message") if isinstance(draft_result, dict) else None
+        else:
+            LOG.warning("Mentor planner fallback stage=%s reason=%s pending_context_suspended=%s",
+                        stage, planner_result.get("failure_reason") or "unspecified",
+                        suspend_pending)
+            text = offline_reply
+        state["last_planner_tool_results"] = planner_tool_results
+        state["planner_status"] = verifier_status
+        state["planner_failure_reason"] = planner_result.get("failure_reason")
+
+    if require_disclosure:
+        text = rewriter.ensure_ai_disclosure(text, language, required=True)
+    state["turn_index"] = previous_turn_index + 1
+    history = prior_history
+    if user_message.strip():
+        history.append({"role": "user", "content": user_message.strip()})
+    history.append({"role": "assistant", "content": text})
+    state["conversation_history"] = history[-planner.HISTORY_MESSAGE_LIMIT:]
+    state["verifier_status"] = verifier_status
+    state["rewrite_status"] = rewrite_status
     session_timings = dict(state.get("timings_ms", {}))
     for key, value in timings.items():
         if key != "total":
@@ -376,7 +552,14 @@ def _finish_reply(session_id, founder_id, language, stage, state, text, clients,
     return _response(session_id, response_stage, text, language, session_timings,
                      audio=speech.get("audio_b64", ""), facts_pending=facts_pending,
                      chips=_chips(response_stage, language, facts_pending, state),
-                     extra={**(extra or {}), "estimated_cost_inr": speech.get("estimated_cost_inr", 0)})
+                     extra={**extra,
+                            "estimated_cost_inr": speech.get("estimated_cost_inr", 0),
+                            "verifier_status": verifier_status,
+                            "verifier_checks": planner_checks,
+                            "rewrite_status": rewrite_status,
+                            "advice_packet": advice_packet,
+                            "planner_tool_results": planner_tool_results,
+                            "whatsapp_draft": whatsapp_draft})
 
 
 def _chips(stage, language, facts_pending, state):
@@ -545,6 +728,16 @@ def converse(founder, *, session_id=None, language=None, text=None, audio_path=N
     if stage == "CLARIFY":
         clarify_started = time.perf_counter()
         slot = state.get("pending_slot")
+        if not _is_short_slot_answer(transcript, language):
+            timings["clarify"] = round((time.perf_counter() - clarify_started) * 1000)
+            LOG.info("Mentor stage=clarify interrupted_by_current_turn=true founder_id=%s pending_retained=true",
+                     founder_id)
+            return _finish_reply(
+                session_id, founder_id, language, "CLARIFY", state,
+                _template("other", language, session_id, state), clients, timings,
+                facts_pending=state.get("pending_facts"),
+                extra={"transcript": transcript, "suspend_pending_context": True},
+            )
         result = fill_one_missing_slot(transcript, slot or {}, filler=slot_filler, language=language)
         timings["clarify"] = round((time.perf_counter() - clarify_started) * 1000)
         LOG.info("Mentor stage=clarify founder_id=%s elapsed_ms=%s", founder_id, timings["clarify"])
@@ -591,8 +784,9 @@ def converse(founder, *, session_id=None, language=None, text=None, audio_path=N
         yn = _yes_no(transcript, language)
         if yn is None:
             return _finish_reply(session_id, founder_id, language, "CONFIRM", state,
-                                 _template("confirm", language, session_id, state), clients, timings,
-                                 facts_pending=state.get("pending_facts"), extra={"transcript": transcript})
+                                 _template("other", language, session_id, state), clients, timings,
+                                 facts_pending=state.get("pending_facts"),
+                                 extra={"transcript": transcript, "suspend_pending_context": True})
         if not yn:
             state["pending_facts"] = None
             state["pending_transcript"] = None
@@ -613,7 +807,6 @@ def converse(founder, *, session_id=None, language=None, text=None, audio_path=N
         saved_insight = insight.make_insight(founder_id, saved_turn, language=language)
         timings["insight"] = round((time.perf_counter() - t0) * 1000)
         LOG.info("Mentor stage=insight founder_id=%s elapsed_ms=%s rule=%s", founder_id, timings["insight"], saved_insight["rule"])
-        original_request = state.get("pending_transcript") or transcript
         state["pending_facts"] = None
         state["pending_transcript"] = None
         state["pending_outlier"] = None
@@ -636,73 +829,6 @@ def converse(founder, *, session_id=None, language=None, text=None, audio_path=N
         reflection = _template("insight", language, session_id, state, detail=saved_insight["text"])
         ask = _template("insight_prompt", language, session_id, state)
         reply = reflection if saved_insight["rule"] == "insufficient_data" else reflection + " " + ask
-        planner_result = None
-        rewrite_result = None
-        final_packet = None
-        presented_tool_results = {}
-        whatsapp_draft = None
-        final_verifier_status = "fallback"
-        if clients.get("planner") is not None or clients.get("planner_enabled"):
-            planner_started = time.perf_counter()
-            planner_result = planner.plan_advice(
-                founder_id,
-                language="en-IN",
-                user_request=original_request,
-                offline_context={"rule": saved_insight["rule"], "basis": saved_insight["basis"]},
-                offline_reply=reply,
-                client=clients.get("planner"),
-            )
-            timings["planner"] = max(
-                planner_result.get("latency_ms", 0),
-                round((time.perf_counter() - planner_started) * 1000),
-            )
-            state["planner_status"] = planner_result["verifier_status"]
-            LOG.info("Mentor stage=planner founder_id=%s verifier_status=%s elapsed_ms=%s",
-                     founder_id, planner_result["verifier_status"], timings["planner"])
-            if planner_result["verifier_status"] == "verified":
-                rewrite_result = rewriter.rewrite_packet(
-                    planner_result["packet"], language=language,
-                    tool_results=planner_result["tool_results"], founder_id=founder_id,
-                    offline_reply=reply, client=clients.get("rewriter"),
-                )
-                timings["rewrite"] = rewrite_result["latency_ms"]
-                reply = rewrite_result["spoken_reply"]
-                whatsapp_draft = rewrite_result["whatsapp_draft"]
-                if rewrite_result["rewrite_status"] != "fallback":
-                    final_packet = dict(planner_result["packet"])
-                    final_packet["spoken_reply"] = reply
-                    final_verifier_status = "verified"
-                presented_tool_results = dict(planner_result["tool_results"])
-                if "draft_message" in presented_tool_results:
-                    if whatsapp_draft is None:
-                        presented_tool_results.pop("draft_message")
-                    else:
-                        draft = dict(presented_tool_results["draft_message"])
-                        draft["message"] = whatsapp_draft
-                        presented_tool_results["draft_message"] = draft
-            else:
-                rewrite_status = "skipped_en" if language == "en-IN" else "fallback"
-                reply = rewriter.ensure_ai_disclosure(reply, language)
-                rewrite_result = {
-                    "rewrite_status": rewrite_status, "latency_ms": 0,
-                    "spoken_reply": reply, "whatsapp_draft": None,
-                    "verifier_checks": [], "retries": 0,
-                }
-        else:
-            rewrite_status = "skipped_en" if language == "en-IN" else "fallback"
-            reply = rewriter.ensure_ai_disclosure(reply, language)
-            rewrite_result = {
-                "rewrite_status": rewrite_status, "latency_ms": 0,
-                "spoken_reply": reply, "whatsapp_draft": None,
-                "verifier_checks": [], "retries": 0,
-            }
-        timings["rewrite"] = rewrite_result["latency_ms"]
-        state["rewrite_status"] = rewrite_result["rewrite_status"]
-        state["verifier_status"] = final_verifier_status
-        LOG.info("Mentor stage=verifier founder_id=%s verifier_status=%s",
-                 founder_id, final_verifier_status)
-        LOG.info("Mentor stage=rewrite founder_id=%s rewrite_status=%s elapsed_ms=%s",
-                 founder_id, rewrite_result["rewrite_status"], rewrite_result["latency_ms"])
         incomplete_rows = compute.window_totals([
             {"entry_type": kind, **fact} for kind in ("sold", "spent", "owed_to_me", "dues_paid")
             for fact in facts.get(kind, [])
@@ -711,18 +837,7 @@ def converse(founder, *, session_id=None, language=None, text=None, audio_path=N
                              clients, timings, extra={"transcript": transcript,
                                                       "saved_entry_count": count,
                                                       "insight": saved_insight,
-                                                      "incomplete_count": incomplete_rows,
-                                                      "rewrite_status": rewrite_result["rewrite_status"],
-                                                      "rewrite_latency_ms": rewrite_result["latency_ms"],
-                                                      "verifier_status": final_verifier_status,
-                                                      "rewrite_verifier_checks": rewrite_result["verifier_checks"],
-                                                      "whatsapp_draft": whatsapp_draft,
-                                                      "advice_packet": final_packet,
-                                                      **({
-                                                          "verifier_status": planner_result["verifier_status"],
-                                                          "verifier_checks": planner_result["verifier_checks"],
-                                                          "planner_tool_results": presented_tool_results,
-                                                      } if planner_result else {})})
+                                                      "incomplete_count": incomplete_rows})
 
     # INSIGHT is already spoken with the previous response; the next answer is a follow-up.
     if stage == "INSIGHT":

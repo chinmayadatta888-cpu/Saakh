@@ -1,5 +1,9 @@
+import asyncio
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
+from app import main
 from app.config import ADVICE_PLANNER_ENABLED, preserved_environment
 
 
@@ -19,6 +23,29 @@ class PreservedEnvironmentTests(unittest.TestCase):
         key = "x" * 32
         configured = preserved_environment({"PHONE_HASH_KEY": key})
         self.assertEqual(configured["PHONE_HASH_KEY"], key)
+
+    def test_startup_warns_when_conversational_planner_is_disabled(self):
+        async def start_and_stop():
+            async with main.lifespan(main.app):
+                pass
+
+        with patch.object(main.store, "init_db"):
+            with self.assertLogs("app.main", level="WARNING") as logs:
+                asyncio.run(start_and_stop())
+        self.assertTrue(any(
+            "ADVICE_PLANNER_ENABLED=false" in line and "offline conversation templates" in line
+            for line in logs.output
+        ))
+
+    def test_example_env_keeps_planner_off_by_default_with_on_instructions(self):
+        example = (Path(__file__).resolve().parents[1] / ".env.example").read_text(encoding="utf-8")
+        self.assertIn("ADVICE_PLANNER_ENABLED=false", example)
+        self.assertIn("Set true", example)
+        for name in (
+            "TTS_SPEAKER_TA", "TTS_SPEAKER_TE", "TTS_SPEAKER_EN",
+            "TTS_PACE_TA", "TTS_PACE_TE", "TTS_PACE_EN",
+        ):
+            self.assertIn(name + "=", example)
 
 
 if __name__ == "__main__":

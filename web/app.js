@@ -633,7 +633,8 @@
       const showRewrite = language !== "en-IN" && Boolean(data.rewrite_status);
       $("rewrite-badge").hidden = !showRewrite;
       if (showRewrite) {
-        const rewriteKey = data.rewrite_status === "verified" ? "rewrite_verified" : "rewrite_fallback";
+        const rewriteKey = data.rewrite_status === "verified" ? "rewrite_verified"
+          : data.rewrite_status === "direct_native" ? "rewrite_native" : "rewrite_fallback";
         $("rewrite-badge").dataset.status = data.rewrite_status === "verified" ? "verified" : "fallback";
         $("rewrite-badge").textContent = say(rewriteKey);
       }

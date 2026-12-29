@@ -13,16 +13,28 @@ import unicodedata
 import wave
 from pathlib import Path
 
+from app import config
 from app.i18n import LANGUAGES, get_language
-from app.config import TTS_MINIMUM_CHARGE_INR, TTS_RUPEES_PER_1000_CHARACTERS
 
 MODEL = "bulbul:v3"
 DEFAULT_SPEAKER = "ishita"
 TAMIL_SPEAKERS = ("ishita", "ratan", "ritu")
+_BULBUL_V3_SPEAKERS = frozenset((
+    "aditya", "ritu", "priya", "neha", "rahul", "pooja", "rohan", "simran",
+    "kavya", "amit", "dev", "ishita", "shreya", "ratan", "varun", "manan",
+    "sumit", "roopa", "kabir", "aayan", "shubh", "ashutosh", "advait", "anand",
+    "tanya", "tarun", "sunny", "mani", "gokul", "vijay", "shruti", "suhani",
+    "mohit", "kavitha", "rehan", "soham", "rupali",
+))
 SPEAKERS_BY_LANGUAGE = {
-    "ta-IN": frozenset(("ishita", "ratan", "ritu", "rohan")),
-    "te-IN": frozenset(("neha", "priya", "shubh", "ratan")),
-    "en-IN": frozenset(("ishita", "ratan")),
+    "ta-IN": _BULBUL_V3_SPEAKERS,
+    "te-IN": _BULBUL_V3_SPEAKERS,
+    "en-IN": _BULBUL_V3_SPEAKERS,
+}
+_VOICE_CONFIG = {
+    "ta-IN": ("TTS_SPEAKER_TA", "TTS_PACE_TA"),
+    "te-IN": ("TTS_SPEAKER_TE", "TTS_PACE_TE"),
+    "en-IN": ("TTS_SPEAKER_EN", "TTS_PACE_EN"),
 }
 MAX_CHARACTERS = 2500
 LOG = logging.getLogger(__name__)
@@ -96,10 +108,21 @@ def _join_wavs(encoded_audios):
     return base64.b64encode(buffer.getvalue()).decode("ascii")
 
 
-def synthesize(text, *, language_code="ta-IN", speaker=None, pace=0.9, client=None):
+def synthesize(text, *, language_code="ta-IN", speaker=None, pace=None, client=None):
     """Return base64 WAV audio and timing metadata in the selected language."""
     language = get_language(language_code)
-    speaker = speaker or language.tts_speaker
+    speaker_setting, pace_setting = _VOICE_CONFIG[language_code]
+    configured_speaker = getattr(config, speaker_setting, language.tts_speaker)
+    configured_pace = getattr(config, pace_setting, 0.9)
+    explicit_speaker = speaker is not None
+    speaker = speaker or configured_speaker
+    pace = configured_pace if pace is None else pace
+    if speaker not in SPEAKERS_BY_LANGUAGE[language_code]:
+        if explicit_speaker:
+            raise ValueError("Choose a speaker supported for the selected language.")
+        LOG.warning("Configured TTS speaker is unsupported for model=%s language=%s; using language default.",
+                    MODEL, language_code)
+        speaker = language.tts_speaker
     if not isinstance(text, str) or not text.strip():
         raise ValueError("Speech text is required.")
     if speaker not in SPEAKERS_BY_LANGUAGE[language_code]:
@@ -129,8 +152,8 @@ def synthesize(text, *, language_code="ta-IN", speaker=None, pace=0.9, client=No
               "chunks": len(chunks), "speaker": speaker, "language_code": language_code,
               "model": MODEL,
               "estimated_cost_inr": round(sum(
-                  max(TTS_MINIMUM_CHARGE_INR,
-                      math.ceil(len(chunk) * TTS_RUPEES_PER_1000_CHARACTERS / 1000))
+                  max(config.TTS_MINIMUM_CHARGE_INR,
+                      math.ceil(len(chunk) * config.TTS_RUPEES_PER_1000_CHARACTERS / 1000))
                   for chunk in chunks
               ), 2)}
     LOG.info("Speech synthesized in %s ms, %s characters, %s chunks, language %s, speaker %s",
@@ -138,7 +161,7 @@ def synthesize(text, *, language_code="ta-IN", speaker=None, pace=0.9, client=No
     return result
 
 
-def speak(text, *, language_code="ta-IN", speaker=None, pace=0.9, client=None):
+def speak(text, *, language_code="ta-IN", speaker=None, pace=None, client=None):
     """Return a base64-encoded WAV, as required by the turn pipeline."""
     return synthesize(text, language_code=language_code, speaker=speaker,
                       pace=pace, client=client)["audio_b64"]

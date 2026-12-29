@@ -79,6 +79,43 @@ class RewriterTests(unittest.TestCase):
         self.assertEqual(result["spoken_reply"], TELUGU_REPLY)
         self.assertEqual(result["whatsapp_draft"], TELUGU_DRAFT)
 
+    def test_tamil_english_code_mix_is_mirrored_and_reverified(self):
+        current = "இந்த order-க்கு cash குறைவு. supplier-க்கு advance கேட்கலாமா?"
+        reply = "நான் சாக், ஒரு செயற்கை நுண்ணறிவு உதவியாளர். இந்த order-க்கு cash குறைவு ₹5,800. முடிவு உங்களுடையது."
+        draft = "வணக்கம், order-க்கு ₹5,800 advance கேட்கலாமா? நன்றி."
+        client = FakeRewriter(rewrite_json(reply, draft))
+        result = rewriter.rewrite_packet(
+            ENGLISH_PACKET, language="ta-IN", tool_results=self.tool_results,
+            founder_id=self.founder_id, offline_reply=self.offline,
+            user_transcript=current, client=client,
+        )
+        self.assertEqual(result["rewrite_status"], "verified")
+        self.assertEqual(result["spoken_reply"], reply)
+        self.assertEqual(result["whatsapp_draft"], draft)
+        self.assertIn("order", result["spoken_reply"])
+        self.assertTrue(result["verifier_checks"])
+        prompt = client.calls[0]["messages"][0]["content"]
+        self.assertIn("short punchy sentences", prompt)
+        self.assertIn("Mirror the founder's emotional energy", prompt)
+        payload = json.loads(client.calls[0]["messages"][1]["content"])
+        self.assertEqual(payload["current_turn_code_mix"], "ta-en-mixed")
+        self.assertEqual(payload["business_loanwords_to_mirror"], ["order", "cash", "supplier", "advance"])
+
+    def test_telugu_english_code_mix_is_mirrored_and_reverified(self):
+        current = "ఈ order వల్ల cash gap వస్తుందా? supplier advance అడిగారు."
+        reply = "నేను సాఖ్, ఒక కృత్రిమ మేధస్సు సహాయకుడిని. ఈ order వల్ల cash gap ₹5,800 ఉంది. నిర్ణయం మీది."
+        draft = "నమస్కారం, order కోసం ₹5,800 advance ఇవ్వగలరా? ధన్యవాదాలు."
+        client = FakeRewriter(rewrite_json(reply, draft))
+        result = rewriter.rewrite_packet(
+            ENGLISH_PACKET, language="te-IN", tool_results=self.tool_results,
+            founder_id=self.founder_id, offline_reply="రికార్డుల నుంచి వివరించలేకపోయాను. మళ్లీ చెప్పండి.",
+            user_transcript=current, client=client,
+        )
+        self.assertEqual(result["rewrite_status"], "verified")
+        self.assertEqual(result["spoken_reply"], reply)
+        self.assertEqual(result["whatsapp_draft"], draft)
+        self.assertTrue(result["verifier_checks"])
+
     def test_number_hallucination_retries_once_then_uses_local_fallback(self):
         wrong = rewrite_json(
             "நான் சாக், ஒரு செயற்கை நுண்ணறிவு உதவியாளர். பண இடைவெளி ₹5,900. உங்கள் முடிவு.",
@@ -107,14 +144,23 @@ class RewriterTests(unittest.TestCase):
         self.assertEqual(client.calls, [])
 
     def test_selected_language_is_preserved_into_tts_and_long_number_is_grouped(self):
-        packet = dict(ENGLISH_PACKET)
-        packet["spoken_reply"] = "I am Saakh, an AI assistant. The known cash gap is ₹15800. You decide what to do."
-        planner_client = FakeRewriter(json.dumps(packet))
-        native_reply = TAMIL_REPLY.replace("₹5,800", "₹15800")
-        rewriter_client = FakeRewriter(rewrite_json(native_reply, None))
+        packets = [
+            {
+                "cited_facts": [], "allowed_missing_claims": [], "decision_stance": "neutral",
+                "spoken_reply": "வணக்கம், நான் சாக், ஒரு செயற்கை நுண்ணறிவு உதவியாளர். இன்று வணிகத்தில் என்ன நடந்தது?",
+            },
+            {
+                "cited_facts": [], "allowed_missing_claims": [], "decision_stance": "warn",
+                "spoken_reply": "பதிவான பண இடைவெளி ₹15800. இந்த விவரங்களைப் பதிவு செய்யலாமா?",
+            },
+            {
+                "cited_facts": [], "allowed_missing_claims": [], "decision_stance": "warn",
+                "spoken_reply": "பதிவான பண இடைவெளி ₹15800. முடிவு உங்களுடையது.",
+            },
+        ]
+        planner_client = FakeRewriter(*(json.dumps(packet, ensure_ascii=False) for packet in packets))
         clients = fake_clients(facts=FACTS)
         clients["planner"] = planner_client
-        clients["rewriter"] = rewriter_client
         founder = store.get_founder(self.founder_id)
 
         opened = mentor.converse(founder, text="", language="ta-IN", clients=clients)
@@ -126,9 +172,9 @@ class RewriterTests(unittest.TestCase):
         saved = mentor.converse(founder, session_id=opened["session_id"],
                                 text="ஆம்", language="ta-IN", clients=clients)
 
-        self.assertEqual(saved["rewrite_status"], "verified")
+        self.assertEqual(saved["rewrite_status"], "direct_native")
         self.assertEqual(saved["language"], "ta-IN")
-        self.assertIn("rewrite", saved["timings_ms"])
+        self.assertIn("planner", saved["timings_ms"])
         tts_call = clients["tts"].text_to_speech.convert.call_args.kwargs
         self.assertEqual(tts_call["language_code"], "ta-IN")
         self.assertIn("₹15,800", tts_call["text"])

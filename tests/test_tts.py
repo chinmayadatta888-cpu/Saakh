@@ -1,4 +1,5 @@
 import base64
+import contextlib
 import io
 import tempfile
 import unittest
@@ -9,6 +10,7 @@ from unittest.mock import Mock, patch
 
 from app import insight, store, tts
 from data.seed_demo import seed_demo
+from scripts import tts_voice_test
 
 
 def wav_b64(frames=b"\x01\x00" * 12, rate=22050):
@@ -70,6 +72,32 @@ class TamilSpeechTests(unittest.TestCase):
                 self.assertEqual(options["speaker"], expected_speaker)
                 self.assertEqual(result["language_code"], code)
                 self.assertEqual(result["estimated_cost_inr"], 1.0)
+
+    def test_configured_speaker_and_pace_reach_mock_client_per_language(self):
+        settings = (
+            ("ta-IN", "TTS_SPEAKER_TA", "TTS_PACE_TA", "ritu", 1.1),
+            ("te-IN", "TTS_SPEAKER_TE", "TTS_PACE_TE", "priya", 0.8),
+            ("en-IN", "TTS_SPEAKER_EN", "TTS_PACE_EN", "shubh", 1.2),
+        )
+        for language, speaker_setting, pace_setting, speaker, pace in settings:
+            with self.subTest(language=language), \
+                    patch.object(tts.config, speaker_setting, speaker), \
+                    patch.object(tts.config, pace_setting, pace):
+                client = fake_client(wav_b64())
+                tts.synthesize("Short voice check.", language_code=language, client=client)
+                options = client.text_to_speech.convert.call_args.kwargs
+                self.assertEqual(options["speaker"], speaker)
+                self.assertEqual(options["pace"], pace)
+
+    def test_optional_voice_comparison_script_is_six_mocked_samples_only(self):
+        with tempfile.TemporaryDirectory() as temp:
+            output_dir = Path(temp) / "voice_samples"
+            with patch.object(tts_voice_test.tts, "synthesize", return_value={
+                "audio_b64": wav_b64(), "estimated_cost_inr": 1.0, "latency_ms": 1,
+            }) as synthesize, contextlib.redirect_stdout(io.StringIO()):
+                tts_voice_test.main(["--output-dir", str(output_dir)])
+            self.assertEqual(synthesize.call_count, 6)
+            self.assertEqual(len(list(output_dir.glob("*.wav"))), 6)
 
     def test_chunk_audio_is_joined_as_one_wav(self):
         first, second = b"\x01\x00" * 10, b"\x02\x00" * 15

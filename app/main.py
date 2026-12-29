@@ -50,6 +50,10 @@ def _unsupported_language_response(request):
 @asynccontextmanager
 async def lifespan(_app):
     store.init_db()
+    if ADVICE_PLANNER_ENABLED:
+        LOG.info("ADVICE_PLANNER_ENABLED=true; conversational planner is active.")
+    else:
+        LOG.warning("ADVICE_PLANNER_ENABLED=false; replies use offline conversation templates, not the conversational LLM.")
     yield
 
 
