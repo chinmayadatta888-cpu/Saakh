@@ -9,6 +9,7 @@ import httpx
 
 from app import identity, main, store
 from app import chain
+from scripts import show_card
 
 
 class ApiHarness:
@@ -130,6 +131,23 @@ class Step5UndoAndCardTests(unittest.TestCase):
         self.assertEqual(qr.status_code, 200)
         self.assertIn("image/svg+xml", qr.headers["content-type"])
         self.assertIn(b"<svg", qr.content)
+        self.assertIn(f'/api/card/{slug}/qr', page.text)
+        for label in ("Synthetic demo data · DEMO ONLY", "Business days recorded", "Daily sales range",
+                      "Grade mix (A / B / C)", "Verified", "Private names and household details are hidden"):
+            self.assertIn(label, page.text)
+
+    def test_demo_seed_is_repeatable_and_shared(self):
+        slug = show_card.seed_demo()
+        card = store.public_card(slug)
+        self.assertEqual(card["business_days_recorded"], show_card.DAYS)
+        self.assertTrue(card["shared"])
+        self.assertTrue(card["is_demo"])
+        self.assertEqual(card["hash_chain_status"], "Verified")
+        show_card.seed_demo()
+        self.assertEqual(store.public_card(slug), card)
+        page = self.client.request("GET", f"/card/{slug}")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("DEMO ONLY", page.text)
 
     def test_localized_simulator_labels_are_explicitly_marked(self):
         import json

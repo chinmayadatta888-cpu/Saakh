@@ -9,6 +9,7 @@ import traceback
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
+from urllib.parse import quote
 
 from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
@@ -445,6 +446,7 @@ def founder_card(slug: str):
         )
         grades = result["grade_mix"]
         badge = f'<p class="badge">{html.escape(result["demo_badge"])}</p>' if result["is_demo"] else ""
+        qr_path = html.escape(f"/api/card/{quote(slug, safe='')}/qr", quote=True)
         content = (
             '<h1>Saakh Card</h1><p>Saakh is an AI assistant.</p>' + badge +
             f'<dl><dt>Date range</dt><dd>{html.escape(dates)}</dd>'
@@ -452,6 +454,8 @@ def founder_card(slug: str):
             f'<dt>Daily sales range</dt><dd>{html.escape(sales_range)}</dd>'
             f'<dt>Grade mix (A / B / C)</dt><dd>{grades["A"]} / {grades["B"]} / {grades["C"]}</dd>'
             f'<dt>Hash-chain status</dt><dd>{html.escape(result["hash_chain_status"])}</dd></dl>'
+            '<p>Private names and household details are hidden.</p>'
+            f'<p><img src="{qr_path}" width="180" height="180" alt="QR code for this Saakh Card"></p>'
         )
     return HTMLResponse(
         '<!doctype html><html lang="en"><meta charset="utf-8">'

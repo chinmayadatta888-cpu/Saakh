@@ -43,6 +43,21 @@ Set-Location D:\saakh
 
 The API runs at `http://127.0.0.1:8000`; interactive endpoint details are at `/docs`. Open `http://localhost:8000` for the browser call page. See `docs/phase7_checklist.md` for microphone and browser checks.
 
+## Show the synthetic Saakh Card
+
+Seed the repeatable, shared demo card and print its local and LAN card and QR URLs.
+
+```powershell
+.\venv\Scripts\python.exe -m scripts.show_card
+.\venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+Open the LAN card URL on a phone connected to the same network. If the detected
+address belongs to a VPN, use `--lan-ip` followed by the laptop's Wi-Fi IPv4
+address. Windows Firewall must allow the server on the private network. The QR
+on the LAN card uses the LAN address. The server is reachable by other devices
+on that network while it is running.
+
 The optional business advice planner uses deterministic local tools for product margin and credit-order cash-gap calculations. Set `ADVICE_PLANNER_ENABLED=true` in `.env` to enable it. Keep `SARVAM_API_KEY` only in that private file. Planner output is checked locally and falls back to an offline template when verification fails.
 
 ## Pushback demo for recording
