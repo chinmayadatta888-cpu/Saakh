@@ -395,7 +395,8 @@ def run(founder_id, state, user_text, language, *, client=None, meter=None):
                 path = "retry"
         except gemini.GeminiError as exc:
             reason = (f"provider_http_{exc.status}" if exc.status else
-                      "budget_limit" if exc.body == "Estimated spend limit reached." else "provider_local_error")
+                      "budget_limit" if exc.body == "Estimated spend limit reached." else
+                      f"provider_{exc.category}" if exc.category else "provider_local_error")
             LOG.warning("Gemini request failed reason=%s", reason)
             path = "tool_summary"
             reply = _summary(results, language)

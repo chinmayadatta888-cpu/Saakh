@@ -26,7 +26,10 @@ def main():
         print("200", json.dumps(calls, ensure_ascii=False)[:200] if calls else
               "No function call returned.")
     except GeminiError as exc:
-        print(exc.status, exc.body)
+        if exc.status:
+            print(exc.status, exc.body)
+        else:
+            print(exc.status, exc.category or "local_error", exc.body)
 
 
 if __name__ == "__main__":

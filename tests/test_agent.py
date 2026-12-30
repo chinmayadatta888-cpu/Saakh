@@ -3,11 +3,13 @@
 from decimal import Decimal
 from io import BytesIO
 import json
+import socket
+import ssl
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 
 from app import agent, chain, gemini, mentor, store
 from test_support import fake_clients
@@ -238,6 +240,28 @@ class AgentTests(TestCase):
 
 
 class GeminiTransportTests(TestCase):
+    def test_transport_failures_are_distinguished_without_leaking_details(self):
+        cases = ((URLError(socket.gaierror("private detail")), "dns_error"),
+                 (URLError(ssl.SSLCertVerificationError("private detail")), "tls_error"),
+                 (TimeoutError("private detail"), "timeout"),
+                 (URLError(ConnectionRefusedError("private detail")), "connection_error"))
+        for error, category in cases:
+            with self.subTest(category=category):
+                def fail(*args, **kwargs):
+                    raise error
+                with self.assertRaises(gemini.GeminiError) as caught:
+                    gemini.request_interaction({}, key="synthetic", opener=fail)
+                self.assertEqual(caught.exception.category, category)
+                self.assertNotIn("private detail", caught.exception.body)
+
+    def test_invalid_response_formats_are_distinguished(self):
+        for raw, category in ((b"<html>sign in</html>", "invalid_json"),
+                              (b"\xff", "invalid_utf8"), (b"[]", "invalid_response")):
+            with self.subTest(category=category):
+                with self.assertRaises(gemini.GeminiError) as caught:
+                    gemini.request_interaction({}, key="synthetic", opener=lambda *a, **kw: BytesIO(raw))
+                self.assertEqual(caught.exception.category, category)
+
     def test_thinking_configuration_uses_supported_levels(self):
         for model in ("gemini-3.8-flash", "gemini-4-hydrogen"):
             settings = gemini.generation_config(model, 512, tool_choice="any")
