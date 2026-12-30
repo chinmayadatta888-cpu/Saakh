@@ -6,6 +6,17 @@ import urllib.error
 import urllib.request
 
 ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/interactions"
+LOW_THINKING_MODELS = {"gemini-3.8-flash", "gemini-4-hydrogen", "gemini-helium"}
+
+
+def generation_config(model, max_tokens, *, tool_choice=None):
+    """Use a supported low level for known models, and provider defaults otherwise."""
+    settings = {"max_output_tokens": max_tokens}
+    if model in LOW_THINKING_MODELS:
+        settings["thinking_level"] = "low"
+    if tool_choice is not None:
+        settings["tool_choice"] = tool_choice
+    return settings
 
 
 class GeminiError(RuntimeError):

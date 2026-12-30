@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from app import verifier
+from app.gemini import generation_config
 
 os.environ["PYTHON_DOTENV_DISABLED"] = "1"
 
@@ -122,7 +123,7 @@ class JsonRestClient:
             "model": self.model,
             "input": prompt,
             "store": False,
-            "generation_config": {"max_output_tokens": max_tokens, "thinking_level": "minimal"},
+            "generation_config": generation_config(self.model, max_tokens),
         }
         if tools:
             payload["tools"] = [

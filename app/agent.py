@@ -370,11 +370,23 @@ def run(founder_id, state, user_text, language, *, client=None, meter=None):
                        {"snapshot": snapshot, "pending": state.get("pending_facts"),
                         "recent_actions": initial_actions}, ensure_ascii=False)),
                              *inputs], "tools": TOOLS, "store": False,
-                   "generation_config": {"max_output_tokens": 512, "thinking_level": "minimal"}}
+                   "generation_config": gemini.generation_config(config.GEMINI_MODEL, 1024)}
         try:
             response = client(payload)
-        except (gemini.GeminiError, TimeoutError, OSError):
+        except gemini.GeminiError as exc:
+            reason = (f"provider_http_{exc.status}" if exc.status else
+                      "budget_limit" if exc.body == "Estimated spend limit reached." else "provider_local_error")
+            LOG.warning("Gemini request failed reason=%s", reason)
+            path = "tool_summary"
+            reply = _summary(results, language)
+            break
+        except (TimeoutError, OSError):
             reason, path = "provider_unavailable", "tool_summary"
+            reply = _summary(results, language)
+            break
+        if response.get("status") == "incomplete":
+            reason, path = "model_incomplete", "tool_summary"
+            LOG.warning("Gemini response incomplete; ignoring partial tool calls.")
             reply = _summary(results, language)
             break
         if meter is not None:

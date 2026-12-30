@@ -4,7 +4,7 @@ import argparse
 import json
 import os
 
-from app.gemini import GeminiError, request_interaction
+from app.gemini import GeminiError, generation_config, request_interaction
 
 
 def main():
@@ -20,9 +20,7 @@ def main():
     try:
         result = request_interaction({"model": args.model, "input": "Call probe with word hello.",
                                      "tools": [tool], "store": False,
-                                     "generation_config": {"max_output_tokens": 128,
-                                                           "thinking_level": "minimal",
-                                                           "tool_choice": "any"}})
+                                     "generation_config": generation_config(args.model, 512, tool_choice="any")})
         steps = result.get("steps", [])
         calls = [s for s in steps if s.get("type") == "function_call"]
         print("200", json.dumps(calls, ensure_ascii=False)[:200] if calls else

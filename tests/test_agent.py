@@ -173,7 +173,14 @@ class AgentTests(TestCase):
         self.assertIn("Recorded sales", reply)
         with patch.object(gemini, "request_interaction", side_effect=gemini.GeminiError(401, "redacted")):
             _, _, meta, _ = agent.run(self.founder, {}, "Hello", "en-IN")
-        self.assertEqual(meta["reason"], "provider_unavailable")
+        self.assertEqual(meta["reason"], "provider_http_401")
+
+    def test_incomplete_response_never_executes_partial_tools(self):
+        client = Scripted({"status": "incomplete", **call("propose_entries", {"entries": ENTRIES})})
+        _, _, meta, extra = self.run_turn({}, "I sold 25 meals at ₹60.", client)
+        self.assertEqual(meta["reason"], "model_incomplete")
+        self.assertFalse(meta["tools_called"])
+        self.assertFalse(extra["facts_pending"])
 
     def test_mentor_agent_integration_and_history(self):
         clients = fake_clients()
@@ -197,12 +204,19 @@ class AgentTests(TestCase):
         self.run_turn({}, "Hi", client)
         payload = client.requests[0]
         self.assertIn("system_instruction", payload)
-        self.assertEqual(payload["generation_config"]["thinking_level"], "minimal")
+        self.assertEqual(payload["generation_config"]["thinking_level"], "low")
         self.assertEqual({t["name"] for t in payload["tools"]}, agent.TOOL_NAMES)
         self.assertFalse(payload["store"])
 
 
 class GeminiTransportTests(TestCase):
+    def test_thinking_configuration_uses_supported_levels(self):
+        for model in ("gemini-3.8-flash", "gemini-4-hydrogen"):
+            settings = gemini.generation_config(model, 512, tool_choice="any")
+            self.assertEqual(settings["thinking_level"], "low")
+            self.assertEqual(settings["tool_choice"], "any")
+        self.assertNotIn("thinking_level", gemini.generation_config("unknown-model", 512))
+
     def test_error_body_redacts_key_and_request_uses_header(self):
         key = "synthetic-test-key"
         def fail(request, timeout):

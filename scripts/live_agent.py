@@ -31,7 +31,8 @@ class BudgetClient:
         from app.gemini import GeminiError
         # UTF-8 bytes overestimate typical tokens; include schema overhead.
         input_bound = len(json.dumps(payload, ensure_ascii=False).encode("utf-8")) + 1024
-        cost = (input_bound * 150 + 512 * 750) / 1_000_000
+        output_bound = payload.get("generation_config", {}).get("max_output_tokens", 1024)
+        cost = (input_bound * 150 + output_bound * 750) / 1_000_000
         if self.reserved + cost >= self.limit:
             raise GeminiError(0, "Estimated spend limit reached.")
         self.reserved += cost
@@ -50,6 +51,7 @@ def main():
     except ValueError as exc:
         parser.error(str(exc))
     language = {"te": "te-IN", "ta": "ta-IN", "en": "en-IN"}[args.lang]
+    failed = False
     with TemporaryDirectory(prefix="saakh-agent-demo-") as directory:
         with patch.object(store, "DB_PATH", Path(directory) / "synthetic.sqlite"):
             store.init_db()
@@ -61,8 +63,15 @@ def main():
                     [{"role": "user", "content": text}, {"role": "assistant", "content": reply}])
                 print(json.dumps({"turn": index, "label": "SIMULATED · DEMO ONLY",
                                   "tools": debug["tools_called"], "path": debug["path"],
-                                  "rounds": debug["agent_rounds"], "reply": reply}, ensure_ascii=False))
+                                  "rounds": debug["agent_rounds"], "reason": debug.get("reason"),
+                                  "reply": reply}, ensure_ascii=False))
+                reason = debug.get("reason") or ""
+                if reason.startswith("provider_") or reason in {"budget_limit", "model_incomplete"}:
+                    failed = True
+                    break
     print(f"Estimated reserved spend: ₹{client.reserved:.4f} (limit ₹9.50).")
+    if failed:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
