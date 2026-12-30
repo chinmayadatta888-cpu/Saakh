@@ -122,7 +122,7 @@ class JsonRestClient:
             "model": self.model,
             "input": prompt,
             "store": False,
-            "max_output_tokens": max_tokens,
+            "generation_config": {"max_output_tokens": max_tokens, "thinking_level": "minimal"},
         }
         if tools:
             payload["tools"] = [
@@ -190,7 +190,7 @@ def _extract_calls_and_text(response, provider):
                     pieces.extend(item.get("text", "") for item in content if isinstance(item, dict))
                 elif isinstance(content, str):
                     pieces.append(content)
-        if response.get("output_text"):
+        if not pieces and response.get("output_text"):
             pieces.append(response["output_text"])
     else:
         choices = response.get("choices") or []

@@ -15,6 +15,7 @@ def preserved_environment(environment):
         name: environment[name]
         for name in (
             "SARVAM_API_KEY", "PHONE_HASH_KEY", "ADMIN_TOKEN", "ADVICE_PLANNER_ENABLED",
+            "GEMINI_API_KEY", "GEMINI_MODEL", "BRAIN",
             "TTS_SPEAKER_TA", "TTS_SPEAKER_TE", "TTS_SPEAKER_EN",
             "TTS_PACE_TA", "TTS_PACE_TE", "TTS_PACE_EN",
         )
@@ -42,6 +43,13 @@ LLM_RUPEES_PER_MILLION_OUTPUT_TOKENS = 25.00
 ADVICE_PLANNER_ENABLED = os.environ.get("ADVICE_PLANNER_ENABLED", "false").strip().casefold() in {
     "1", "true", "yes", "on",
 }
+BRAIN = os.environ.get("BRAIN", "agent").strip().casefold()
+if BRAIN not in {"agent", "legacy"}:
+    raise ValueError("BRAIN must be agent or legacy.")
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.8-flash").strip() or "gemini-3.8-flash"
+# Conservative paid-tier estimates using ₹100/USD and the published January 2027 rates.
+GEMINI_INPUT_INR_PER_MILLION = 150.0
+GEMINI_OUTPUT_INR_PER_MILLION = 750.0
 
 TTS_SPEAKER_TA = os.environ.get("TTS_SPEAKER_TA", "ishita").strip() or "ishita"
 TTS_SPEAKER_TE = os.environ.get("TTS_SPEAKER_TE", "neha").strip() or "neha"
