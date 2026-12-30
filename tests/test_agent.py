@@ -1,0 +1,215 @@
+"""Offline tests for the Gemini agent and founder-scoped tool dispatch."""
+
+from decimal import Decimal
+from io import BytesIO
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from unittest.mock import patch
+from urllib.error import HTTPError
+
+from app import agent, chain, gemini, mentor, store
+from test_support import fake_clients
+
+
+def call(name, arguments=None, call_id="call"):
+    return {"steps": [{"type": "function_call", "id": call_id, "name": name,
+                       "arguments": arguments or {}}]}
+
+
+def answer(text):
+    return {"steps": [gemini.text_step("model_output", text)]}
+
+
+class Scripted:
+    def __init__(self, *responses):
+        self.responses, self.requests = iter(responses), []
+
+    def __call__(self, payload):
+        self.requests.append(payload)
+        return next(self.responses)
+
+
+SLOTS = {"order_value": 10000, "upfront_cost": 3000, "cash_on_hand": 500,
+         "expected_inflows": [{"amount": 1000, "within_window": False}],
+         "committed_outflows": [4300]}
+ENTRIES = [{"entry_type": "sold", "item": "meals", "quantity": 25, "unit_price": 60}]
+
+
+class AgentTests(TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        db = patch.object(store, "DB_PATH", Path(temp.name) / "synthetic.sqlite")
+        db.start()
+        self.addCleanup(db.stop)
+        network = patch.object(gemini, "request_interaction", side_effect=AssertionError("live call"))
+        network.start()
+        self.addCleanup(network.stop)
+        store.init_db()
+        self.founder = store.get_or_create_founder("synthetic-agent", "Synthetic demo", is_demo=True)
+
+    def run_turn(self, state, text, client, language="en-IN"):
+        return agent.run(self.founder, state, text, language, client=client)
+
+    def test_tool_loop_returns_real_answer_and_preserves_call_ids(self):
+        client = Scripted(call("simulate_decision", SLOTS),
+                          answer("Do not accept as-is. The gap is ₹6,800; ask for an advance."))
+        text = ("For a ₹10,000 order I have ₹500, ₹1,000 coming later, ₹4,300 dues "
+                "and ₹3,000 upfront. Should I take it?")
+        reply, _, meta, _ = self.run_turn({}, text, client)
+        self.assertIn("₹6,800", reply)
+        self.assertEqual(meta["path"], "agent")
+        self.assertEqual(meta["agent_rounds"], 1)
+        self.assertEqual(meta["tool_results"]["simulate_decision"]["required_advance"], 6800)
+        second = client.requests[1]["input"]
+        self.assertTrue(any(s.get("type") == "function_result" and s["call_id"] == "call" for s in second))
+        self.assertTrue(any(s.get("type") == "function_call" for s in second))
+
+    def test_intent_only_reasked_once(self):
+        client = Scripted(call("simulate_decision", SLOTS), answer("I will calculate the cash gap."),
+                          answer("Do not accept as-is. The gap is ₹6,800."))
+        reply, _, meta, _ = self.run_turn({}, "₹10,000 ₹500 ₹1,000 ₹4,300 ₹3,000; should I take it?", client)
+        self.assertEqual(meta["path"], "retry")
+        self.assertIn("₹6,800", reply)
+        self.assertIn("intent_only", json.dumps(client.requests[-1]))
+
+    def test_decision_cannot_skip_the_calculation(self):
+        client = Scripted(answer("You can probably accept."), call("simulate_decision", SLOTS),
+                          answer("Do not accept as-is. The gap is ₹6,800."))
+        reply, _, meta, _ = self.run_turn({}, "₹10,000 ₹500 ₹1,000 ₹4,300 ₹3,000. Should I take it?", client)
+        self.assertIn("₹6,800", reply)
+        self.assertEqual(meta["path"], "retry")
+        self.assertIn("decision_tool_required", json.dumps(client.requests[1]))
+
+    def test_number_retry_and_deterministic_summary(self):
+        client = Scripted(call("simulate_decision", SLOTS), answer("The gap is ₹9,999."),
+                          answer("The gap is ₹9,999."))
+        reply, _, meta, _ = self.run_turn({}, "₹10,000 ₹500 ₹1,000 ₹4,300 ₹3,000", client)
+        self.assertEqual(meta["path"], "tool_summary")
+        self.assertIn("Do not accept", reply)
+        self.assertIn("₹6,800", reply)
+        self.assertIn("₹6,800", reply)
+        self.assertIn("unsupported_number:9999", json.dumps(client.requests[-1]))
+
+    def test_numeric_normalization_and_unverified_tool_arguments(self):
+        self.assertEqual(agent.numbers("₹1500-లకు ₹1,00,000 ₹౨౫ ₹௬௦"),
+                         {Decimal(1500), Decimal(100000), Decimal(25), Decimal(60)})
+        result = agent.dispatch("simulate_decision", SLOTS, founder_id=self.founder, state={},
+                                user_text="", basis={Decimal(500)}, extras={})
+        self.assertEqual(result["missing_fields"], ["unverified_numbers"])
+
+    def test_pending_never_blocks_and_compound_save_answers(self):
+        state = {}
+        record = Scripted(call("propose_entries", {"entries": ENTRIES}), answer("Save these details?"))
+        _, _, _, extra = self.run_turn(state, "I sold 25 meals at ₹60.", record)
+        self.assertTrue(extra["facts_pending"])
+        self.assertFalse(store.list_entries(self.founder))
+        question = Scripted(call("simulate_decision", SLOTS),
+                            answer("Do not accept as-is. The gap is ₹6,800."))
+        self.run_turn(state, "Should I take a ₹10,000 order? ₹500 ₹1,000 ₹4,300 ₹3,000", question)
+        self.assertTrue(state["pending_facts"])
+        self.assertFalse(store.list_entries(self.founder))
+        compound = Scripted(call("simulate_decision", SLOTS),
+                            answer("Saved. Do not accept as-is. The gap is ₹6,800."))
+        reply, _, _, extra = self.run_turn(state, "Save it, but advice first. Should I take the order?", compound)
+        self.assertEqual(extra["saved_entry_count"], 1)
+        self.assertIn("₹6,800", reply)
+        self.assertTrue(chain.verify_chain(store.list_entries(self.founder)))
+        undo = Scripted(call("undo_last"), answer("Undone."))
+        self.run_turn(state, "Undo", undo)
+        self.assertFalse(store.list_entries(self.founder))
+
+    def test_confirmation_and_simulated_draft_are_guarded(self):
+        state = {"pending_facts": agent._pending_facts(ENTRIES), "agent_language": "en-IN"}
+        extras = {}
+        result = agent.dispatch("commit_pending", {}, founder_id=self.founder, state=state,
+                                user_text="Should I save it?", basis=set(), extras=extras)
+        self.assertEqual(result["status"], "confirmation_required")
+        self.assertFalse(store.list_entries(self.founder))
+        args = {"kind": "advance_request", "recipient": "customer", "facts": {"advance_amount": 6800}}
+        kw = dict(founder_id=self.founder, state=state, basis={Decimal(6800)}, extras=extras)
+        self.assertEqual(agent.dispatch("draft_message", args, user_text="Draft it", **kw)["status"],
+                         "confirmation_required")
+        self.assertNotIn("whatsapp_draft", extras)
+        self.assertEqual(agent.dispatch("draft_message", {**args, "confirm": True},
+                                        user_text="Yes", **kw)["status"], "ready")
+        self.assertIn("₹6,800", extras["whatsapp_draft"])
+        self.assertFalse(store.list_entries(self.founder))
+
+    def test_telugu_late_inflow_is_excluded_even_if_model_marks_it_in_window(self):
+        wrong = {**SLOTS, "expected_inflows": [{"amount": 1000, "within_window": True}]}
+        client = Scripted(call("simulate_decision", wrong),
+                          answer("ఇలాగే తీసుకోవద్దు. నగదు లోటు ₹6,800 ఉంది. అడ్వాన్స్ అడగవచ్చు."))
+        text = "₹10,000 ఆర్డర్. ₹500 చేతిలో, ₹1,000 ఆలస్యంగా వస్తుంది, ₹4,300 బాకీ, ₹3,000 ముందుగా. తీసుకోవచ్చా?"
+        reply, _, meta, _ = self.run_turn({}, text, client, "te-IN")
+        self.assertIn("₹6,800", reply)
+        self.assertEqual(meta["tool_results"]["simulate_decision"]["stance"], "do_not_accept_as_is")
+
+    def test_telugu_credit_order_across_turns(self):
+        state = {}
+        turns = [
+            "₹10,000 ఆర్డర్ ఉంది. కస్టమర్ తర్వాత చెల్లిస్తారు.",
+            "చేతిలో ₹500 ఉంది.",
+            "₹1,000 రావడానికి సమయం పడుతుంది.",
+            "సప్లయర్ బాకీ ₹4,300, ముందుగా ₹3,000 చెల్లించాలి.",
+        ]
+        for text in turns:
+            self.run_turn(state, text, Scripted(answer("సరే, అర్థమైంది.")), "te-IN")
+        client = Scripted(call("simulate_decision", SLOTS),
+                          answer("ఇలాగే తీసుకోవద్దు. నగదు లోటు ₹6,800 ఉంది. ₹6,800 అడ్వాన్స్ అడగవచ్చు."))
+        reply, _, meta, _ = self.run_turn(state, "ఈ ఆర్డర్ తీసుకోవచ్చా?", client, "te-IN")
+        self.assertEqual(meta["path"], "agent")
+        self.assertIn("తీసుకోవద్దు", reply)
+        self.assertIn("₹6,800", reply)
+        self.assertEqual(meta["tool_results"]["simulate_decision"]["required_advance"], 6800)
+
+    def test_tool_round_limit_and_provider_failure(self):
+        client = Scripted(*(call("get_business_snapshot", {"days": 7}) for _ in range(5)))
+        reply, _, meta, _ = self.run_turn({}, "Show sales", client)
+        self.assertEqual(meta["agent_rounds"], 4)
+        self.assertEqual(meta["path"], "tool_summary")
+        self.assertIn("Recorded sales", reply)
+        with patch.object(gemini, "request_interaction", side_effect=gemini.GeminiError(401, "redacted")):
+            _, _, meta, _ = agent.run(self.founder, {}, "Hello", "en-IN")
+        self.assertEqual(meta["reason"], "provider_unavailable")
+
+    def test_mentor_agent_integration_and_history(self):
+        clients = fake_clients()
+        clients.update(brain="agent", agent=Scripted(answer("Hello, how is business?")))
+        founder = store.get_founder(self.founder)
+        result = mentor.converse(founder, text="Hi", language="en-IN", clients=clients)
+        self.assertEqual(result["turn_debug"]["path"], "agent")
+        self.assertIn("agent_ms", result["timings_ms"])
+        self.assertEqual(result["verifier_status"], "verified")
+
+    def test_household_advice_rejected_and_tool_arguments_not_trusted(self):
+        client = Scripted(answer("Use your family savings."), answer("Use your family savings."))
+        _, _, meta, _ = self.run_turn({}, "What should I do?", client)
+        self.assertEqual(meta["path"], "tool_summary")
+        result = agent.dispatch("propose_entries", {"entries": ENTRIES}, founder_id=self.founder,
+                                state={}, user_text="If I sold 25 meals at ₹60?", basis=set(), extras={})
+        self.assertEqual(result["status"], "invalid")
+
+    def test_model_request_has_documented_fields_and_no_secret(self):
+        client = Scripted(answer("Hello."))
+        self.run_turn({}, "Hi", client)
+        payload = client.requests[0]
+        self.assertIn("system_instruction", payload)
+        self.assertEqual(payload["generation_config"]["thinking_level"], "minimal")
+        self.assertEqual({t["name"] for t in payload["tools"]}, agent.TOOL_NAMES)
+        self.assertFalse(payload["store"])
+
+
+class GeminiTransportTests(TestCase):
+    def test_error_body_redacts_key_and_request_uses_header(self):
+        key = "synthetic-test-key"
+        def fail(request, timeout):
+            self.assertEqual(request.get_header("X-goog-api-key"), key)
+            self.assertNotIn(key, request.full_url)
+            raise HTTPError(request.full_url, 400, "bad", {}, BytesIO(("bad " + key).encode()))
+        with self.assertRaises(gemini.GeminiError) as caught:
+            gemini.request_interaction({"model": "synthetic"}, key=key, opener=fail)
+        self.assertEqual(caught.exception.status, 400)
+        self.assertNotIn(key, caught.exception.body)

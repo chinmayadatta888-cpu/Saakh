@@ -3,3 +3,4 @@
 import os
 
 os.environ["ADVICE_PLANNER_ENABLED"] = "false"
+os.environ["BRAIN"] = "legacy"
