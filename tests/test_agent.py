@@ -240,6 +240,26 @@ class AgentTests(TestCase):
 
 
 class GeminiTransportTests(TestCase):
+    def test_timeout_identifies_the_request_stage(self):
+        for stage in ("connect", "upload", "response_headers", "response_body"):
+            with self.subTest(stage=stage):
+                def fail(request, timeout, progress):
+                    progress["stage"] = stage
+                    raise TimeoutError("private detail")
+                with patch.object(gemini, "_tracked_open", side_effect=fail):
+                    with self.assertRaises(gemini.GeminiError) as caught:
+                        gemini.request_interaction({}, key="synthetic")
+                self.assertEqual(caught.exception.category, f"timeout_{stage}")
+                self.assertNotIn("private detail", caught.exception.body)
+
+    def test_network_check_sends_no_key(self):
+        def check(request, timeout, progress):
+            self.assertEqual(request.get_method(), "GET")
+            self.assertIsNone(request.get_header("X-goog-api-key"))
+            raise HTTPError(request.full_url, 403, "forbidden", {}, BytesIO())
+        with patch.object(gemini, "_tracked_open", side_effect=check):
+            self.assertEqual(gemini.check_connectivity(), 403)
+
     def test_transport_failures_are_distinguished_without_leaking_details(self):
         cases = ((URLError(socket.gaierror("private detail")), "dns_error"),
                  (URLError(ssl.SSLCertVerificationError("private detail")), "tls_error"),
