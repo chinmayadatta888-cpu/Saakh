@@ -61,17 +61,21 @@ class TamilSpeechTests(unittest.TestCase):
         self.assertEqual(opts["speaker"], "ratan")
         self.assertEqual(opts["request_options"]["max_retries"], 0)
 
-    def test_each_language_uses_its_registered_v3_speaker_and_language_code(self):
-        for code, expected_speaker in (("ta-IN", "ishita"), ("te-IN", "neha"), ("en-IN", "ratan")):
+    def test_each_language_uses_its_configured_v3_speaker_and_language_code(self):
+        settings = (("ta-IN", "TTS_SPEAKER_TA"), ("te-IN", "TTS_SPEAKER_TE"),
+                    ("en-IN", "TTS_SPEAKER_EN"))
+        for code, setting in settings:
             with self.subTest(language=code):
                 client = fake_client(wav_b64())
                 result = tts.synthesize("A short test.", language_code=code, client=client)
                 options = client.text_to_speech.convert.call_args.kwargs
                 self.assertEqual(options["language_code"], code)
                 self.assertEqual(options["model"], "bulbul:v3")
-                self.assertEqual(options["speaker"], expected_speaker)
+                self.assertEqual(options["speaker"], getattr(tts.config, setting))
                 self.assertEqual(result["language_code"], code)
-                self.assertEqual(result["estimated_cost_inr"], 1.0)
+                self.assertAlmostEqual(
+                    result["estimated_cost_inr"], len("A short test.") * 3.0 / 1000, places=6
+                )
 
     def test_configured_speaker_and_pace_reach_mock_client_per_language(self):
         settings = (
@@ -109,6 +113,41 @@ class TamilSpeechTests(unittest.TestCase):
         self.assertEqual(result["characters"], 2501)
         self.assertGreaterEqual(result["latency_ms"], 0)
         self.assertEqual(client.text_to_speech.convert.call_count, 2)
+
+    def test_multi_sentence_audio_chunks_keep_every_sentence_in_order(self):
+        sentences = [
+            f"Sentence {number}: " + ("clear spoken words " * 28) + "."
+            for number in range(1, 7)
+        ]
+        text = " ".join(sentences)
+        expected_chunks = tts.chunk_text(text)
+        frame_parts = [bytes((number, 0)) * (number + 3)
+                       for number in range(1, len(expected_chunks) + 1)]
+        convert = Mock(side_effect=[
+            SimpleNamespace(audios=[wav_b64(frames)]) for frames in frame_parts
+        ])
+        client = SimpleNamespace(text_to_speech=SimpleNamespace(convert=convert))
+
+        result = tts.synthesize(text, client=client)
+        sent_chunks = [call.kwargs["text"] for call in convert.call_args_list]
+        self.assertEqual(sent_chunks, expected_chunks)
+        self.assertEqual(" ".join(sent_chunks), text)
+        self.assertEqual(result["audio_chunks_returned"], len(frame_parts))
+        self.assertEqual(len(result["audio_chunks_b64"]), len(frame_parts))
+        for encoded, frames in zip(result["audio_chunks_b64"], frame_parts):
+            with wave.open(io.BytesIO(base64.b64decode(encoded)), "rb") as audio:
+                self.assertEqual(audio.readframes(audio.getnframes()), frames)
+        positions = [" ".join(sent_chunks).index(sentence) for sentence in sentences]
+        self.assertEqual(positions, sorted(positions))
+        with wave.open(io.BytesIO(base64.b64decode(result["audio_b64"])), "rb") as audio:
+            self.assertEqual(audio.readframes(audio.getnframes()), b"".join(frame_parts))
+
+    def test_sentence_boundaries_include_indic_danda_and_final_sentence(self):
+        text = "முதல் வாக்கியம்। இரண்டாம் வாக்கியம்! கடைசி வாக்கியம்?"
+        chunks = tts.chunk_text(text, limit=22)
+        self.assertEqual(" ".join(chunks), text)
+        self.assertTrue(chunks[0].endswith("।"))
+        self.assertTrue(chunks[-1].endswith("?"))
 
     def test_invalid_audio_is_reported(self):
         for audio in ("not base64", base64.b64encode(b"not wav").decode("ascii")):

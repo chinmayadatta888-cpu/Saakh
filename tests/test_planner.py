@@ -80,6 +80,9 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(result["tool_results"]["simulate_decision"]["cash_gap"], 5800)
         self.assertIn("₹5,800", result["tool_results"]["draft_message"]["message"])
         self.assertEqual(len(client.calls), 3)
+        self.assertEqual(result["usage"]["calls"], 3)
+        self.assertGreater(result["usage"]["input_tokens"], 0)
+        self.assertTrue(result["usage"]["estimated"])
         self.assertTrue(all(call["tool_choice"] == "auto" for call in client.calls))
         self.assertEqual({check["name"] for check in result["verifier_checks"]},
                          {"numbers", "household_savings", "language"})
@@ -147,7 +150,7 @@ class PlannerTests(unittest.TestCase):
             )
         self.assertEqual(result["verifier_status"], "fallback")
         self.assertIn("HTTP 503: provider unavailable", "\n".join(logs.output))
-        self.assertEqual(len([line for line in logs.output if "Planner attempt failed" in line]), 2)
+        self.assertEqual(len([line for line in logs.output if "Planner attempt failed" in line]), 1)
 
     def test_current_daily_facts_with_names_and_amounts_pass_verification(self):
         request = "25 meals for ₹60, oil 10 liters for ₹1500, Lakshmi ₹300"
@@ -212,7 +215,7 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(result["verifier_status"], "verified")
         system = client.calls[0]["messages"][0]["content"]
         self.assertIn("Mirror the founder's English business loanwords", system)
-        self.assertIn("calm, direct and serious", system)
+        self.assertIn("calm and direct", system)
         self.assertIn("no jokes", system)
         payload = json.loads(client.calls[0]["messages"][-1]["content"])
         self.assertEqual(payload["current_turn_code_mix"], "ta-en-mixed")
@@ -244,10 +247,6 @@ class PlannerTests(unittest.TestCase):
             "spent": [{"item": "milk", "quantity": 1, "unit": "litre", "amount": 200}],
             "owed_to_me": [], "dues_paid": [],
         }
-        opening_packet = {
-            "cited_facts": [], "allowed_missing_claims": [], "decision_stance": "neutral",
-            "spoken_reply": "I’m Saakh, an AI assistant. How did business go today?",
-        }
         tea_packet = {
             "cited_facts": [], "allowed_missing_claims": [], "decision_stance": "neutral",
             "spoken_reply": "I heard ₹200 for milk. Roughly how many tea cups did you sell, and what do you usually charge per cup?",
@@ -258,7 +257,6 @@ class PlannerTests(unittest.TestCase):
             "pays ₹10,000 in 10 days? Please draft an advance request."
         )
         client = FakePlanner([
-            response(content=json.dumps(opening_packet, ensure_ascii=False)),
             response(content=json.dumps(tea_packet, ensure_ascii=False)),
             response(calls=[tool_call("simulate_decision", {
                 "order_cost": 3000, "customer_payment_amount": 10000,
@@ -288,7 +286,7 @@ class PlannerTests(unittest.TestCase):
         self.assertIn("₹5,800", cash["reply_text"])
         self.assertNotIn("tea cup", cash["reply_text"].lower())
         self.assertEqual(cash["planner_tool_results"]["simulate_decision"]["cash_gap"], 5800)
-        first_cash_call = client.calls[2]
+        first_cash_call = client.calls[1]
         payload = json.loads(first_cash_call["messages"][-1]["content"])
         self.assertEqual(payload["CURRENT_USER_MESSAGE_TO_ANSWER_NOW"], cash_gap_message)
         self.assertEqual(payload["pending_extracted_facts_not_yet_saved"], {})
@@ -369,16 +367,15 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(pending["stage"], "CONFIRM")
         saved = mentor.converse(founder, session_id=opening["session_id"],
                                 text="Yes", language="en-IN", clients=clients)
-        self.assertIn("AI assistant", opening["reply_text"])
+        self.assertTrue(planner._has_disclosure(opening["reply_text"], "en-IN"))
         self.assertNotIn("AI assistant", pending["reply_text"])
         self.assertEqual(saved["verifier_status"], "verified")
-        self.assertIn("planner", saved["timings_ms"])
+        self.assertIn("save", saved["timings_ms"])
         self.assertNotIn("AI assistant", saved["reply_text"])
-        self.assertIn("I checked the business entries", saved["reply_text"])
-        self.assertTrue(saved["verifier_checks"])
+        self.assertEqual(saved["reply_text"], "Saved your sales, expenses, customer dues.")
+        self.assertEqual(len(fake_planner.calls), 1)
         self.assertEqual(fake_planner.calls[0]["messages"][0]["role"], "system")
-        self.assertIn("warm, sharp", fake_planner.calls[0]["messages"][0]["content"])
-        self.assertTrue(any(message["role"] == "assistant" for message in fake_planner.calls[1]["messages"]))
+        self.assertIn("one to three crisp spoken sentences", fake_planner.calls[0]["messages"][0]["content"])
         self.assertEqual(saved["rewrite_status"], "skipped_en")
 
     def test_tea_cups_missing_rate_turn_gets_natural_reply_without_invented_price(self):
@@ -388,10 +385,6 @@ class PlannerTests(unittest.TestCase):
             "owed_to_me": [], "dues_paid": [],
         }
         packets = [
-            {
-                "cited_facts": [], "allowed_missing_claims": [], "decision_stance": "neutral",
-                "spoken_reply": "I’m Saakh, an AI assistant. Tell me what happened in the business today.",
-            },
             {
                 "cited_facts": [], "allowed_missing_claims": [], "decision_stance": "neutral",
                 "spoken_reply": "I heard the ₹200 milk expense. About how many tea cups did you sell, and what do you usually charge for one?",
@@ -415,8 +408,8 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(planner._numbers_in_text(reply), ["200"])
         self.assertNotIn("say reason", reply.lower())
         self.assertNotIn("price change calculation", reply.lower())
-        self.assertEqual(len(fake_planner.calls), 2)
-        self.assertTrue(any(item["role"] == "assistant" for item in fake_planner.calls[1]["messages"]))
+        self.assertEqual(len(fake_planner.calls), 1)
+        self.assertTrue(any(item["role"] == "assistant" for item in fake_planner.calls[0]["messages"]))
 
 
 if __name__ == "__main__":

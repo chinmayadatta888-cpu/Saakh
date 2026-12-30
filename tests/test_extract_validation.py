@@ -3,7 +3,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from app.extract import ExtractionError, extract, validate_facts
+from app.extract import ExtractionError, extract, extract_with_usage, validate_facts
 
 FACTS = {"sold": [{"item": "tea", "quantity": 2, "unit_price": 10}],
          "spent": [], "owed_to_me": [], "dues_paid": []}
@@ -30,6 +30,15 @@ class ExtractionValidationTests(unittest.TestCase):
                 client, completion = client_with(response(invalid), response(json.dumps(FACTS)))
                 self.assertEqual(extract("Two tea at ten", client=client), FACTS)
                 self.assertEqual(completion.call_count, 2)
+
+    def test_usage_includes_retried_extraction_calls(self):
+        client, completion = client_with(response("not JSON"), response(json.dumps(FACTS)))
+        facts, usage = extract_with_usage("Two tea at ten", client=client)
+        self.assertEqual(facts, FACTS)
+        self.assertEqual(completion.call_count, 2)
+        self.assertEqual(usage["calls"], 2)
+        self.assertEqual(usage["retries"], 1)
+        self.assertGreater(usage["input_tokens"], 0)
 
     def test_two_invalid_outputs_raise_friendly_error(self):
         client, completion = client_with(response("invalid"), response('{"sold": []}'))

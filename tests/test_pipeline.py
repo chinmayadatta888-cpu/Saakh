@@ -4,7 +4,7 @@ from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
-from app import chain, pipeline, store, stt
+from app import chain, pipeline, store, stt, tts
 from app.extract import ExtractionError
 from data.seed_demo import seed_demo
 from test_support import FACTS, fake_clients, wav_bytes
@@ -39,7 +39,11 @@ class PipelineTests(unittest.TestCase):
         self.assertIn("save", result["timings_ms"])
         self.assertIn("insight", result["timings_ms"])
         self.assertIn("tts", result["timings_ms"])
+        for key in ("stt_ms", "extract_ms", "plan_ms", "rewrite_ms", "tts_ms", "total_ms"):
+            self.assertIn(key, result["timings_ms"])
         self.assertEqual(result["estimated_cost_breakdown"]["stt_inr"], 0.008167)
+        self.assertIn("cost_estimate", result)
+        self.assertGreater(result["cost_estimate"]["breakdown_inr"]["tts_characters"], 0)
         self.assertLess(result["estimated_cost_inr"], 5)
         self.assertEqual(result["incomplete_count"], 0)
         rows = store.list_entries(founder_id)
@@ -90,7 +94,7 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(result["insight"]["language"], "te-IN")
         self.assertRegex(result["insight"]["text"], r"[\u0C00-\u0C7F]")
         self.assertEqual(tts_options["language_code"], "te-IN")
-        self.assertEqual(tts_options["speaker"], "neha")
+        self.assertEqual(tts_options["speaker"], tts.config.TTS_SPEAKER_TE)
 
 
 if __name__ == "__main__":

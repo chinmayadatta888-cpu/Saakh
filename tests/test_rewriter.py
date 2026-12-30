@@ -95,7 +95,7 @@ class RewriterTests(unittest.TestCase):
         self.assertIn("order", result["spoken_reply"])
         self.assertTrue(result["verifier_checks"])
         prompt = client.calls[0]["messages"][0]["content"]
-        self.assertIn("short punchy sentences", prompt)
+        self.assertIn("one or two crisp spoken sentences", prompt)
         self.assertIn("Mirror the founder's emotional energy", prompt)
         payload = json.loads(client.calls[0]["messages"][1]["content"])
         self.assertEqual(payload["current_turn_code_mix"], "ta-en-mixed")
@@ -174,10 +174,10 @@ class RewriterTests(unittest.TestCase):
 
         self.assertEqual(saved["rewrite_status"], "direct_native")
         self.assertEqual(saved["language"], "ta-IN")
-        self.assertIn("planner", saved["timings_ms"])
+        self.assertIn("save", saved["timings_ms"])
         tts_call = clients["tts"].text_to_speech.convert.call_args.kwargs
         self.assertEqual(tts_call["language_code"], "ta-IN")
-        self.assertIn("₹15,800", tts_call["text"])
+        self.assertIn("பதிவு", tts_call["text"])
         self.assertRegex(tts_call["text"], r"[\u0B80-\u0BFF]")
         self.assertNotRegex(tts_call["text"], r"[\u0C00-\u0C7F]")
 

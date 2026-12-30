@@ -1,5 +1,7 @@
+import io
 import tempfile
 import unittest
+import wave
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -52,10 +54,27 @@ class TranscriptionTests(unittest.TestCase):
             self.audio, mode="transcribe", language_code="en-IN", client=self.client,
             return_metadata=True,
         )
-        self.assertEqual(result, {"transcript": "Hello", "language_code": "en-IN"})
+        self.assertEqual(result, {
+            "transcript": "Hello", "language_code": "en-IN", "audio_seconds": None,
+        })
         self.assertEqual(self.transcribe.call_args.kwargs["language_code"], "en-IN")
         with self.assertRaisesRegex(ValueError, "ta-IN"):
             transcribe_file(self.audio, language_code="fr-FR", client=self.client)
+
+    def test_valid_wav_duration_is_returned_for_cost_accounting(self):
+        audio = self.audio.with_name("recorded.wav")
+        buffer = io.BytesIO()
+        with wave.open(buffer, "wb") as stream:
+            stream.setnchannels(1)
+            stream.setsampwidth(2)
+            stream.setframerate(8000)
+            stream.writeframes(b"\x00\x00" * 4000)
+        audio.write_bytes(buffer.getvalue())
+        self.transcribe.return_value = SimpleNamespace(transcript="Hello", language_code="en-IN")
+        result = transcribe_file(
+            audio, language_code="en-IN", client=self.client, return_metadata=True
+        )
+        self.assertEqual(result["audio_seconds"], 0.5)
 
 
 if __name__ == "__main__":

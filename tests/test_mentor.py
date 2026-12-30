@@ -4,7 +4,8 @@ import unittest
 from contextlib import closing
 from datetime import timedelta
 from pathlib import Path
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 from app import chain, compute, mentor, store
 from app.store import INDIA_TIME
@@ -46,13 +47,44 @@ class MentorTests(unittest.TestCase):
         clients = fake_clients(facts=EMPTY_FACTS)
         opening = self.open_session(clients)
         self.assertEqual(opening["stage"], "OPEN")
-        self.assertTrue("AI assistant" in opening["reply_text"] or
-                        "artificial intelligence assistant" in opening["reply_text"])
+        self.assertIn("AI business partner", opening["reply_text"])
         response = self.answer(opening["session_id"], "unclear", clients)
         self.assertEqual(response["stage"], "LISTEN")
         self.assertEqual(store.list_entries(self.founder_id), [])
         with closing(store._connect()) as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM turns").fetchone()[0], 0)
+
+    def test_ai_introduced_is_persisted_and_not_repeated_on_turn_two(self):
+        clients = fake_clients(facts=EMPTY_FACTS)
+        clients["planner"] = SimpleNamespace(complete=Mock(return_value=SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(
+                content=json.dumps({"spoken_reply": "I am Saakh, an AI assistant. How is business?"}),
+                tool_calls=[],
+            ))]
+        )))
+        opened = self.open_session(clients)
+        stored = store.get_conversation_session(opened["session_id"], self.founder_id)
+        self.assertTrue(stored["state"]["ai_introduced"])
+        second = self.answer(opened["session_id"], "Hi, how are you doing?", clients)
+        self.assertNotIn("AI assistant", second["reply_text"])
+        self.assertIn("How is business?", second["reply_text"])
+        self.assertTrue(store.get_conversation_session(opened["session_id"], self.founder_id)["state"]["ai_introduced"])
+
+    def test_social_greeting_skips_extraction_and_stays_conversational(self):
+        clients = fake_clients(facts=EMPTY_FACTS)
+        planner_response = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(
+            content=json.dumps({
+                "cited_facts": [], "allowed_missing_claims": [], "decision_stance": "neutral",
+                "spoken_reply": "I am Saakh, an AI assistant. I am doing well, thanks for asking. How was your business today?",
+            }), tool_calls=[]
+        ))])
+        clients["planner"] = SimpleNamespace(complete=Mock(return_value=planner_response))
+        opened = self.open_session(clients)
+        response = self.answer(opened["session_id"], "Hi, how are you doing?", clients)
+        clients["extract"].chat.completions.assert_not_called()
+        self.assertIn("doing well", response["reply_text"])
+        self.assertEqual(response["timings_ms"]["extract_ms"], 0)
+        self.assertGreaterEqual(response["timings_ms"]["plan_ms"], 0)
 
     def test_open_thread_is_asked_before_daily_check_in(self):
         debt = {"sold": [], "spent": [], "owed_to_me": [{"person": "Ravi", "amount": 200}], "dues_paid": []}
@@ -201,10 +233,16 @@ class MentorTests(unittest.TestCase):
             pending = self.answer(opening["session_id"], "Business note", clients)
             saved = self.answer(opening["session_id"], "Yes", clients)
         self.assertEqual(saved["insight"]["rule"], "insufficient_data")
-        self.assertIn("not enough recorded business days", saved["reply_text"].lower())
-        self.assertIn("more days", saved["reply_text"].lower())
-        for key in ("extract", "save", "insight", "tts"):
+        self.assertEqual(saved["reply_text"], "Saved your sales, expenses, customer dues.")
+        self.assertIn("more days", saved["insight"]["text"].lower())
+        for key in ("save", "insight"):
             self.assertIn(key, saved["timings_ms"])
+        for key in ("stt_ms", "extract_ms", "plan_ms", "rewrite_ms", "tts_ms", "total_ms"):
+            self.assertIn(key, saved["timings_ms"])
+        self.assertIn("cost_estimate", saved)
+        self.assertIn("llm_input_tokens", saved["cost_estimate"])
+        self.assertIn("tts_characters", saved["cost_estimate"])
+        self.assertGreater(saved["cost_estimate"]["rate_inr_per_minute"], 0)
         for stage in ("extract", "save", "insight", "tts"):
             self.assertTrue(any("Mentor stage=" + stage in line for line in logs.output))
 
