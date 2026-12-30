@@ -3,6 +3,7 @@
 import logging
 import html
 import io
+import os
 import tempfile
 import traceback
 from contextlib import asynccontextmanager
@@ -17,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import identity, mentor, pipeline, store, stt
-from app.config import ADVICE_PLANNER_ENABLED, MAX_AUDIO_BYTES, configure_logging
+from app.config import ADVICE_PLANNER_ENABLED, BRAIN, MAX_AUDIO_BYTES, configure_logging
 from app.extract import ExtractionError
 from app.i18n import UnsupportedLanguage, get_language, get_string
 
@@ -50,7 +51,12 @@ def _unsupported_language_response(request):
 @asynccontextmanager
 async def lifespan(_app):
     store.init_db()
-    if ADVICE_PLANNER_ENABLED:
+    if BRAIN == "agent":
+        from app import agent  # Load the system prompt and style examples at startup.
+        LOG.info("BRAIN=agent; Gemini conversational agent is active.")
+        if not os.environ.get("GEMINI_API_KEY"):
+            LOG.warning("GEMINI_API_KEY is missing; agent replies will use a tool summary. Set BRAIN=legacy to roll back.")
+    elif ADVICE_PLANNER_ENABLED:
         LOG.info("ADVICE_PLANNER_ENABLED=true; conversational planner is active.")
     else:
         LOG.warning("ADVICE_PLANNER_ENABLED=false; replies use offline conversation templates, not the conversational LLM.")
@@ -60,7 +66,7 @@ async def lifespan(_app):
 app = FastAPI(title="Saakh API", version="0.1.0", lifespan=lifespan)
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 app.mount("/web", StaticFiles(directory=WEB_DIR), name="web")
-app.state.mentor_clients = {"planner_enabled": ADVICE_PLANNER_ENABLED}
+app.state.mentor_clients = {"brain": BRAIN, "planner_enabled": ADVICE_PLANNER_ENABLED}
 
 
 class ConsentRequest(BaseModel):

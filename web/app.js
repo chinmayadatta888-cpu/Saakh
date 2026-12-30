@@ -1118,9 +1118,11 @@
     if (data.verifier_status) {
       $("verifier-badge").hidden = false;
       $("verifier-badge").dataset.status = data.verifier_status === "verified" ? "verified" : "fallback";
-      $("verifier-badge").textContent = data.verifier_status === "verified"
-        ? say("verifier_verified") : say("verifier_fallback");
-      const showRewrite = language !== "en-IN" && Boolean(data.rewrite_status);
+      $("verifier-badge").textContent = data.turn_debug?.path === "tool_summary"
+        ? say("verifier_tool_summary") : data.verifier_status === "verified"
+          ? say("verifier_verified") : say("verifier_fallback");
+      const showRewrite = language !== "en-IN" && Boolean(data.rewrite_status)
+        && data.turn_debug?.provider !== "gemini";
       $("rewrite-badge").hidden = !showRewrite;
       if (showRewrite) {
         const rewriteKey = data.rewrite_status === "verified" ? "rewrite_verified"

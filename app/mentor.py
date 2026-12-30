@@ -511,7 +511,8 @@ def _finish_reply(session_id, founder_id, language, stage, state, text, clients,
     turn_usage = dict(state.get("_turn_usage", {}))
     previous_turn_index = state.get("turn_index", 0)
     user_message = extra.get("transcript") if isinstance(extra.get("transcript"), str) else ""
-    prior_history = list(state.get("conversation_history", []))[-planner.HISTORY_MESSAGE_LIMIT:]
+    history_limit = 24 if clients.get("brain") == "agent" else planner.HISTORY_MESSAGE_LIMIT
+    prior_history = list(state.get("conversation_history", []))[-history_limit:]
     if "ai_introduced" not in state:
         state["ai_introduced"] = previous_turn_index > 0 or any(
             item.get("role") == "assistant" and planner._has_disclosure(item.get("content", ""), language)
@@ -530,6 +531,7 @@ def _finish_reply(session_id, founder_id, language, stage, state, text, clients,
         rewrite_status = ("skipped_en" if language == "en-IN" else
                           "fallback" if verifier_status == "fallback" else "direct_native")
         planner_tool_results = engine_meta.get("tool_results", {})
+        whatsapp_draft = extra.get("whatsapp_draft")
     advice_packet = None
     whatsapp_draft = None
 
@@ -634,7 +636,7 @@ def _finish_reply(session_id, founder_id, language, stage, state, text, clients,
     if user_message.strip():
         history.append({"role": "user", "content": user_message.strip()})
     history.append({"role": "assistant", "content": text})
-    state["conversation_history"] = history[-planner.HISTORY_MESSAGE_LIMIT:]
+    state["conversation_history"] = history[-history_limit:]
     state["verifier_status"] = verifier_status
     state["rewrite_status"] = rewrite_status
     session_timings = dict(state.get("timings_ms", {}))
@@ -662,6 +664,12 @@ def _finish_reply(session_id, founder_id, language, stage, state, text, clients,
         cached_input_tokens=turn_usage.get("cached_input_tokens", 0),
         output_tokens=turn_usage.get("output_tokens", 0),
     )
+    if engine_meta and engine_meta.get("provider") == "gemini":
+        from app.config import GEMINI_INPUT_INR_PER_MILLION, GEMINI_OUTPUT_INR_PER_MILLION
+        llm_cost = (turn_usage.get("input_tokens", 0) * GEMINI_INPUT_INR_PER_MILLION
+                    + turn_usage.get("output_tokens", 0) * GEMINI_OUTPUT_INR_PER_MILLION) / 1_000_000
+        breakdown["llm_inr"] = round(llm_cost, 6)
+        estimated_cost = round(breakdown["stt_inr"] + breakdown["tts_inr"] + llm_cost, 6)
     cost_history = list(state.get("cost_history", []))
     cost_history.append({"cost_inr": estimated_cost, "duration_seconds": call_audio_seconds})
     state["cost_history"] = cost_history[-20:]
@@ -690,6 +698,9 @@ def _finish_reply(session_id, founder_id, language, stage, state, text, clients,
         "tts_ms": int(timings.get("tts", 0) or 0),
         "total_ms": round((time.perf_counter() - turn_started) * 1000),
     }
+    if engine_meta and engine_meta.get("provider") == "gemini":
+        turn_timings["agent_ms"] = engine_meta["agent_ms"]
+        turn_timings["agent_rounds"] = engine_meta["agent_rounds"]
     LOG.info(
         "Mentor turn timings_ms stt_ms=%s extract_ms=%s plan_ms=%s rewrite_ms=%s tts_ms=%s total_ms=%s",
         turn_timings["stt_ms"], turn_timings["extract_ms"], turn_timings["plan_ms"],
@@ -796,6 +807,26 @@ def converse(founder, *, session_id=None, language=None, text=None, audio_path=N
     }
 
     stage = session["stage"]
+    if clients.get("brain") == "agent" and transcript:
+        from app import agent
+        t0 = time.perf_counter()
+        reply, next_stage, meta, extra = agent.run(
+            founder_id, state, transcript, language, client=clients.get("agent"),
+            meter=state["_turn_usage"],
+        )
+        timings["planner"] = round((time.perf_counter() - t0) * 1000)
+        timings["agent"] = timings["planner"]
+        pending = extra.pop("facts_pending", None)
+        return _finish_reply(session_id, founder_id, language, next_stage, state, reply,
+                             clients, timings, use_planner=False, engine_meta=meta,
+                             facts_pending=pending, extra=extra)
+    if clients.get("brain") == "agent" and not transcript:
+        clients = {**clients, "planner_enabled": False}
+        # Empty call starts use the existing local greeting without a provider request.
+        if stage != "OPEN":
+            return _finish_reply(session_id, founder_id, language, stage, state,
+                                 TEMPLATES[language]["safe_fallback"][0], clients, timings,
+                                 use_planner=False)
     if (clients.get("planner_enabled") or clients.get("turn_engine")) and not (stage == "OPEN" and not transcript):
         from app import turn_engine
         t0 = time.perf_counter()

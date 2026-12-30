@@ -78,6 +78,32 @@ The cached fallback covers Wi-Fi or provider hiccups while the page is open. It 
 
 Run the full test suite from PowerShell with `.\venv\Scripts\python.exe -m pytest`.
 
+## Conversation brain
+
+`BRAIN=agent` is the default. It uses `GEMINI_MODEL=gemini-3.8-flash` and
+reads `GEMINI_API_KEY` from the runtime environment. Sarvam still handles speech.
+Set `BRAIN=legacy` to restore the previous conversation pipeline.
+Keep keys private and restart the server after changing settings.
+
+To probe function calling with a small paid request, set the key in the
+PowerShell process and run one of these commands explicitly.
+
+```powershell
+.\venv\Scripts\python.exe -m scripts.probe_gemini --run-live --model gemini-3.8-flash
+.\venv\Scripts\python.exe -m scripts.probe_gemini --run-live --model gemini-4-hydrogen
+```
+
+The synthetic text demo has an estimated ₹9.50 budget guard and makes live
+Gemini requests when run. It does not call speech services.
+
+```powershell
+.\venv\Scripts\python.exe -m scripts.live_agent --lang te
+```
+
+Use `--lang ta` or `--lang en` for Tamil or English. Actual billing can differ
+from the conservative estimate. The agent uses rule-based number checks and
+does not guarantee semantic correctness of every model response.
+
 ## Optional mentor voice preview
 
 Preview scripted mentor replies without a network call using `.\venv\Scripts\python.exe -m scripts.live_mentor_demo --dry-run`. Its optional live mode makes six paid speech-synthesis requests and is not needed for this pushback demo or for pytest.
