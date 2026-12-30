@@ -3,15 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f3f7f6">
+  <meta name="theme-color" content="#0B0F14">
   <title>Saakh</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Tamil:wght@400;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Tamil:wght@400;500;600;700&family=Noto+Sans+Telugu:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/web/styles.css">
 </head>
 <body>
   <main class="page">
+    <div class="brand-bar">
+      <div class="brand-lockup">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M4 16h5l3-8 5 16 4-12 3 4h4" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <div><span class="brand-name">Saakh</span><span id="workspace-label" class="brand-caption">Business workspace</span></div>
+      </div>
+      <span class="brand-status"><span aria-hidden="true"></span> DEMO ONLY</span>
+    </div>
     <section id="language-picker" class="panel" aria-labelledby="picker-title">
       <h1 id="picker-title"></h1>
       <p id="picker-help"></p>
@@ -35,28 +42,65 @@
       <p id="consent-status" class="status" role="status" aria-live="polite"></p>
     </section>
 
-    <section id="call-panel" class="panel" hidden aria-labelledby="ai-disclosure">
+    <section id="call-panel" class="workspace" hidden aria-labelledby="ai-disclosure">
       <header class="top-row">
         <p id="ai-disclosure" class="ai-line"></p>
         <button id="change-language" type="button" class="secondary-button"></button>
       </header>
       <p id="offline-demo-status" class="demo-badge" role="status" aria-live="polite" hidden></p>
 
-      <section class="simulator" aria-labelledby="simulated-call-label">
-        <p id="simulated-call-label" class="simulator-label"></p>
-        <div class="phone-mock" aria-hidden="true">
+      <div class="studio-column">
+      <section id="call-studio" class="simulator bento-card" aria-labelledby="simulated-call-label">
+        <div class="studio-heading">
+          <h1 id="studio-heading">Live Call Studio</h1>
+          <span class="studio-indicator" aria-hidden="true"></span>
+        </div>
+        <p id="simulated-call-label" class="simulator-label">SIMULATED CALL · DEMO ONLY</p>
+        <div class="audio-orbit" aria-hidden="true">
+        <div class="orbit-ring orbit-ring-outer"></div><div class="orbit-ring orbit-ring-inner"></div>
+        <div id="phone-mock" class="phone-mock" aria-hidden="true">
           <div class="phone-screen"><span class="phone-speaker"></span><span class="phone-dot"></span></div>
           <div class="phone-keypad"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
           <div class="phone-home"></div>
         </div>
+        </div>
         <p id="simulator-description"></p>
+        <div id="call-display" class="call-display" aria-label="">
+          <strong id="phone-number">+91 00000 00000 · SIMULATED CALL</strong>
+          <span id="call-timer" class="call-timer" aria-label="">00:00</span>
+          <p id="call-state" class="call-state" role="status" aria-live="polite"></p>
+          <p id="cost-counter" class="cost-counter" role="status" aria-live="polite" hidden></p>
+        </div>
+        <div id="call-controls" class="call-controls" aria-label="">
+          <button id="call-start" type="button" class="primary-button">Call Saakh</button>
+          <button id="call-mute" type="button" class="secondary-button" disabled>Mute</button>
+          <button id="call-hold" type="button" class="secondary-button" disabled>Hold</button>
+          <button id="call-end" type="button" class="danger-button" disabled>End Call</button>
+        </div>
+        <div class="studio-language">
+          <span id="studio-language-label">Session language</span>
+          <div class="language-pills" role="group" aria-labelledby="studio-language-label">
+            <button type="button" data-session-language="ta-IN" lang="ta">தமிழ்</button>
+            <button type="button" data-session-language="te-IN" lang="te">తెలుగు</button>
+            <button type="button" data-session-language="en-IN" lang="en">English</button>
+          </div>
+        </div>
+        <p id="state" class="status" role="status" aria-live="polite"></p>
+        <p id="countdown" class="countdown" aria-live="polite"></p>
+        <button id="mic-button" class="push-send-button secondary-button" type="button">
+          <span class="mic-icon" aria-hidden="true">🎙</span>
+          <span id="mic-label">Push-to-Send / Interrupt</span>
+        </button>
+        <button id="stop-button" class="secondary-button stop-button" type="button" hidden></button>
       </section>
 
       <section class="example-box" aria-labelledby="guided-heading">
         <h2 id="guided-heading"></h2>
         <p id="guided-example"></p>
       </section>
+      </div>
 
+      <div class="bento-column">
       <section class="conversation-box" aria-labelledby="conversation-heading">
         <h2 id="conversation-heading"></h2>
         <div id="conversation-log" class="conversation-log" role="log" aria-live="polite" aria-relevant="additions"></div>
@@ -74,20 +118,13 @@
         <button id="offline-demo-replay" type="button" class="secondary-button"></button>
       </section>
 
-      <p id="state" class="status" role="status" aria-live="polite"></p>
-      <p id="countdown" class="countdown" aria-live="polite"></p>
-      <button id="mic-button" class="mic-button" type="button">
-        <span class="mic-icon" aria-hidden="true">🎙</span>
-        <span id="mic-label"></span>
-      </button>
-      <button id="stop-button" class="secondary-button stop-button" type="button" hidden></button>
-
       <section id="results" class="results" hidden aria-live="polite">
         <article id="readback-block" class="result-block" hidden>
           <h2 id="transcript-heading"></h2>
           <p id="transcript"></p>
         </article>
-        <article class="result-block">
+        <article id="confirm-entry-strip" class="result-block confirm-strip" hidden>
+          <p id="confirm-entry-label" class="eyebrow">Confirm Entry</p>
           <h2 id="readback-heading"></h2>
           <ul id="fact-list" class="fact-list"></ul>
           <p id="readback-question"></p>
@@ -97,19 +134,29 @@
           </div>
           <p id="readback-status" class="status" role="status" aria-live="polite"></p>
         </article>
-        <article class="result-block insight-block">
+        <article id="insight-card" class="result-block insight-block">
           <h2 id="insight-heading"></h2>
           <p id="insight-text" class="large-copy"></p>
-          <p id="verifier-badge" class="trust-badge" role="status" hidden></p>
-          <p id="rewrite-badge" class="trust-badge" role="status" hidden></p>
-          <button id="undo-button" type="button" class="secondary-button" hidden></button>
-          <p id="undo-status" class="status" role="status" aria-live="polite"></p>
           <button id="replay-audio" type="button" class="secondary-button" hidden></button>
+        </article>
+        <article id="draft-preview" class="result-block" hidden>
+          <h2 id="draft-preview-heading"></h2>
+          <blockquote id="draft-preview-text"></blockquote>
         </article>
         <details id="details-panel">
           <summary id="details-label"></summary>
           <dl id="details-list" class="details-list"></dl>
         </details>
+      </section>
+
+      <section class="trust-card bento-card" aria-labelledby="trust-heading">
+        <h2 id="trust-heading">Record controls</h2>
+        <div class="trust-row">
+          <p id="verifier-badge" class="trust-badge" role="status" hidden></p>
+          <p id="rewrite-badge" class="trust-badge" role="status" hidden></p>
+          <button id="undo-button" type="button" class="secondary-button" hidden></button>
+        </div>
+        <p id="undo-status" class="status" role="status" aria-live="polite"></p>
       </section>
 
       <div class="bottom-actions">
@@ -136,8 +183,8 @@
         <p id="delete-status" class="status" role="status" aria-live="polite"></p>
       </details>
 
-      <section id="card-panel" class="result-block card-panel" aria-labelledby="card-heading">
-        <h2 id="card-heading"></h2>
+      <details id="card-panel" class="result-block card-panel" aria-labelledby="card-heading">
+        <summary><span id="card-heading"></span></summary>
         <p id="card-explanation"></p>
         <label class="card-pin-label"><span id="card-pin-label-text"></span>
           <input id="card-pin" type="password" inputmode="numeric" autocomplete="current-password" pattern="[0-9]{4}" maxlength="4">
@@ -153,7 +200,8 @@
           <img id="card-qr" class="card-qr" alt="Saakh Card QR code">
           <button id="card-print" type="button" class="secondary-button"></button>
         </div>
-      </section>
+      </details>
+      </div>
     </section>
   </main>
   <script src="/web/app.js" defer></script>
