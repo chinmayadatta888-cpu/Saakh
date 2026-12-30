@@ -5,6 +5,7 @@ from decimal import Decimal, InvalidOperation, ROUND_CEILING
 import json
 import logging
 from pathlib import Path
+import random
 import re
 import time
 
@@ -15,6 +16,8 @@ ROOT = Path(__file__).resolve().parent.parent
 SYSTEM_PROMPT = (ROOT / "docs" / "system_prompt.md").read_text(encoding="utf-8")
 STYLE_EXAMPLES = (ROOT / "docs" / "style_examples.md").read_text(encoding="utf-8")
 MAX_TOOL_ROUNDS = 4
+MAX_PROVIDER_RETRIES = 2
+_TRANSIENT_HTTP = {408, 429, 500, 502, 503, 504}
 
 
 def _schema(properties=None, required=()):
@@ -360,6 +363,7 @@ def run(founder_id, state, user_text, language, *, client=None, meter=None):
         snapshot = _snapshot(founder_id, 30)
     initial_actions = list(results)
     path, reason, reply, rounds = "agent", None, "", 0
+    provider_retries = 0
     retry = False
     if client is None:
         def client(payload):
@@ -372,7 +376,23 @@ def run(founder_id, state, user_text, language, *, client=None, meter=None):
                              *inputs], "tools": TOOLS, "store": False,
                    "generation_config": gemini.generation_config(config.GEMINI_MODEL, 1024)}
         try:
-            response = client(payload)
+            while True:
+                try:
+                    # Each attempt passes through the caller's budget guard.
+                    response = client(payload)
+                    break
+                except gemini.GeminiError as exc:
+                    if exc.status not in _TRANSIENT_HTTP or provider_retries >= MAX_PROVIDER_RETRIES:
+                        raise
+                    delay = (2 ** provider_retries) + random.uniform(0, 0.25)
+                    provider_retries += 1
+                    if meter is not None:
+                        meter["retries"] = int(meter.get("retries", 0)) + 1
+                    LOG.warning("Gemini transient HTTP %s; retry %s in %.2fs",
+                                exc.status, provider_retries, delay)
+                    time.sleep(delay)
+            if provider_retries and path == "agent":
+                path = "retry"
         except gemini.GeminiError as exc:
             reason = (f"provider_http_{exc.status}" if exc.status else
                       "budget_limit" if exc.body == "Estimated spend limit reached." else "provider_local_error")
@@ -450,7 +470,7 @@ def run(founder_id, state, user_text, language, *, client=None, meter=None):
     meta = {"path": path, "verifier_result": "verified" if path in {"agent", "retry"} else "fallback",
             "intent": "agent", "tools_called": calls, "tool_results": dict(results),
             "slots": {}, "reason": reason, "agent_rounds": rounds, "agent_ms": elapsed,
-            "provider": "gemini"}
+            "provider": "gemini", "provider_retries": provider_retries}
     LOG.info("Agent turn path=%s rounds=%s elapsed_ms=%s", path, rounds, elapsed)
     if rounds > 2:
         LOG.warning("Agent turn exceeded two tool rounds: %s", rounds)

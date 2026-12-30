@@ -175,6 +175,34 @@ class AgentTests(TestCase):
             _, _, meta, _ = agent.run(self.founder, {}, "Hello", "en-IN")
         self.assertEqual(meta["reason"], "provider_http_401")
 
+    def test_transient_503_retries_with_backoff_and_then_succeeds(self):
+        responses = iter([gemini.GeminiError(503, "busy"), answer("Hello.")])
+        def client(_payload):
+            response = next(responses)
+            if isinstance(response, Exception):
+                raise response
+            return response
+        meter = {}
+        with patch.object(agent.time, "sleep") as sleep, patch.object(agent.random, "uniform", return_value=0):
+            reply, _, meta, _ = agent.run(self.founder, {}, "Hi", "en-IN", client=client, meter=meter)
+        self.assertEqual(reply, "Hello.")
+        self.assertEqual(meta["path"], "retry")
+        self.assertEqual(meta["provider_retries"], 1)
+        self.assertEqual(meter["retries"], 1)
+        sleep.assert_called_once_with(1)
+
+    def test_transient_retries_are_bounded_and_client_errors_are_not_retried(self):
+        for status, expected_calls in ((503, 3), (400, 1)):
+            with self.subTest(status=status):
+                calls = []
+                def fail(payload):
+                    calls.append(payload)
+                    raise gemini.GeminiError(status, "synthetic")
+                with patch.object(agent.time, "sleep"), patch.object(agent.random, "uniform", return_value=0):
+                    _, _, meta, _ = self.run_turn({}, "Hi", fail)
+                self.assertEqual(len(calls), expected_calls)
+                self.assertEqual(meta["reason"], f"provider_http_{status}")
+
     def test_incomplete_response_never_executes_partial_tools(self):
         client = Scripted({"status": "incomplete", **call("propose_entries", {"entries": ENTRIES})})
         _, _, meta, extra = self.run_turn({}, "I sold 25 meals at ₹60.", client)
