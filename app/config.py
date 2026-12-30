@@ -32,9 +32,11 @@ if os.environ.get("PHONE_HASH_KEY") and "PHONE_HASH_KEY" not in _configured_envi
 load_dotenv(PROJECT_DIR / ".env", override=True)
 os.environ.update(_configured_environment)
 
+# Approximate public pay-as-you-go rates, checked against Sarvam pricing docs
+# on 2026-12-29. Actual dashboard credits can differ by plan and billing rules.
 STT_RUPEES_PER_MINUTE = 0.49
-TTS_RUPEES_PER_1000_CHARACTERS = 3.00
-TTS_MINIMUM_CHARGE_INR = 1.00
+TTS_RUPEES_PER_1000_CHARACTERS = 3.00  # Bulbul v3, used by app.tts.MODEL
+LLM_RUPEES_PER_MILLION_CACHED_INPUT_TOKENS = 0.25
 LLM_RUPEES_PER_MILLION_INPUT_TOKENS = 10.00
 LLM_RUPEES_PER_MILLION_OUTPUT_TOKENS = 25.00
 ADVICE_PLANNER_ENABLED = os.environ.get("ADVICE_PLANNER_ENABLED", "false").strip().casefold() in {

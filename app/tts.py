@@ -5,7 +5,6 @@ import base64
 import binascii
 import io
 import logging
-import math
 import os
 import re
 import time
@@ -66,7 +65,7 @@ def chunk_text(text, limit=MAX_CHARACTERS):
     chunks = []
     while len(remaining) > limit:
         prefix = remaining[:limit]
-        boundaries = [m.end() for m in re.finditer(r"[.!?।](?=\s)|\n", prefix)]
+        boundaries = [m.end() for m in re.finditer(r"[.!?।](?=\s|$)|\n", prefix)]
         cut = boundaries[-1] if boundaries else prefix.rfind(" ")
         if cut <= 0:
             cut = limit
@@ -148,16 +147,19 @@ def synthesize(text, *, language_code="ta-IN", speaker=None, pace=None, client=N
         audios.extend(response.audios or [])
     audio_b64 = _join_wavs(audios)
     elapsed = round((time.perf_counter() - started) * 1000)
-    result = {"audio_b64": audio_b64, "latency_ms": elapsed, "characters": len(prepared),
-              "chunks": len(chunks), "speaker": speaker, "language_code": language_code,
+    audio_data = base64.b64decode(audio_b64)
+    with wave.open(io.BytesIO(audio_data), "rb") as joined:
+        audio_seconds = joined.getnframes() / joined.getframerate()
+    result = {"audio_b64": audio_b64, "audio_chunks_b64": list(audios),
+              "latency_ms": elapsed, "characters": len(prepared),
+              "chunks": len(chunks), "audio_chunks_returned": len(audios),
+              "speaker": speaker, "language_code": language_code,
               "model": MODEL,
-              "estimated_cost_inr": round(sum(
-                  max(config.TTS_MINIMUM_CHARGE_INR,
-                      math.ceil(len(chunk) * config.TTS_RUPEES_PER_1000_CHARACTERS / 1000))
-                  for chunk in chunks
-              ), 2)}
-    LOG.info("Speech synthesized in %s ms, %s characters, %s chunks, language %s, speaker %s",
-             elapsed, len(prepared), len(chunks), language_code, speaker)
+              "audio_seconds": round(audio_seconds, 3),
+              "estimated_cost_inr": round(
+                  len(prepared) * config.TTS_RUPEES_PER_1000_CHARACTERS / 1000, 6)}
+    LOG.info("Speech synthesized in %s ms, %s characters, text_chunks=%s audio_chunks_returned=%s, language %s, speaker %s",
+             elapsed, len(prepared), len(chunks), len(audios), language_code, speaker)
     return result
 
 

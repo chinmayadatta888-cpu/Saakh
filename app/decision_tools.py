@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from decimal import Decimal, InvalidOperation, ROUND_CEILING, ROUND_HALF_UP
 
 from app import compute, store
 
@@ -151,6 +151,47 @@ def _format_amount(amount):
     if value == value.to_integral_value():
         return f"₹{int(value):,}"
     return f"₹{value:,.2f}"
+
+
+def cashflow_timeline(slots):
+    """Evaluate a proposed order using explicitly timed business cash only."""
+    required = ("order_value", "upfront_cost", "cash_on_hand", "expected_inflows", "committed_outflows")
+    missing = [key for key in required if slots.get(key) is None]
+    inflows = slots.get("expected_inflows") or []
+    for index, row in enumerate(inflows):
+        if row.get("amount") is None:
+            missing.append(f"expected_inflows.{index}.amount")
+        if row.get("within_window") is None:
+            missing.append(f"expected_inflows.{index}.within_window")
+    if missing:
+        return {"status": "insufficient_data", "missing_fields": missing, "stance": "need_more_info"}
+    cash = _decimal(slots["cash_on_hand"], "cash_on_hand")
+    cost = _decimal(slots["upfront_cost"], "upfront_cost")
+    value = _decimal(slots["order_value"], "order_value")
+    incoming = sum((_decimal(row["amount"], "inflow") for row in inflows if row["within_window"]), Decimal(0))
+    outgoing = sum((_decimal(amount, "outflow") for amount in slots["committed_outflows"]), Decimal(0))
+    gap = max(Decimal(0), outgoing + cost - cash - incoming)
+    advance = (gap / Decimal(100)).to_integral_value(rounding=ROUND_CEILING) * Decimal(100)
+    if gap > 0 or value < cost:
+        stance = "do_not_accept_as_is"
+    elif value == cost or any(not row["within_window"] for row in inflows):
+        stance = "accept_with_conditions"
+    else:
+        stance = "accept"
+    options = (["ask_advance", "split_deliveries", "decline"] if gap > 0 else
+               ["renegotiate", "decline"] if stance == "do_not_accept_as_is" else
+               ["review_payment_terms", "accept_with_conditions"] if stance == "accept_with_conditions" else
+               ["accept", "review_payment_terms"])
+    costs = {"ask_advance": "requires customer agreement", "split_deliveries": "may delay completion",
+             "decline": "forgoes this order", "renegotiate": "requires customer agreement",
+             "review_payment_terms": "requires confirmation of timing", "accept_with_conditions": "depends on agreed terms",
+             "accept": "requires the stated upfront funds"}
+    return {"status": "ok", "stance": stance, "cash_gap": float(gap),
+            "required_advance": float(advance), "included_inflows": float(incoming),
+            "committed_outflows": float(outgoing), "cash_on_hand": float(cash),
+            "upfront_cost": float(cost), "order_value": float(value),
+            "options": options,
+            "option_costs": {option: costs[option] for option in options}}
 
 
 def draft_message(*, recipient: str, advance_amount, language: str, purpose="business order"):

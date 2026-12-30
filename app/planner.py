@@ -11,12 +11,13 @@ from dataclasses import asdict, dataclass
 from decimal import Decimal, InvalidOperation
 from typing import Literal
 
-from app import decision_tools, store, verifier
+from app import decision_tools, store, usage as usage_meter, verifier
 
 LOG = logging.getLogger(__name__)
 MODEL = "sarvam-105b-conversations"
 MAX_TOOL_CALLS = 3
-HISTORY_MESSAGE_LIMIT = 20
+HISTORY_MESSAGE_LIMIT = 10
+MAX_COMPLETION_TOKENS = 384
 
 
 @dataclass(frozen=True)
@@ -35,6 +36,21 @@ class AdvicePacket:
 
 class PlannerError(ValueError):
     pass
+
+
+def cash_gap_reply(simulation, language):
+    """Render only a Python-computed gap when the model reply cannot be used."""
+    if not isinstance(simulation, dict) or simulation.get("status") not in {"ok", "incomplete"}:
+        return None
+    gap = simulation.get("cash_gap")
+    if not isinstance(gap, (int, float)) or gap <= 0:
+        return None
+    amount = f"₹{gap:,.0f}" if float(gap).is_integer() else f"₹{gap:,.2f}"
+    return {
+        "en-IN": f"There's a known cash gap of {amount} before payment. You could ask the customer for an advance.",
+        "ta-IN": f"பணம் வருவதற்கு முன் {amount} பணப் பற்றாக்குறை உள்ளது. வாடிக்கையாளரிடம் முன்பணம் கேட்கலாம்.",
+        "te-IN": f"చెల్లింపు రాకముందు {amount} నగదు లోటు ఉంది. కస్టమర్‌ను ముందస్తు చెల్లింపు అడగవచ్చు.",
+    }[language]
 
 
 class SarvamPlannerClient:
@@ -58,7 +74,14 @@ class SarvamPlannerClient:
             tool_choice=tool_choice,
             response_format=response_format,
             parallel_tool_calls=False,
-            max_tokens=700,
+            max_tokens=MAX_COMPLETION_TOKENS,
+        )
+
+    def structured(self, *, messages):
+        """Strict-JSON routing/composition without tool calls or reasoning tokens."""
+        return self.client.chat.completions_v2(
+            model=MODEL, messages=messages, reasoning_effort="none",
+            response_format={"type": "json_object"}, max_tokens=512,
         )
 
 
@@ -103,12 +126,12 @@ TOOL_SCHEMAS = [
 _ADVICE_JSON = {
     "type": "json_object",
 }
-_NUMBER_RE = re.compile(r"(?<!\w)[-+]?(?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d+)?(?!\w)")
+_NUMBER_RE = verifier._DIGIT_NUMBER
 _SECRET_TEXT_RE = re.compile(
     r"(?i)(sk_[a-z0-9_]{10,}|(?:api_subscription_key|api[_-]?key|authorization|bearer)\s*[:=]?\s*[^\s,;]+)"
 )
 _DISCLOSURE = {
-    "en-IN": ("i am saakh, an ai assistant", "i'm saakh, an ai assistant", "i’m saakh, an ai assistant", "saakh is an ai assistant"),
+    "en-IN": ("i am saakh, an ai assistant", "i'm saakh, an ai assistant", "i’m saakh, an ai assistant", "saakh is an ai assistant", "i'm saakh, your ai business partner", "i am saakh, your ai business partner", "your ai business partner"),
     "ta-IN": ("நான் சாக், ஒரு செயற்கை நுண்ணறிவு உதவியாளர்", "நான் சாக், செயற்கை நுண்ணறிவு", "நான் சாக் என்ற செயற்கை நுண்ணறிவு"),
     "te-IN": ("నేను సాఖ్, ఒక కృత్రిమ మేధస్సు సహాయకుడిని", "నేను సాఖ్, కృత్రిమ మేధస్సు", "సాఖ్ ఒక కృత్రిమ మేధస్సు సహాయకుడు"),
 }
@@ -121,7 +144,9 @@ _BUSINESS_LOANWORDS = frozenset({
     "order", "cash", "advance", "profit", "milk", "tea", "sales", "sale",
     "customer", "supplier", "price", "payment", "credit", "cost", "rent",
     "bill", "stock", "margin", "business", "wedding", "hall", "gap", "cups",
-    "meals", "oil", "loan", "amount", "due", "money", "balance", "income",
+    "meals", "meal", "oil", "loan", "amount", "due", "money", "balance", "income",
+    "busy", "cashflow", "function", "credit", "liters", "litres", "customer",
+    "business", "order", "supplier", "advance", "gap", "profit", "loss",
 })
 
 
@@ -228,10 +253,7 @@ def _facts_and_entities(tool_results):
 
 
 def _numbers_in_text(text):
-    values = []
-    for token in _NUMBER_RE.findall(text or ""):
-        values.append(token.replace(",", ""))
-    return values
+    return [format(value.normalize(), "f") for value in verifier.extract_numbers(text or "").values]
 
 
 def _argument_is_grounded(value, user_numbers):
@@ -256,7 +278,10 @@ def _language_is_clean_with_terms(reply, language, allowed_entities=(), allowed_
     cleaned = reply
     for entity in sorted((item for item in allowed_entities if item), key=len, reverse=True):
         cleaned = re.sub(re.escape(entity), "", cleaned, flags=re.IGNORECASE)
-    for term in sorted(set(allowed_code_mix_terms), key=len, reverse=True):
+    terms = set(allowed_code_mix_terms)
+    if language in {"ta-IN", "te-IN"}:
+        terms.update(_BUSINESS_LOANWORDS)
+    for term in sorted(terms, key=len, reverse=True):
         cleaned = re.sub(r"(?<![A-Za-z0-9_])" + re.escape(term) + r"(?![A-Za-z0-9_])",
                          "", cleaned, flags=re.IGNORECASE)
     if language == "ta-IN":
@@ -346,8 +371,13 @@ def _check_reply_numbers(reply, basis_numbers):
         if pattern:
             spans.extend((match.start(), match.end()) for match in pattern.finditer(reply))
     for start, end in sorted(spans, reverse=True):
-        context = reply[max(0, start - 24):min(len(reply), end + 24)]
-        if not _MONEY_CONTEXT.search(context):
+        # A nearby currency symbol can belong to a different number. Only
+        # retain number words directly adjacent to a currency marker.
+        before, after = reply[:start], reply[end:]
+        adjacent = (_MONEY_CONTEXT.search(before[-16:].rstrip()) and
+                    re.search(r"(?:₹|\brs\.?|\brupees?|ரூபாய்|రూపాయి)\s*$", before, re.I)) or (
+                    re.match(r"\s*(?:₹|rs\.?\b|rupees?\b|ரூபாய்|రూపాయి)", after, re.I))
+        if not adjacent:
             sanitized = sanitized[:start] + (" " * (end - start)) + sanitized[end:]
     return verifier.check_numbers(sanitized, basis_numbers)
 
@@ -446,6 +476,13 @@ def _check_packet(packet, *, language, user_request, tool_results, founder_id=No
                   allowed_code_mix_terms=()):
     _fact_ids, grounded_entities, _ = _facts_and_entities(tool_results)
     language_entities = [*grounded_entities, *allowed_language_entities]
+    entity_basis = " ".join([user_request or "", grounding_text or "", *language_entities])
+    for fact in packet.cited_facts:
+        for entity in fact.entities:
+            if not verifier.contains_entity(entity_basis, entity):
+                reason = _safe_log_text(entity, limit=60)
+                LOG.warning("Verifier rejected rule=entities token=%s", reason)
+                raise PlannerError(f"verifier_rule=entities; reason=unknown_entity:{reason}")
     basis_numbers = _numbers_with_basis(
         packet.spoken_reply, user_request, tool_results, grounding_text
     )
@@ -454,7 +491,8 @@ def _check_packet(packet, *, language, user_request, tool_results, founder_id=No
         packet.spoken_reply, language, language_entities, allowed_code_mix_terms
     )
     household_check = not any(
-        term in packet.spoken_reply.casefold() for term in _HOUSEHOLD_TERMS[language]
+        term in packet.spoken_reply.casefold()
+        for terms in _HOUSEHOLD_TERMS.values() for term in terms
     )
     if not numeric_check.passed:
         failures = ",".join(numeric_check.violations[:8]) or "number_check_failed"
@@ -462,7 +500,17 @@ def _check_packet(packet, *, language, user_request, tool_results, founder_id=No
     if not household_check:
         raise PlannerError("verifier_rule=household_savings; reason=disallowed_household_advice")
     if not language_check:
-        raise PlannerError("verifier_rule=language; reason=selected_language_mismatch")
+        unexpected = re.findall(r"[A-Za-z]+|[\u0B80-\u0BFF]+|[\u0C00-\u0C7F]+", packet.spoken_reply)
+        candidates = [word for word in unexpected if
+                      (language == "ta-IN" and re.search(r"[A-Za-z\u0C00-\u0C7F]", word)) or
+                      (language == "te-IN" and re.search(r"[A-Za-z\u0B80-\u0BFF]", word)) or
+                      (language == "en-IN" and re.search(r"[\u0B80-\u0BFF\u0C00-\u0C7F]", word))]
+        known = {str(x).casefold() for x in (*language_entities, *allowed_code_mix_terms)}
+        token = next((word for word in candidates if word.casefold() not in known
+                      and word.casefold() not in _BUSINESS_LOANWORDS), "mixed_script")
+        reason = _safe_log_text(token, limit=60)
+        LOG.warning("Verifier rejected rule=language language=%s token=%s", language, reason)
+        raise PlannerError(f"verifier_rule=language; reason=selected_language_mismatch:{reason}")
     return [
         {"name": "numbers", **numeric_check.as_dict()},
         {"name": "household_savings", "passed": household_check},
@@ -473,7 +521,8 @@ def _check_packet(packet, *, language, user_request, tool_results, founder_id=No
 def _single_plan(client, *, founder_id, language, user_request, offline_context,
                  conversation_history=(), current_state=None, pending_facts=None,
                  grounding_text="", tool_grounding_text=None,
-                 require_disclosure=False, prior_issue=None):
+                 require_disclosure=False, first_turn_intro=False,
+                 prior_issue=None, token_usage=None):
     language_name = {"ta-IN": "Tamil", "te-IN": "Telugu", "en-IN": "English"}[language]
     input_code_mix = detect_code_mix(user_request, language)
     loanwords = code_mix_loanwords(user_request) if input_code_mix.endswith("-mixed") else []
@@ -483,17 +532,23 @@ def _single_plan(client, *, founder_id, language, user_request, offline_context,
         "Keep to the selected language and do not add unnecessary English loanwords. "
     )
     disclosure = (
-        "Introduce yourself naturally as Saakh, an AI assistant in this reply. "
+        "This is the first reply in this session: use one brief greeting that says Saakh is an AI business partner, then ask about today's sales or a business decision. Do not introduce yourself twice. "
+        if first_turn_intro else
+        "The session already disclosed that Saakh is an AI. Do not introduce yourself again. If the current user directly asks who or what Saakh is, answer honestly and briefly. "
         if require_disclosure else
-        "Do not repeat the AI disclosure unless the user asks what you are. "
+        "The session already disclosed that Saakh is an AI. Do not introduce yourself again unless the current user directly asks who or what Saakh is. "
     )
     system = (
         f"You are Saakh, an AI co-founder-style conversation partner for a small business owner. Speak in natural {language_name} ({language}) as the base language; write its Indic words in native script. "
         f"{disclosure}"
         f"{mix_style}"
         "The CURRENT user message is the active turn and has priority. Answer it now. Earlier user and assistant messages are context only; never answer an older unanswered question instead of the current message. Pending facts are background only unless the current message clearly continues that exact entry. "
-        "Be warm, sharp, and concise for voice: usually 2 to 4 natural sentences. Acknowledge what the owner said before explaining or asking. Match the owner's emotional energy: be calm, direct and serious for stress, urgency, losses or tight cash, with no jokes; for a clearly casual or joking turn, light friendly humor is okay. Never mock the owner or make money figures feel casual. "
-        "Ask at most one useful follow-up question, and only when a key detail is missing or a question would genuinely help. Never use an IVR menu, numbered choices, or command-like menu wording. "
+        "Use one to three crisp spoken sentences. Answer the founder's current question first with a practical takeaway. "
+        "Use Python tool results for the insight, then mention one missing detail only if it sharpens the answer. "
+        "Never ask generic cash-flow or business-priority questions, or repeat a previous question. "
+        "For a credit order with enough stated inputs, call simulate_decision and, for a positive gap, draft_message. "
+        "A requested WhatsApp draft may be longer. "
+        "Match the owner's emotional energy: calm and direct for stress, urgency, losses or tight cash, with no jokes. Use light humor only for clearly casual turns. Never mock the owner or money figures. Ask at most one useful follow-up. Never use a menu. "
         "Never advise about household or personal savings. Never do arithmetic or invent rupee amounts. Call deterministic Python tools for calculations and use their returned numbers. "
         "Tool arguments must use only amounts, quantities, products, units, recipients, and timing explicitly present in the conversation or known business records. If a required value is missing, do not guess; ask naturally. "
         "Use product-margin tools only with an actual recorded unit cost, and the order simulation only with all user-stated order and timing details. "
@@ -531,6 +586,7 @@ def _single_plan(client, *, founder_id, language, user_request, offline_context,
         {"role": "user", "content": json.dumps(user, ensure_ascii=False)},
     ]
     tool_results = {}
+    token_usage = token_usage if token_usage is not None else usage_meter.empty_token_usage()
     used = 0
     for _ in range(MAX_TOOL_CALLS + 2):
         response = client.complete(messages=messages, tools=TOOL_SCHEMAS,
@@ -538,18 +594,47 @@ def _single_plan(client, *, founder_id, language, user_request, offline_context,
         message = _response_message(response)
         calls = _field(message, "tool_calls", []) or []
         content = _field(message, "content")
+        usage_meter.add_token_usage(
+            token_usage,
+            usage_meter.response_token_usage(
+                response, messages,
+                {"content": content, "tool_calls": [
+                    {"name": _field(_field(call, "function"), "name"),
+                     "arguments": _field(_field(call, "function"), "arguments", "{}")}
+                    for call in calls
+                ]},
+            ),
+        )
         if not calls:
             if not isinstance(content, str):
                 raise PlannerError("missing_packet_content")
             packet = _strict_packet(content)
-            checks = _check_packet(
-                packet, language=language, user_request=user_request,
-                tool_results=tool_results, founder_id=founder_id,
-                grounding_text=grounding_text, require_disclosure=require_disclosure,
-                allowed_language_entities=(_context_entities(current_state or {}) +
-                                           _context_entities(pending_facts or {})),
-                allowed_code_mix_terms=loanwords,
-            )
+            try:
+                checks = _check_packet(
+                    packet, language=language, user_request=user_request,
+                    tool_results=tool_results, founder_id=founder_id,
+                    grounding_text=grounding_text, require_disclosure=require_disclosure,
+                    allowed_language_entities=(_context_entities(current_state or {}) +
+                                               _context_entities(pending_facts or {})),
+                    allowed_code_mix_terms=loanwords,
+                )
+            except PlannerError as exc:
+                exc.tool_results = tool_results
+                raise
+            simulation = tool_results.get("simulate_decision") or {}
+            gap = simulation.get("cash_gap")
+            if gap and gap > 0 and not _argument_is_grounded(gap, _numbers_in_text(packet.spoken_reply)):
+                # A valid but unhelpfully vague model answer must not hide a
+                # computed warning. The replacement uses only the tool result.
+                LOG.info("Planner reply replaced rule=missing_computed_cash_gap")
+                packet = AdvicePacket(packet.cited_facts, packet.allowed_missing_claims,
+                                      "warn", cash_gap_reply(simulation, language))
+                checks = _check_packet(packet, language=language, user_request=user_request,
+                                       tool_results=tool_results, founder_id=founder_id,
+                                       grounding_text=grounding_text,
+                                       allowed_language_entities=(_context_entities(current_state or {}) +
+                                                                  _context_entities(pending_facts or {})),
+                                       allowed_code_mix_terms=loanwords)
             return packet, tool_results, checks
         if used + len(calls) > MAX_TOOL_CALLS:
             raise PlannerError("too_many_tool_calls")
@@ -600,6 +685,7 @@ def plan_advice(
     grounding_text="",
     tool_grounding_text=None,
     require_disclosure=True,
+    first_turn_intro=False,
 ):
     """Plan, run deterministic tools, verify, retry once, or return offline text."""
     started = time.perf_counter()
@@ -613,10 +699,15 @@ def plan_advice(
             return {"verifier_status": "fallback", "latency_ms": elapsed,
                     "packet": asdict(AdvicePacket([], [], "insufficient_data", offline_reply)),
                     "tool_results": {}, "verifier_checks": [],
-                    "failure_reason": _safe_failure_reason(exc)}
+                    "failure_reason": _safe_failure_reason(exc),
+                    "retries": 0, "usage": usage_meter.empty_token_usage()}
 
     last_error = "planner_failed"
+    retained_tools = {}
+    token_usage = usage_meter.empty_token_usage()
+    retries = 0
     for attempt in range(2):
+        retries = attempt
         try:
             packet, results, checks = _single_plan(
                 client, founder_id=founder_id, language=language,
@@ -625,15 +716,18 @@ def plan_advice(
                 pending_facts=pending_facts, grounding_text=grounding_text,
                 tool_grounding_text=tool_grounding_text,
                 require_disclosure=require_disclosure,
+                first_turn_intro=first_turn_intro,
                 prior_issue=last_error if attempt else None,
+                token_usage=token_usage,
             )
             elapsed = round((time.perf_counter() - started) * 1000)
             LOG.info("Planner verifier_status=verified latency_ms=%s retries=%s", elapsed, attempt)
             return {"verifier_status": "verified", "latency_ms": elapsed,
                     "packet": asdict(packet), "tool_results": results,
                     "verifier_checks": checks, "retries": attempt,
-                    "failure_reason": None}
+                    "failure_reason": None, "usage": token_usage}
         except Exception as exc:
+            retained_tools.update(getattr(exc, "tool_results", {}))
             last_error = _safe_failure_reason(exc)
             json_failed = any(cue in last_error.casefold() for cue in ("json_parse", "invalid_packet_json"))
             verifier_rule = re.search(r"verifier_rule=([a-z_]+)", last_error)
@@ -642,11 +736,16 @@ def plan_advice(
                 attempt + 1, last_error, json_failed,
                 verifier_rule.group(1) if verifier_rule else "none",
             )
+            # Retry malformed or unverifiable model output once. Provider/API
+            # exceptions have no useful feedback for a second paid request.
+            if not isinstance(exc, PlannerError):
+                break
 
     elapsed = round((time.perf_counter() - started) * 1000)
     LOG.warning("Planner verifier_status=fallback latency_ms=%s final_reason=%s",
                 elapsed, last_error)
+    fallback_reply = cash_gap_reply(retained_tools.get("simulate_decision"), language) or offline_reply
     return {"verifier_status": "fallback", "latency_ms": elapsed,
-            "packet": asdict(AdvicePacket([], [], "insufficient_data", offline_reply)),
-            "tool_results": {}, "verifier_checks": [], "retries": 1,
-            "failure_reason": last_error}
+            "packet": asdict(AdvicePacket([], [], "insufficient_data", fallback_reply)),
+            "tool_results": retained_tools, "verifier_checks": [], "retries": retries,
+            "failure_reason": last_error, "usage": token_usage}

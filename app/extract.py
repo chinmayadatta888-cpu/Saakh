@@ -1,8 +1,10 @@
 import json
 import os
-from math import ceil, isfinite
+from math import isfinite
 
 from sarvamai import SarvamAI
+
+from app import usage as usage_meter
 
 num = {"type": ["number", "null"]}
 txt = {"type": ["string", "null"]}
@@ -87,17 +89,11 @@ def validate_facts(facts):
     return facts
 
 
-def _usage_value(usage, name):
-    if isinstance(usage, dict):
-        return usage.get(name)
-    return getattr(usage, name, None)
-
-
 def extract_with_usage(transcript: str, *, client=None):
     """Extract validated facts and the model token usage for cost reporting."""
     if client is None:
         client = SarvamAI(api_subscription_key=os.environ["SARVAM_API_KEY"])
-    input_tokens = output_tokens = 0
+    token_usage = usage_meter.empty_token_usage()
     for attempt in range(2):
         instruction = system
         if attempt:
@@ -118,18 +114,20 @@ def extract_with_usage(transcript: str, *, client=None):
                 },
             },
         )
-        usage = getattr(response, "usage", None)
-        input_count = _usage_value(usage, "prompt_tokens")
-        output_count = _usage_value(usage, "completion_tokens")
-        input_tokens += input_count if isinstance(input_count, int) else ceil(
-            (len(system) + len(transcript) + len(json.dumps(schema, ensure_ascii=False))) / 4
-        )
         content = None
         try:
             content = response.choices[0].message.content
-            output_tokens += output_count if isinstance(output_count, int) else ceil(len(content or "") / 4)
+            request_messages = [
+                {"role": "system", "content": instruction},
+                {"role": "user", "content": transcript},
+            ]
+            usage_meter.add_token_usage(
+                token_usage,
+                usage_meter.response_token_usage(response, request_messages, content or ""),
+            )
             facts = validate_facts(json.loads(content))
-            return facts, {"input_tokens": input_tokens, "output_tokens": output_tokens}
+            token_usage["retries"] = max(0, token_usage["calls"] - 1)
+            return facts, token_usage
         except (ValueError, TypeError, IndexError, AttributeError):
             continue
     raise ExtractionError("The speech service returned invalid business facts. Please try again.")

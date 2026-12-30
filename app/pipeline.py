@@ -6,13 +6,10 @@ import time
 import wave
 from pathlib import Path
 
-from app import compute, extract, insight, store, stt, tts
+from app import compute, extract, insight, store, stt, tts, usage as usage_meter
 from app.i18n import get_language
 from app.config import (
-    LLM_RUPEES_PER_MILLION_INPUT_TOKENS,
-    LLM_RUPEES_PER_MILLION_OUTPUT_TOKENS,
     MAX_AUDIO_SECONDS,
-    STT_RUPEES_PER_MINUTE,
 )
 
 LOG = logging.getLogger(__name__)
@@ -39,7 +36,7 @@ def audio_duration_seconds(path):
         duration = float(media.info.length) if media is not None else 0.0
         if math.isfinite(duration) and duration > 0:
             return duration
-    except (OSError, ValueError, AttributeError, TypeError):
+    except Exception:
         pass
     try:
         with wave.open(str(path), "rb") as audio:
@@ -53,24 +50,49 @@ def audio_duration_seconds(path):
     return float(MAX_AUDIO_SECONDS)
 
 
-def _estimate_cost(duration_seconds, tts_cost, usage):
-    minutes = max(0.0, duration_seconds) / 60
-    stt_cost = minutes * STT_RUPEES_PER_MINUTE
-    tts_cost = max(0.0, float(tts_cost))
-    input_tokens = usage["input_tokens"]
-    output_tokens = usage["output_tokens"]
-    llm_cost = (
-        input_tokens * LLM_RUPEES_PER_MILLION_INPUT_TOKENS
-        + output_tokens * LLM_RUPEES_PER_MILLION_OUTPUT_TOKENS
-    ) / 1_000_000
-    breakdown = {
-        "stt_inr": round(stt_cost, 6),
-        "extraction_inr": round(llm_cost, 6),
-        "tts_inr": round(tts_cost, 6),
-        "llm_input_tokens": input_tokens,
-        "llm_output_tokens": output_tokens,
+def _estimate_cost(duration_seconds, speech, usage):
+    cost, breakdown = usage_meter.estimate_turn_cost(
+        stt_audio_seconds=duration_seconds,
+        tts_characters=speech.get("characters", 0),
+        input_tokens=usage.get("input_tokens", 0),
+        cached_input_tokens=usage.get("cached_input_tokens", 0),
+        output_tokens=usage.get("output_tokens", 0),
+    )
+    breakdown["extraction_inr"] = breakdown["llm_inr"]
+    call_audio_seconds = max(0.0, float(duration_seconds or 0)) + float(
+        speech.get("audio_seconds", 0) or 0
+    )
+    if call_audio_seconds <= 0:
+        call_audio_seconds = max(float(speech.get("latency_ms", 0) or 0) / 1000, 0.001)
+    estimate = {
+        "estimated_inr": cost,
+        "rate_inr_per_minute": usage_meter.rolling_rate_per_minute([
+            {"cost_inr": cost, "duration_seconds": call_audio_seconds}
+        ]),
+        "call_audio_seconds": round(call_audio_seconds, 3),
+        "stt_audio_seconds": round(max(0.0, float(duration_seconds or 0)), 3),
+        "llm_input_tokens": int(usage.get("input_tokens", 0) or 0),
+        "llm_cached_input_tokens": int(usage.get("cached_input_tokens", 0) or 0),
+        "llm_output_tokens": int(usage.get("output_tokens", 0) or 0),
+        "tts_characters": int(speech.get("characters", 0) or 0),
+        "llm_usage_estimated": bool(usage.get("estimated", False)),
+        "retries": int(usage.get("retries", 0) or 0),
+        "breakdown_inr": breakdown,
+        "basis": "published_payg_rates_and_recorded_audio_duration",
     }
-    return round(stt_cost + llm_cost + tts_cost, 4), breakdown
+    return cost, breakdown, estimate
+
+
+def _timing_aliases(timings):
+    return {
+        **{key: value for key, value in timings.items() if key != "total"},
+        "stt_ms": int(timings.get("stt", 0) or 0),
+        "extract_ms": int(timings.get("extract", 0) or 0),
+        "plan_ms": int(timings.get("plan", 0) or 0),
+        "rewrite_ms": int(timings.get("rewrite", 0) or 0),
+        "tts_ms": int(timings.get("tts", 0) or 0),
+        "total_ms": int(timings.get("total", 0) or 0),
+    }
 
 
 def _run_transcript(transcript, founder, mode, channel, clients, timings, duration_seconds, language):
@@ -118,7 +140,7 @@ def _run_transcript(transcript, founder, mode, channel, clients, timings, durati
         for row in facts["owed_to_me"]
     ]
     incomplete = compute.window_totals(turn_entries)["incomplete"]
-    cost, breakdown = _estimate_cost(duration_seconds, speech["estimated_cost_inr"], usage)
+    cost, breakdown, cost_estimate = _estimate_cost(duration_seconds, speech, usage)
     return {
         "transcript": transcript,
         "facts": facts,
@@ -131,10 +153,11 @@ def _run_transcript(transcript, founder, mode, channel, clients, timings, durati
         },
         "audio_b64": speech["audio_b64"],
         "card_url": f"/api/founders/{slug}/summary",
-        "timings_ms": timings,
+        "timings_ms": _timing_aliases(timings),
         "incomplete_count": incomplete,
         "estimated_cost_inr": cost,
         "estimated_cost_breakdown": breakdown,
+        "cost_estimate": cost_estimate,
     }
 
 
@@ -167,6 +190,7 @@ def process_audio(path, founder, mode=None, *, language="ta-IN", clients=None, c
         transcript, founder, mode, channel, clients, timings, duration_seconds, language
     )
     result["timings_ms"]["total"] = round((time.perf_counter() - started) * 1000)
+    result["timings_ms"] = _timing_aliases(result["timings_ms"])
     LOG.info("Pipeline complete founder_id=%s timings_ms=%s estimated_cost_inr=%.4f",
              _founder_parts(founder)[0], result["timings_ms"], result["estimated_cost_inr"])
     return result
@@ -183,6 +207,7 @@ def process_text(transcript, founder, *, language="ta-IN", clients=None, channel
         transcript.strip(), founder, "text", channel, clients, {}, 0.0, language
     )
     result["timings_ms"]["total"] = round((time.perf_counter() - started) * 1000)
+    result["timings_ms"] = _timing_aliases(result["timings_ms"])
     LOG.info("Pipeline complete founder_id=%s timings_ms=%s estimated_cost_inr=%.4f",
              _founder_parts(founder)[0], result["timings_ms"], result["estimated_cost_inr"])
     return result

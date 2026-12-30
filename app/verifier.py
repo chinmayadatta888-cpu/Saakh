@@ -13,13 +13,31 @@ import sqlite3
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
+from string import Formatter
 from typing import Iterable
 
 
 _ROOT = Path(__file__).resolve().parent
 _PHRASES = json.loads((_ROOT / "data" / "false_absence_phrases.json").read_text(encoding="utf-8"))
-_LATIN_NUMBER = re.compile(r"(?<![\w])[-+]?(?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d+)?(?![\w])")
+# Digits can touch native-script suffixes (₹1500లకు) or punctuation. Unicode
+# \w boundaries treat those suffixes as word characters and can backtrack into
+# a partial amount (₹5,800కి becoming 5). Match complete digit groups instead.
+_DIGIT_NUMBER = re.compile(r"(?<!\d)[+-]?(?:\d{1,2}(?:,\d{2})+,\d{3}|\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?")
 _INDIC_DIGIT_RANGES = ((0x0BE6, 0x0BEF, "tamil_digit"), (0x0C66, 0x0C6F, "telugu_digit"))
+ENTITY_ALIASES = {
+    "lakshmi": ("లక్ష్మి", "లక్ష్మీ", "லட்சுமி", "லக்ஷ்மி"),
+    "oil": ("నూనె", "எண்ணெய்"),
+    "milk": ("పాలు", "பால்"),
+    "meals": ("భోజనం", "భోజనాలు", "சாப்பாடு", "உணவு"),
+    "tea": ("టీ", "தேநீர்"),
+}
+
+
+def contains_entity(text, entity):
+    """Match a canonical entity or a reviewed native-script alias."""
+    folded = (text or "").casefold()
+    return any(alias.casefold() in folded for alias in
+               (entity, *ENTITY_ALIASES.get(entity.casefold(), ())))
 _NUMBER_WORDS = {
     "en": {
         "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
@@ -78,27 +96,55 @@ class CheckResult:
         }
 
 
-def _word_regex(words: Iterable[str]):
+def _word_regex(words: Iterable[str], language="en"):
     ordered = sorted(set(words), key=len, reverse=True)
     if not ordered:
         return None
-    return re.compile(r"(?<!\w)(?:" + "|".join(re.escape(word) for word in ordered) + r")(?!\w)", re.IGNORECASE)
+    # Indic vowel signs and viramas are combining marks, which Python's
+    # \w excludes. Without the script block, Telugu "కోటి" (crore) is
+    # falsely matched inside "ఒక్కోటి" (each).
+    boundary = {"ta": r"\w\u0B80-\u0BFF", "te": r"\w\u0C00-\u0C7F"}.get(language, r"\w")
+    return re.compile(r"(?<![" + boundary + r"])(?:" + "|".join(re.escape(word) for word in ordered)
+                      + r")(?![" + boundary + r"])", re.IGNORECASE)
 
 
-_WORD_PATTERNS = {language: _word_regex(words) for language, words in _NUMBER_WORDS.items()}
+_WORD_PATTERNS = {language: _word_regex(words, language) for language, words in _NUMBER_WORDS.items()}
+
+
+def check_template_numbers(text, allowed_fields, max_fields=2) -> CheckResult:
+    """Require numeric values to be inserted by code into approved placeholders."""
+    if not isinstance(text, str):
+        return CheckResult("template_numbers", False, ("invalid_reply",))
+    try:
+        parts = list(Formatter().parse(text))
+    except ValueError:
+        return CheckResult("template_numbers", False, ("invalid_placeholder",))
+    fields = []
+    literal = ""
+    for part, field, spec, conversion in parts:
+        literal += part
+        if field is not None:
+            if field not in allowed_fields or spec or conversion:
+                return CheckResult("template_numbers", False, ("unknown_placeholder",))
+            fields.append(field)
+    if len(fields) > max_fields:
+        return CheckResult("template_numbers", False, ("too_many_placeholders",))
+    numbers = extract_numbers(literal)
+    if numbers.values or numbers.violations:
+        return CheckResult("template_numbers", False, ("raw_number",))
+    return CheckResult("template_numbers", True, checked=tuple(fields))
 
 
 def extract_numbers(text: str) -> NumberExtraction:
-    """Read Latin numeric tokens and flag Indic digits/number words.
+    """Read complete numeric tokens and flag spelled-out number words.
 
     Commas are accepted as grouping separators; decimals are preserved exactly.
-    Replies in the evaluation must use Latin digits even when spoken in Tamil or
-    Telugu. English number words are flagged too so all numeric claims have a
-    machine-checkable representation.
+    Decimal digits in native scripts are normalized by Decimal. This also
+    handles amounts immediately followed by native grammatical suffixes.
     """
     if not isinstance(text, str):
         return NumberExtraction((), (), ("text_not_string",))
-    tokens = tuple(match.group() for match in _LATIN_NUMBER.finditer(text))
+    tokens = tuple(match.group() for match in _DIGIT_NUMBER.finditer(text))
     values = []
     violations = []
     for token in tokens:
@@ -106,6 +152,7 @@ def extract_numbers(text: str) -> NumberExtraction:
             values.append(Decimal(token.replace(",", "")))
         except InvalidOperation:
             violations.append(f"invalid_latin_number:{token}")
+    # Spoken replies use Latin digits for predictable TTS pronunciation.
     for start, end, label in _INDIC_DIGIT_RANGES:
         if any(start <= ord(char) <= end for char in text):
             violations.append(label)
@@ -150,8 +197,7 @@ def check_numbers(text: str, whitelist) -> CheckResult:
     allowed = _allowed_decimals(whitelist or [])
     violations = list(extraction.violations)
     for token, value in zip(extraction.latin_tokens, extraction.values):
-        rounded = value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-        if value not in allowed and rounded not in allowed:
+        if value not in allowed:
             violations.append(f"unsupported_number:{token}")
     return CheckResult("numbers", not violations, tuple(violations), extraction.latin_tokens)
 
