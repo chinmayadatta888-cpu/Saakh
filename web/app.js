@@ -1018,10 +1018,10 @@
         $("card-status").textContent = say("card_not_shared");
         return;
       }
-      const link = `/card/${encodeURIComponent(slug)}`;
+      const link = card.card_url;
       $("card-link").href = link;
-      $("card-link").textContent = `${say("card_link_label")}: ${window.location.origin}${link}`;
-      $("card-qr").src = `/api/card/${encodeURIComponent(slug)}/qr?refresh=${Date.now()}`;
+      $("card-link").textContent = `${say("card_link_label")}: ${link}`;
+      $("card-qr").src = `${card.qr_url}?refresh=${Date.now()}`;
       $("card-demo-badge").hidden = !card.demo_badge;
       $("card-demo-badge").textContent = card.demo_badge || "";
       $("card-status").textContent = say("card_status_label");

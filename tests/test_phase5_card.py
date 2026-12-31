@@ -6,8 +6,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 import httpx
+import qrcode
 
-from app import identity, main, store
+from app import card_urls, identity, main, store
 from app import chain
 from scripts import show_card
 
@@ -148,6 +149,32 @@ class Step5UndoAndCardTests(unittest.TestCase):
         page = self.client.request("GET", f"/card/{slug}")
         self.assertEqual(page.status_code, 200)
         self.assertIn("DEMO ONLY", page.text)
+
+    def test_qr_encodes_lan_address_or_public_override(self):
+        self.save_turn("synthetic QR test")
+        store.set_card_sharing(self.founder_id, True)
+        slug = self.founder["slug"]
+        original = qrcode.QRCode.add_data
+        for configured, expected in (("", f"http://192.168.1.42:8000/card/{slug}"),
+                                     ("https://cards.example.org/", f"https://cards.example.org/card/{slug}")):
+            with self.subTest(configured=configured), patch.dict(os.environ, {"PUBLIC_BASE_URL": configured}), \
+                    patch.object(card_urls, "lan_address", return_value="192.168.1.42"), \
+                    patch.object(qrcode.QRCode, "add_data", autospec=True, side_effect=original) as add_data:
+                response = self.client.request("GET", f"/api/card/{slug}/qr")
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(add_data.call_args.args[1], expected)
+                page = self.client.request("GET", f"/card/{slug}")
+                self.assertIn(expected, page.text)
+                self.assertIn("QR address:", page.text)
+                card = self.client.request("GET", f"/api/card/{slug}").json()
+                self.assertEqual(card["card_url"], expected)
+
+    def test_explicit_localhost_is_allowed_but_never_detected(self):
+        with patch.dict(os.environ, {"PUBLIC_BASE_URL": "http://localhost:8000"}):
+            self.assertEqual(card_urls.public_base(), "http://localhost:8000")
+        with patch.dict(os.environ, {"PUBLIC_BASE_URL": ""}):
+            with self.assertRaises(ValueError):
+                card_urls.public_base(lan_ip="127.0.0.1")
 
     def test_localized_simulator_labels_are_explicitly_marked(self):
         import json

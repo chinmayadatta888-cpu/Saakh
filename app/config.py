@@ -15,7 +15,7 @@ def preserved_environment(environment):
         name: environment[name]
         for name in (
             "SARVAM_API_KEY", "PHONE_HASH_KEY", "ADMIN_TOKEN", "ADVICE_PLANNER_ENABLED",
-            "GEMINI_API_KEY", "GEMINI_MODEL", "BRAIN",
+            "GEMINI_API_KEY", "GEMINI_MODEL", "BRAIN", "PUBLIC_BASE_URL",
             "TTS_SPEAKER_TA", "TTS_SPEAKER_TE", "TTS_SPEAKER_EN",
             "TTS_PACE_TA", "TTS_PACE_TE", "TTS_PACE_EN",
         )

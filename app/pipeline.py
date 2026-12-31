@@ -6,13 +6,20 @@ import time
 import wave
 from pathlib import Path
 
-from app import compute, extract, insight, store, stt, tts, usage as usage_meter
+from app import card_urls, compute, extract, insight, store, stt, tts, usage as usage_meter
 from app.i18n import get_language
 from app.config import (
     MAX_AUDIO_SECONDS,
 )
 
 LOG = logging.getLogger(__name__)
+
+
+def _optional_card_url(slug):
+    try:
+        return card_urls.card_links(slug)["card_url"]
+    except (ValueError, RuntimeError):
+        return None
 
 
 def _founder_parts(founder):
@@ -152,7 +159,7 @@ def _run_transcript(transcript, founder, mode, channel, clients, timings, durati
             "basis": saved_insight["basis"],
         },
         "audio_b64": speech["audio_b64"],
-        "card_url": f"/api/founders/{slug}/summary",
+        "card_url": _optional_card_url(slug),
         "timings_ms": _timing_aliases(timings),
         "incomplete_count": incomplete,
         "estimated_cost_inr": cost,

@@ -9,7 +9,6 @@ import traceback
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
-from urllib.parse import quote
 
 from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
@@ -18,7 +17,7 @@ from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import identity, mentor, pipeline, store, stt
+from app import card_urls, identity, mentor, pipeline, store, stt
 from app.config import ADVICE_PLANNER_ENABLED, BRAIN, MAX_AUDIO_BYTES, configure_logging
 from app.extract import ExtractionError
 from app.i18n import UnsupportedLanguage, get_language, get_string
@@ -416,11 +415,20 @@ def founder_summary(slug: str):
 
 
 @app.get("/api/card/{slug}")
-def card_json(slug: str):
+def card_json(slug: str, http_request: Request):
     result = store.public_card(slug)
     if result is None:
         raise StarletteHTTPException(status_code=404)
+    if result["shared"]:
+        result.update(_card_links(slug, http_request))
     return result
+
+
+def _card_links(slug, request):
+    try:
+        return card_urls.card_links(slug, request.url.port or 8000)
+    except (ValueError, RuntimeError):
+        raise StarletteHTTPException(status_code=503) from None
 
 
 def _money_for_card(value):
@@ -431,7 +439,7 @@ def _money_for_card(value):
 
 
 @app.get("/card/{slug}", response_class=HTMLResponse, name="founder_card")
-def founder_card(slug: str):
+def founder_card(slug: str, http_request: Request):
     result = store.public_card(slug)
     if result is None:
         raise StarletteHTTPException(status_code=404)
@@ -446,7 +454,9 @@ def founder_card(slug: str):
         )
         grades = result["grade_mix"]
         badge = f'<p class="badge">{html.escape(result["demo_badge"])}</p>' if result["is_demo"] else ""
-        qr_path = html.escape(f"/api/card/{quote(slug, safe='')}/qr", quote=True)
+        links = _card_links(slug, http_request)
+        qr_path = html.escape(links["qr_url"], quote=True)
+        card_address = html.escape(links["card_url"], quote=True)
         content = (
             '<h1>Saakh Card</h1><p>Saakh is an AI assistant.</p>' + badge +
             f'<dl><dt>Date range</dt><dd>{html.escape(dates)}</dd>'
@@ -455,14 +465,15 @@ def founder_card(slug: str):
             f'<dt>Grade mix (A / B / C)</dt><dd>{grades["A"]} / {grades["B"]} / {grades["C"]}</dd>'
             f'<dt>Hash-chain status</dt><dd>{html.escape(result["hash_chain_status"])}</dd></dl>'
             '<p>Private names and household details are hidden.</p>'
-            f'<p><img src="{qr_path}" width="180" height="180" alt="QR code for this Saakh Card"></p>'
+            f'<p><img src="{qr_path}" width="180" height="180" alt="QR code for this Saakh Card"><br>'
+            f'<small>QR address: <a href="{card_address}">{card_address}</a></small></p>'
         )
     return HTMLResponse(
         '<!doctype html><html lang="en"><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
         '<title>Saakh Card</title><style>body{font:18px system-ui;max-width:42rem;margin:2rem auto;padding:1rem;color:#143b39}'
         'dl{display:grid;grid-template-columns:1fr 1fr;gap:.8rem;border:1px solid #9bbab5;padding:1.2rem;border-radius:1rem}'
-        'dt{font-weight:600}.badge{display:inline-block;background:#fff2c2;padding:.5rem;border-radius:.5rem}'
+        'dt{font-weight:600}small{overflow-wrap:anywhere}.badge{display:inline-block;background:#fff2c2;padding:.5rem;border-radius:.5rem}'
         '@media print{body{margin:0}}</style><body>' + content + '</body></html>'
     )
 
@@ -475,7 +486,7 @@ def card_qr(slug: str, http_request: Request):
     import qrcode
     from qrcode.image.svg import SvgPathImage
 
-    target = str(http_request.url_for("founder_card", slug=slug))
+    target = _card_links(slug, http_request)["card_url"]
     qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=8, border=4)
     qr.add_data(target)
     qr.make(fit=True)

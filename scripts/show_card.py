@@ -1,11 +1,9 @@
 """Seed an explicitly synthetic card and print its local and LAN URLs."""
 
 import argparse
-import ipaddress
-import socket
 from datetime import datetime, timedelta
 
-from app import store
+from app import card_urls, config, store  # Load normal runtime settings for the CLI.
 
 SLUG = "synthetic-card-demo"
 NAME = "Synthetic demo data · DEMO ONLY"
@@ -41,40 +39,19 @@ def seed_demo():
     return SLUG
 
 
-def lan_address():
-    # UDP connect selects a local route without sending application data.
-    candidates = []
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-            sock.connect(("192.0.2.1", 80))
-            candidates.append(sock.getsockname()[0])
-    except OSError:
-        pass
-    try:
-        candidates.extend(socket.gethostbyname_ex(socket.gethostname())[2])
-    except OSError:
-        pass
-    for candidate in candidates:
-        address = ipaddress.IPv4Address(candidate)
-        if address.is_private and not (address.is_loopback or address.is_link_local):
-            return str(address)
-    raise RuntimeError("No private LAN IPv4 address found. Use --lan-ip with your laptop's LAN address.")
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--lan-ip", help="Override the detected private LAN IPv4 address")
+    parser.add_argument("--port", type=int, default=8000)
     args = parser.parse_args()
     try:
-        address = ipaddress.IPv4Address(args.lan_ip or lan_address())
-        if not address.is_private or address.is_loopback or address.is_link_local:
-            raise ValueError("Use a private, non-loopback LAN IPv4 address.")
+        links = card_urls.card_links(SLUG, args.port, lan_ip=args.lan_ip)
         slug = seed_demo()
     except (ValueError, RuntimeError, OSError) as exc:
         parser.error(str(exc))
-    for base in ("http://localhost:8000", f"http://{address}:8000"):
-        print(f"{base}/card/{slug}")
-        print(f"{base}/api/card/{slug}/qr")
+    print(links["card_url"])
+    print(links["qr_url"])
+    print(r"Start: .\venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000")
 
 
 if __name__ == "__main__":

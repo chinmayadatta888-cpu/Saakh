@@ -18,6 +18,9 @@ class PipelineTests(unittest.TestCase):
         db_patch = patch.object(store, "DB_PATH", self.temp_path / "pipeline.db")
         db_patch.start()
         self.addCleanup(db_patch.stop)
+        lan_patch = patch.dict("os.environ", {"PUBLIC_BASE_URL": "http://192.168.1.42:8000"})
+        lan_patch.start()
+        self.addCleanup(lan_patch.stop)
         store.init_db()
         self.audio_path = self.temp_path / "sample.wav"
         self.audio_path.write_bytes(wav_bytes(1))
@@ -33,7 +36,7 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(result["insight"]["rule"], "input_cost_rise")
         self.assertEqual(result["transcript"], "Synthetic shop note")
         self.assertTrue(result["audio_b64"])
-        self.assertEqual(result["card_url"], f"/api/founders/{founder['slug']}/summary")
+        self.assertEqual(result["card_url"], f"http://192.168.1.42:8000/card/{founder['slug']}")
         self.assertIn("stt", result["timings_ms"])
         self.assertIn("extract", result["timings_ms"])
         self.assertIn("save", result["timings_ms"])
