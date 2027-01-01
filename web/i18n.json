@@ -138,7 +138,7 @@
     "error_sound": "உலாவி ஒலியை இயக்கவில்லை.",
     "voice_text_only": "இப்போதைக்குப் பதில்களை இங்கே படிக்கலாம்.",
     "mic_missing": "வேலை செய்யும் மைக் கிடைக்கவில்லை. மைக்கை இணைக்கவும் அல்லது அதைப் பயன்படுத்தும் மற்ற செயலியை மூடவும்.",
-    "mic_silent": "மைக்கிலிருந்து எந்த ஒலியும் வரவில்லை. சரியான மைக் தேர்வாகியுள்ளதா என்று பார்க்கவும்.",
+    "mic_silent": "இதுவரை பேச்சு எதுவும் கேட்கவில்லை. நீங்கள் பேசிக்கொண்டிருந்தால், சரியான மைக் தேர்வாகியுள்ளதா என்று பாருங்கள்.",
     "vad_failed": "தானாகக் கேட்பது தொடங்கவில்லை. பேச பொத்தானைத் தட்டவும்."
   },
   "te-IN": {
@@ -280,7 +280,7 @@
     "error_sound": "బ్రౌజర్ శబ్దాన్ని ప్లే చేయలేదు.",
     "voice_text_only": "ప్రస్తుతానికి సమాధానాలను ఇక్కడ చదవండి.",
     "mic_missing": "పనిచేసే మైక్ కనబడలేదు. మైక్ కనెక్ట్ చేయండి లేదా దాన్ని వాడుతున్న వేరే యాప్‌ను మూసేయండి.",
-    "mic_silent": "మైక్ నుంచి ఏ శబ్దమూ రావడం లేదు. సరైన మైక్ ఎంచుకున్నారో లేదో చూడండి.",
+    "mic_silent": "ఇంతవరకు మాటలేవీ వినిపించలేదు. మీరు మాట్లాడుతుంటే, సరైన మైక్ ఎంచుకున్నారో లేదో చూడండి.",
     "vad_failed": "ఆటోమేటిక్‌గా వినడం మొదలు కాలేదు. మాట్లాడటానికి బటన్ నొక్కండి."
   },
   "en-IN": {
@@ -422,7 +422,7 @@
     "error_sound": "The browser did not play the sound.",
     "voice_text_only": "For now, read the replies here.",
     "mic_missing": "No working microphone was found. Connect one, or close another app that is using it.",
-    "mic_silent": "No sound is coming from the microphone. Check that the right one is selected.",
+    "mic_silent": "I have not heard any speech yet. If you are talking, check that the right microphone is selected.",
     "vad_failed": "Automatic listening could not start. Tap the button to talk."
   }
 }

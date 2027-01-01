@@ -12,7 +12,7 @@
   const MIN_RING_MS = 1800;
   const MAX_RING_MS = 4000;
   const SERVER_TIMEOUT_MS = 30000;  // Longer than the server's own limits for each service.
-  const MIC_SILENCE_MS = 10000;
+  const NO_SPEECH_MS = 15000;
   const FRAME = { width: 399, height: 836, narrow: 520 };
   const $ = (id) => document.getElementById(id);
 
@@ -594,7 +594,7 @@
     const active = {
       connected: false, startedAt: 0, timer: null, muted: false, held: false, stream: null, mic: null,
       turn: window.SaakhTurn.createTurn(), shownState: "", vadName: "", hearing: new Map(), timings: new Map(),
-      heard: { ms: 0, seconds: 0 }, reply: null, greeting: null, vadFailed: false, voiceFailed: false, loudest: 0,
+      heard: { ms: 0, seconds: 0 }, reply: null, greeting: null, vadFailed: false, voiceFailed: false, speechHeard: false,
     };
     call = active;
     $("headphones-hint").hidden = true;
@@ -652,7 +652,7 @@
     let mic;
     try {
       mic = await Audio16k.openMicrophone(stream, vad, (t, frame) => {
-        active.loudest = Math.max(active.loudest, frame.rms);
+        active.speechHeard ||= frame.prob >= active.turn.config.speechProb;
         perform(active, active.turn.frame(t, frame));
       });
     } catch (error) {
@@ -669,9 +669,10 @@
   function checkMic(active) {
     // Without microphone frames nothing else moves the greeting along.
     if (!active.mic) perform(active, active.turn.frame(now(), { prob: 0, rms: 0 }));
-    else if (active.loudest < 1e-5 && !active.muted && !active.held && Date.now() - active.startedAt > MIC_SILENCE_MS) {
-      active.loudest = 1;  // Say it once.
-      console.error("[Saakh mic] only digital silence has arrived from the microphone");
+    else if (!active.speechHeard && !active.vadFailed && !active.muted && !active.held
+        && Date.now() - active.startedAt > NO_SPEECH_MS) {
+      active.speechHeard = true;  // Say it once.
+      console.warn("[Saakh mic] no speech detected since the call connected");
       addError(say("mic_silent"));
     }
   }
