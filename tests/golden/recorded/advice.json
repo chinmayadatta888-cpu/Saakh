@@ -5,27 +5,27 @@
     "steps": [
      {
       "type": "function_call",
-      "id": "call-818f3d57-665d-4b8d-858e-93af40492531",
+      "id": "call-fa41e8d5-e6b8-41c6-9a00-a5959fe49fdd",
       "name": "evaluate_options",
       "arguments": {
        "options": [
         {
-         "name": "₹60/kg",
+         "name": "₹70/kg",
          "unit_cost": 50,
-         "selling_price": 60,
-         "same_size_checked": false
-        },
-        {
-         "name": "₹75/kg",
-         "unit_cost": 50,
-         "selling_price": 75,
-         "same_size_checked": false
+         "selling_price": 70,
+         "wasted_percent": 10
         },
         {
          "name": "₹90/kg",
          "unit_cost": 50,
          "selling_price": 90,
-         "same_size_checked": false
+         "wasted_percent": 10
+        },
+        {
+         "name": "₹110/kg",
+         "unit_cost": 50,
+         "selling_price": 110,
+         "wasted_percent": 10
         }
        ]
       }
@@ -41,7 +41,7 @@
       "content": [
        {
         "type": "text",
-        "text": "Charge ₹75 per kg, that leaves you ₹25 on each. In a rural area with no rival, that price still feels fair to buyers. I am assuming they already buy pickle ready-made, so sell one small batch first."
+        "text": "Charge ₹90 per kg, that gives you ₹40 on each. In a rural area with no rival, buyers will still pay that since they have no other source. I am assuming some buyers hesitate at first, so sell a small batch to test."
        }
       ]
      }
@@ -58,26 +58,26 @@
     "steps": [
      {
       "type": "function_call",
-      "id": "call-fe03f52f-fbce-4e20-894b-7c942079dffc",
+      "id": "call-b28d133c-cf8a-4305-b53d-d4705bdeee08",
       "name": "evaluate_options",
       "arguments": {
        "options": [
         {
-         "name": "₹70 కేజీ",
+         "name": "₹60",
          "unit_cost": 50,
-         "selling_price": 70,
+         "selling_price": 60,
          "same_size_checked": false
         },
         {
-         "name": "₹80 కేజీ",
+         "name": "₹75",
          "unit_cost": 50,
-         "selling_price": 80,
+         "selling_price": 75,
          "same_size_checked": false
         },
         {
-         "name": "₹90 కేజీ",
+         "name": "₹100",
          "unit_cost": 50,
-         "selling_price": 90,
+         "selling_price": 100,
          "same_size_checked": false
         }
        ]
@@ -94,7 +94,7 @@
       "content": [
        {
         "type": "text",
-        "text": "కేజీ ₹80 కి అమ్మండి, ఒక్కో కేజీకి ₹30 మిగులుతుంది. మీ ఊళ్ళో పోటీ లేదు కాబట్టి ఈ ధర ఒప్పుకుంటారు. పల్లెటూరి వాళ్ళు ధర గమనిస్తారు కాబట్టి ముందు ఒక చిన్న batch చేసి చూడండి అండి."
+        "text": "కేజీ ₹75 కి అమ్మండి, ఒక్కో కేజీకి ₹25 మిగులుతుంది. మీ ఊళ్ళో పోటీ లేదు కాబట్టి ఆ ధర ఒప్పుకుంటారు. పల్లెటూరి వాళ్ళు ధర చూస్తారు కాబట్టి ముందు ఒక చిన్న బ్యాచ్ చేసి చూడండి అండి."
        }
       ]
      }
@@ -111,7 +111,7 @@
     "steps": [
      {
       "type": "function_call",
-      "id": "call-55a945bc-4a6c-4381-b14d-895a30695dea",
+      "id": "call-1df7bdc8-bbd3-4350-b8e7-60f0429c8e3d",
       "name": "evaluate_options",
       "arguments": {
        "options": [
@@ -119,19 +119,22 @@
          "name": "Buy 180 kg (2 weeks)",
          "unit_cost": 46,
          "selling_price": 54,
-         "quantity": 180
-        },
-        {
-         "name": "Buy 90 kg (1 week)",
-         "unit_cost": 46,
-         "selling_price": 54,
-         "quantity": 90
+         "quantity": 180,
+         "wasted_percent": 0
         },
         {
          "name": "Buy 270 kg (3 weeks)",
          "unit_cost": 46,
          "selling_price": 54,
-         "quantity": 270
+         "quantity": 270,
+         "wasted_percent": 0
+        },
+        {
+         "name": "Buy 90 kg (1 week)",
+         "unit_cost": 46,
+         "selling_price": 54,
+         "quantity": 90,
+         "wasted_percent": 0
         }
        ]
       }
@@ -147,7 +150,7 @@
       "content": [
        {
         "type": "text",
-        "text": "Buy 180 kg, that covers your two-week supplier visit and gives a profit of ₹1,440. That leaves ₹8 per kg margin, but unsold stock ties up your money. This assumes you sell all 90 kg every week without spoilage."
+        "text": "Buy 180 kg, that covers your two-week supply and locks in ₹1,440 profit. Keeping it to two weeks means less money stuck in stock and less risk if sales slow. This assumes your 90 kg a week pace stays steady."
        }
       ]
      }
@@ -164,7 +167,7 @@
     "steps": [
      {
       "type": "function_call",
-      "id": "call-45410de1-cea4-434e-944c-0ae5c8d560be",
+      "id": "call-af7cc0c8-9199-4ae3-ad70-153258e2340e",
       "name": "simulate_decision",
       "arguments": {
        "order_value": 8000,
@@ -181,13 +184,28 @@
    {
     "steps": [
      {
-      "type": "model_output",
-      "content": [
-       {
-        "type": "text",
-        "text": "கடன் ₹7,000க்கு மட்டும்தான் கொடுங்க, மீதி ₹1,000 பணமா வாங்கிக்கோங்க. அப்போதான் உங்க பணம் ₹6,000 தான் காத்திருக்கு. அவர் முன்னாடி சரியான நேரத்துக்கு பணம் கொடுத்தாரான்னு பார்த்துட்டு முடிவு பண்ணுங்க."
-       }
-      ]
+      "type": "function_call",
+      "id": "call-9ff105c2-f029-4e9b-8ce5-d1ae5a9ab097",
+      "name": "evaluate_options",
+      "arguments": {
+       "options": [
+        {
+         "name": "முழு கடன் 100%",
+         "credit_percent": 100,
+         "cost_is_my_assumption": true
+        },
+        {
+         "name": "பாதி கடன் 50%",
+         "credit_percent": 50,
+         "cost_is_my_assumption": true
+        },
+        {
+         "name": "சிறிய கடன் 25%",
+         "credit_percent": 25,
+         "cost_is_my_assumption": true
+        }
+       ]
+      }
      }
     ],
     "status": "completed",
@@ -197,24 +215,21 @@
     "steps": [
      {
       "type": "function_call",
-      "id": "call-35c5f53c-92f3-48c1-bd32-a4d7690cab9b",
-      "name": "evaluate_options",
+      "id": "call-ccac39eb-51c0-49e0-a353-bc8d980d5499",
+      "name": "calculate",
       "arguments": {
-       "options": [
+       "calculations": [
         {
-         "name": "முழு கடனும் கொடுப்பது",
-         "unit_cost": 7000,
-         "selling_price": 8000,
-         "quantity": 1,
-         "wasted_percent": 0
+         "name": "full_credit",
+         "expression": "(8000 - 7000) * 1"
         },
         {
-         "name": "₹1,000 முன்பணம் வாங்கி மீதி கடனில் கொடுப்பது",
-         "unit_cost": 7000,
-         "selling_price": 8000,
-         "quantity": 1,
-         "extra_per_unit": 1000,
-         "wasted_percent": 0
+         "name": "half_credit",
+         "expression": "(8000 * 0.5 - 7000 * 0.5) * 1"
+        },
+        {
+         "name": "quarter_credit",
+         "expression": "(8000 * 0.25 - 7000 * 0.25) * 1"
         }
        ]
       }
@@ -230,7 +245,7 @@
       "content": [
        {
         "type": "text",
-        "text": "முழு கடனும் கொடுக்காதீங்க, உங்க பணம் ₹7,000 காத்திருக்கும். ₹1,000 பணமா வாங்கி மீதியை கடனில் கொடுங்க, அப்போ ₹6,000 தான் காத்திருக்கும். அவர் முன்னாடி சரியான நேரத்துக்கு பணம் கொடுத்தாரான்னு பார்த்துட்டு இந்த திட்டத்தை தொடங்குங்க."
+        "text": "முழு கடனா கொடுக்காதீங்க. ₹7,000 செலவாகி ₹8,000 மட்டுமே வருது, லாபம் ₹1,000 தான். பாதி கடனா ₹1,000 மட்டும் கொடுத்து பாருங்க, பழைய பாக்கி ஏதும் இருந்தா முதல்ல வசூல் பண்ணுங்க."
        }
       ]
      }
@@ -247,26 +262,26 @@
     "steps": [
      {
       "type": "function_call",
-      "id": "call-260924cf-edc8-4309-9711-96a8153ee275",
+      "id": "call-93345254-1979-44f6-800d-638dcd1e079c",
       "name": "evaluate_options",
       "arguments": {
        "options": [
         {
-         "name": "₹400",
-         "unit_cost": 180,
-         "selling_price": 400,
-         "same_size_checked": false
-        },
-        {
-         "name": "₹450",
+         "name": "₹450 కి అమ్మడం",
          "unit_cost": 180,
          "selling_price": 450,
          "same_size_checked": false
         },
         {
-         "name": "₹500",
+         "name": "₹350 కి అమ్మడం",
          "unit_cost": 180,
-         "selling_price": 500,
+         "selling_price": 350,
+         "same_size_checked": false
+        },
+        {
+         "name": "₹300 కి అమ్మడం",
+         "unit_cost": 180,
+         "selling_price": 300,
          "same_size_checked": false
         }
        ]
@@ -283,7 +298,7 @@
       "content": [
        {
         "type": "text",
-        "text": "చుడీదార్ కుట్టుకు ₹450 తీసుకోండి, మీ కూలితో కలిపి ఒక్కో దానికి ₹270 మిగులుతుంది. మీ వీధిలో పోటీదారు ₹450 తీసుకుంటున్నారు కాబట్టి వాళ్లతో సమానంగా ఉంటుంది. మీ పని నాణ్యత బాగుంటుంది అని నమ్మకంతో చెబుతున్నాను, ముందు ఒక రెండు పీసులు కుట్టి చూడండి."
+        "text": "మీరు ₹350 తీసుకోండి, ఒక్కో చుడీదార్‌కి ₹170 మిగులుతుంది. మీ వీధిలో వాళ్ల కంటే ₹100 తక్కువైనా కస్టమర్లు వస్తారు. వాళ్లు కూడా రెడీమేడ్ బట్టలు కొనుక్కుంటారని అనుకుంటున్నాను, ముందు ఒక రెండు పీసులు కుట్టి చూడండి."
        }
       ]
      }
@@ -300,7 +315,7 @@
     "steps": [
      {
       "type": "function_call",
-      "id": "call-dcc7fc18-b55d-4a12-9b50-ceeb0b9196e8",
+      "id": "call-1c222fa6-4f4d-4d4f-b4df-5040c9db32fb",
       "name": "evaluate_options",
       "arguments": {
        "options": [
@@ -308,19 +323,19 @@
          "name": "Hire helper",
          "monthly_cost": 14000,
          "kept_per_unit": 220,
-         "quantity": 64
+         "quantity": 70
         },
         {
          "name": "Turn away work",
          "monthly_cost": 0,
-         "kept_per_unit": 0,
+         "kept_per_unit": 220,
          "quantity": 0
         },
         {
-         "name": "Hire for half month",
-         "monthly_cost": 7000,
+         "name": "Hire only if 80 pieces",
+         "monthly_cost": 14000,
          "kept_per_unit": 220,
-         "quantity": 32
+         "quantity": 80
         }
        ]
       }
@@ -336,7 +351,7 @@
       "content": [
        {
         "type": "text",
-        "text": "Hire the helper only if you get at least 15 extra pieces a week. That covers the ₹14,000 salary. This assumes those extra pieces actually come in and not just the ones you are already turning away. Track the turned-away work for one week first to be sure."
+        "text": "Hire the helper only if 80 pieces come in, that earns you ₹3,600 after the ₹14,000 salary. At 70 pieces you still make ₹1,400, but you turn away work every week already so the extra 10 pieces cover the risk. This assumes those 80 pieces actually come in, so track the turned-away work for one week first."
        }
       ]
      }
@@ -353,7 +368,7 @@
     "steps": [
      {
       "type": "function_call",
-      "id": "call-b6ea9b86-6d78-48a2-b2fd-c6ee0db0bc9e",
+      "id": "call-61648b29-a788-47d4-a874-de0f33681824",
       "name": "evaluate_options",
       "arguments": {
        "options": [
@@ -389,7 +404,7 @@
       "content": [
        {
         "type": "text",
-        "text": "தள்ளுபடி எதுவும் கொடுக்க வேண்டாம், லிட்டருக்கு ₹12 லாபம் வரும். 5% தள்ளுபடி கொடுத்தாலும் லிட்டருக்கு ₹9 தான் மிஞ்சும், மொத்த லாபம் ₹180 தான். தினமும் 20 லிட்டர் உறுதியா வாங்குவார்னு நம்பி சொல்றேன், ஒரு வாரத்துக்கு கொடுத்து பாருங்க."
+        "text": "தள்ளுபடி எதுவும் கொடுக்க வேண்டாம், ஒரு லிட்டருக்கு ₹12 மிஞ்சும், மொத்தம் ₹240 லாபம் வரும். 5% குறைத்தாலும் லாபம் குறையும், அதனால ₹60 ஆகவே வையுங்கள். தினமும் 20 லிட்டர் என்றே அவர் வாங்குவார் என்றே நான் நம்பிச் சொல்கிறேன்."
        }
       ]
      }
@@ -406,7 +421,7 @@
     "steps": [
      {
       "type": "function_call",
-      "id": "call-da181d77-178b-4b35-b6e3-2b3c119549b6",
+      "id": "call-64ba04f9-b9d4-4fe1-9214-926fa9ef27fb",
       "name": "evaluate_options",
       "arguments": {
        "options": [
@@ -414,12 +429,14 @@
          "name": "200 గ్రాముల కప్పు",
          "unit_cost": 11,
          "selling_price": 15,
-         "wasted_percent": 0
+         "packs_from_one": 5,
+         "wasted_percent": 5
         },
         {
          "name": "1 కేజీ ప్యాకెట్",
          "unit_cost": 55,
          "selling_price": 70,
+         "packs_from_one": 1,
          "wasted_percent": 0
         }
        ]
@@ -436,7 +453,7 @@
       "content": [
        {
         "type": "text",
-        "text": "1 కేజీ ప్యాకెట్ ₹70 కి అమ్మండి, ఒక్కో కేజీకి ₹15 మిగులుతుంది. 200 గ్రాముల కప్పులో లెక్క తేలలేదు, దాన్ని వదిలేయండి. కేజీ ప్యాకెట్ అమ్ముతారు, మిగతావి ఈ వారమే చూద్దాం."
+        "text": "200 గ్రాముల కప్పు ₹15 కి అమ్మాలండి, ఒక్కో కప్పుకు ₹4 మిగులుతుంది. కేజీ ప్యాకెట్ ₹70 కి పెడితే ఒక్కదానికి ₹15 మిగులుతుంది, కానీ అది పెద్ద మొత్తం కాబట్టి అమ్ముడవడం కష్టం. కప్పు పద్ధతి అయితే త్వరగా అమ్ముడవుతుంది, అదే ఇందులో పెద్ద అంచనా. ముందు ఒక చిన్న batch కప్పులతో మొదలుపెట్టి చూడండి."
        }
       ]
      }
@@ -453,7 +470,7 @@
     "steps": [
      {
       "type": "function_call",
-      "id": "call-31c7fa0e-4e1b-44f0-a008-e54f4c718d47",
+      "id": "call-9fb3a74e-a1e7-4ef7-a26a-db0f7811b36b",
       "name": "evaluate_options",
       "arguments": {
        "options": [
@@ -461,13 +478,13 @@
          "name": "Bus stand",
          "monthly_cost": 9000,
          "kept_per_unit": 250,
-         "quantity": 36
+         "same_size_checked": false
         },
         {
          "name": "Side lane",
          "monthly_cost": 3500,
          "kept_per_unit": 250,
-         "quantity": 14
+         "same_size_checked": false
         }
        ]
       }
@@ -483,7 +500,7 @@
       "content": [
        {
         "type": "text",
-        "text": "Take the side lane, it needs only 14 repairs a month to cover rent. The bus stand needs 36, which is a big jump. I am assuming your current work can fill 14 repairs there, so stand there one week and count."
+        "text": "Take the side lane shop, you only need 14 repairs a month to cover ₹3,500 rent. The bus stand needs 36, which is much harder when business dips. I am assuming you keep ₹250 on every repair the same way."
        }
       ]
      }
@@ -499,28 +516,37 @@
    {
     "steps": [
      {
+      "type": "model_output",
+      "content": [
+       {
+        "type": "text",
+        "text": "நீங்க சொல்ற மாதிரி வேற கடை இல்லாததால விலை கொஞ்சம் அதிகமா வைக்கலாம். நான் 3 ஆப்ஷன்களை செக் பண்றேன்.\n"
+       }
+      ]
+     },
+     {
       "type": "function_call",
-      "id": "call-af31269f-799e-483c-8e9b-556370ee3ea1",
+      "id": "call-262aaa01-0ff3-4d88-95e5-8035439e45dd",
       "name": "evaluate_options",
       "arguments": {
        "options": [
         {
+         "name": "₹150",
+         "unit_cost": 130,
+         "selling_price": 150,
+         "same_size_checked": true
+        },
+        {
+         "name": "₹180",
+         "unit_cost": 130,
+         "selling_price": 180,
+         "same_size_checked": true
+        },
+        {
          "name": "₹200",
          "unit_cost": 130,
          "selling_price": 200,
-         "same_size_checked": false
-        },
-        {
-         "name": "₹250",
-         "unit_cost": 130,
-         "selling_price": 250,
-         "same_size_checked": false
-        },
-        {
-         "name": "₹300",
-         "unit_cost": 130,
-         "selling_price": 300,
-         "same_size_checked": false
+         "same_size_checked": true
         }
        ]
       }
@@ -536,7 +562,7 @@
       "content": [
        {
         "type": "text",
-        "text": "₹250 வசூல் பண்ணுங்க, பாகத்துக்கு ₹130 போக ₹120 மிஞ்சும். ஊர்ல வேற கடை இல்லை, அதனால மக்கள் கொஞ்சம் அதிகமா கொடுத்தாலும் வாங்க தயங்க மாட்டாங்க. மக்கள் வேலைக்கு எவ்வளவு நேரம் எடுப்பாங்கன்னு நம்பி சொல்றேன், ஒரு வாரத்துல எத்தனை ரிப்பேர் வருதுன்னு எண்ணிப் பாருங்க."
+        "text": "ஒரு ரிப்பேருக்கு ₹180 வச்சுக்கோங்க, ₹50 மிஞ்சும். ஊர்ல வேற கடை இல்லாததால மக்கள் கொடுக்க தயங்க மாட்டாங்க. இதுல ஒரு மணி நேர வேலைக்கு தகுந்த விலைனு எடுத்துக்கிட்டேன். இந்த வாரத்துல ஒரு 5 ரிப்பேர் வந்தா மட்டும் போதும், நாளைக்கே கணக்கு எழுத ஆரம்பிங்க."
        }
       ]
      }
@@ -553,25 +579,58 @@
     "steps": [
      {
       "type": "function_call",
-      "id": "call-4efa6c42-099e-4dd4-8d95-315286a0b886",
+      "id": "call-3bbdf725-e680-4622-95e3-e60b1a668afb",
       "name": "evaluate_options",
       "arguments": {
        "options": [
         {
-         "name": "Trader today",
-         "unit_cost": 0,
+         "name": "Sell to trader today",
+         "unit_cost": 20,
          "selling_price": 14,
          "quantity": 300,
          "wasted_percent": 0,
-         "one_time_cost": 0
+         "one_time_cost": 0,
+         "credit_percent": 0
         },
         {
          "name": "Weekly market",
-         "unit_cost": 0,
+         "unit_cost": 20,
          "selling_price": 22,
          "quantity": 300,
-         "wasted_percent": 10,
-         "one_time_cost": 900
+         "wasted_percent": 20,
+         "one_time_cost": 900,
+         "credit_percent": 0
+        }
+       ]
+      }
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   },
+   {
+    "steps": [
+     {
+      "type": "function_call",
+      "id": "call-19dd1610-3c52-4ca4-b283-b763d34837c9",
+      "name": "calculate",
+      "arguments": {
+       "calculations": [
+        {
+         "name": "trader_revenue",
+         "expression": "300 * 14"
+        },
+        {
+         "name": "market_gross",
+         "expression": "300 * 22"
+        },
+        {
+         "name": "market_after_waste",
+         "expression": "300 * 0.8 * 22"
+        },
+        {
+         "name": "market_net",
+         "expression": "300 * 0.8 * 22 - 900"
         }
        ]
       }
@@ -587,7 +646,22 @@
       "content": [
        {
         "type": "text",
-        "text": "Go to the weekly market, it leaves you ₹5,040 after the van cost. You sell 270 kg at ₹22, losing 10% to spoilage, so you gain ₹840 over the trader. This assumes the tomatoes reach the market fresh enough to sell that day."
+        "text": "Go to the weekly market, that nets you ₹4,380 after the van. Even with 20% spoilage, you still earn more than the trader's ₹4,200. This assumes 20% will not sell, so take only what you can move in one day."
+       }
+      ]
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   },
+   {
+    "steps": [
+     {
+      "type": "model_output",
+      "content": [
+       {
+        "type": "text",
+        "text": "The weekly market still wins even if spoilage is higher than I assumed. Take only what you can sell in one day to keep waste low."
        }
       ]
      }
@@ -604,65 +678,30 @@
     "steps": [
      {
       "type": "function_call",
-      "id": "call-1685b43c-c595-485d-82c8-301bd03c71e3",
+      "id": "call-642471fe-5103-43d5-8c49-f5dfa4aa76e6",
       "name": "evaluate_options",
       "arguments": {
        "options": [
         {
-         "name": "ప్యాకెట్ ₹20",
+         "name": "₹20 ప్యాకెట్",
          "unit_cost": 16,
          "selling_price": 20,
-         "extra_per_unit": 2,
-         "wasted_percent": 0
+         "packs_from_one": 10,
+         "extra_per_unit": 2
         },
         {
-         "name": "ప్యాకెట్ ₹22",
+         "name": "₹22 ప్యాకెట్",
          "unit_cost": 16,
          "selling_price": 22,
-         "extra_per_unit": 2,
-         "wasted_percent": 0
+         "packs_from_one": 10,
+         "extra_per_unit": 2
         },
         {
-         "name": "ప్యాకెట్ ₹25",
+         "name": "₹24 ప్యాకెట్",
          "unit_cost": 16,
-         "selling_price": 25,
-         "extra_per_unit": 2,
-         "wasted_percent": 0
-        }
-       ]
-      }
-     }
-    ],
-    "status": "completed",
-    "model": "sarvam-105b-conversations"
-   },
-   {
-    "steps": [
-     {
-      "type": "function_call",
-      "id": "call-5253b7ba-47a1-4de5-9f09-f18095c79f04",
-      "name": "calculate",
-      "arguments": {
-       "calculations": [
-        {
-         "name": "cost_per_100g",
-         "expression": "160 / 10"
-        },
-        {
-         "name": "cost_with_cover",
-         "expression": "16 + 2"
-        },
-        {
-         "name": "margin_20",
-         "expression": "20 - 18"
-        },
-        {
-         "name": "margin_22",
-         "expression": "22 - 18"
-        },
-        {
-         "name": "margin_25",
-         "expression": "25 - 18"
+         "selling_price": 24,
+         "packs_from_one": 10,
+         "extra_per_unit": 2
         }
        ]
       }
@@ -678,7 +717,7 @@
       "content": [
        {
         "type": "text",
-        "text": "ప్యాకెట్ ₹22 కి పెట్టండి, ఒక్కోదానికి ₹4 మిగులుతుంది. ₹20 పెడితే లాభం తక్కువ, కాబట్టి ₹22 మంచిది. ఇందులో కవర్ ఖర్చు కూడా కలిపి లెక్కేశాను. ఈ రేటుతో ముందు ఒక చిన్న batch చేసి చూడండి."
+        "text": "ఒక్కో ప్యాకెట్‌కి ₹22 పెట్టండి, అప్పుడు మీకు ₹4 మిగులుతుంది. కవర్ ఖర్చు కలుపుకుంటే ఒక్కో దానికి ₹18 అవుతుంది కాబట్టి ఇది సరైన ధర. మిర్చి నాణ్యత బాగుంటుందని, జనాలు వెంటనే కొంటారని అనుకుని చెప్తున్నాను. ముందు చిన్న బ్యాచ్‌తో మొదలుపెట్టి చూడండి."
        }
       ]
      }
@@ -695,29 +734,29 @@
     "steps": [
      {
       "type": "function_call",
-      "id": "call-811863b3-631f-4034-a760-d01bc4acb7ce",
+      "id": "call-d808af4d-59a0-4053-8062-6a8f4a624c78",
       "name": "evaluate_options",
       "arguments": {
        "options": [
         {
-         "name": "தினமும் 20 சமோசா",
-         "quantity": 20,
+         "name": "தினமும் 30 சமோசா",
          "unit_cost": 7,
          "selling_price": 12,
+         "quantity": 30,
          "wasted_percent": 0
         },
         {
-         "name": "தினமும் 40 சமோசா",
-         "quantity": 40,
+         "name": "தினமும் 50 சமோசா",
          "unit_cost": 7,
          "selling_price": 12,
+         "quantity": 50,
          "wasted_percent": 0
         },
         {
-         "name": "தினமும் 60 சமோசா",
-         "quantity": 60,
+         "name": "தினமும் 70 சமோசா",
          "unit_cost": 7,
          "selling_price": 12,
+         "quantity": 70,
          "wasted_percent": 0
         }
        ]
@@ -734,7 +773,22 @@
       "content": [
        {
         "type": "text",
-        "text": "தினமும் 40 சமோசா வாங்குங்க, ஒரு சமோசாவுக்கு ₹5 லாபம் கிடைக்கும். தினமும் 80 பேர் வர்றதால, பாதி பேர் வாங்கினா ₹200 லாபம் வரும். மீதி பாதி பேர் வாங்க மாட்டாங்கன்னு வச்சுதான் சொல்றேன், ஒரு வாரம் வாங்கிப் பார்த்துட்டு அப்புறம் மாத்திக்கலாம்."
+        "text": "தினமும் 50 சமோசா வாங்குங்க, ஒரு சமோசாவுக்கு ₹5 லாபம் வரும். தினமும் 80 பேர் வர்றதால, 50 வித்தா மிச்சம் 30 பேருக்கு டீ மட்டும் போதும், பணம் வீணாகாது. இதுல ஒரு சமோசா விக்கிறதுக்கு முன்னாடி வித்துடுவோம்னு நம்பி சொல்றேன், முதல்ல 3 நாள் கணக்கு வச்சு பாருங்க."
+       }
+      ]
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   },
+   {
+    "steps": [
+     {
+      "type": "model_output",
+      "content": [
+       {
+        "type": "text",
+        "text": "தினமும் 50 சமோசா வாங்குறதுதான் லாபம் தரும். மீதி 30 பேருக்கு டீ மட்டும் போதும்னு நம்புறதுதான் இதில் முக்கியம். இந்த வாரத்துல எத்தனை சமோசா வித்துச்சுன்னு கணக்கு எழுதி வச்சுக்கோங்க."
        }
       ]
      }
@@ -751,30 +805,36 @@
     "steps": [
      {
       "type": "function_call",
-      "id": "call-2b443be3-a7c2-473a-bc72-58dfdd35843a",
+      "id": "call-540ed447-ed60-494e-80c8-4c9848e679ac",
       "name": "evaluate_options",
       "arguments": {
        "options": [
         {
-         "name": "keep price",
+         "name": "Keep price",
          "unit_cost": 280,
          "selling_price": 500,
          "quantity": 10,
-         "wasted_percent": 0
+         "wasted_percent": 0,
+         "credit_percent": 0,
+         "discount_percent": 0
         },
         {
          "name": "10% discount",
          "unit_cost": 280,
-         "selling_price": 450,
+         "selling_price": 500,
+         "discount_percent": 10,
          "quantity": 10,
-         "wasted_percent": 0
+         "wasted_percent": 0,
+         "credit_percent": 0
         },
         {
-         "name": "15% discount",
+         "name": "20% discount",
          "unit_cost": 280,
-         "selling_price": 425,
+         "selling_price": 500,
+         "discount_percent": 20,
          "quantity": 10,
-         "wasted_percent": 0
+         "wasted_percent": 0,
+         "credit_percent": 0
         }
        ]
       }
@@ -790,7 +850,7 @@
       "content": [
        {
         "type": "text",
-        "text": "Keep the price at ₹500, that leaves you ₹220 on each cake. A 10% discount still keeps ₹170 per cake, but you earn ₹500 less on the same quantity. This assumes New Year brings the same crowd as usual, so sell one batch first and watch the response."
+        "text": "Keep the ₹500 price, that leaves you ₹220 on each cake. A 10% discount would need you to sell 13 cakes just to match the profit from 10 at full price. This assumes your New Year crowd is the same size as usual, so put out one small batch first and watch it sell."
        }
       ]
      }
@@ -807,7 +867,7 @@
     "steps": [
      {
       "type": "function_call",
-      "id": "call-c7d9b7fe-6109-4b23-9cb5-19834d21c9ae",
+      "id": "call-02b02332-320f-4546-a454-3bc561ede524",
       "name": "evaluate_options",
       "arguments": {
        "options": [
@@ -821,13 +881,13 @@
          "name": "హెల్పర్ పెట్టి ఆదివారం మాత్రమే",
          "monthly_cost": 11000,
          "kept_per_unit": 70,
-         "quantity": 50
+         "quantity": 40
         },
         {
-         "name": "హెల్పర్ పెట్టి వారం మొత్తం",
+         "name": "హెల్పర్ పెట్టి రోజూ",
          "monthly_cost": 11000,
          "kept_per_unit": 70,
-         "quantity": 180
+         "quantity": 200
         }
        ]
       }
@@ -843,7 +903,7 @@
       "content": [
        {
         "type": "text",
-        "text": "హెల్పర్ పెట్టకండి అండి, ఆదివారాలు రద్దీ ఉన్నా నెలకు 11,000 జీతం ఇవ్వడం లాభం కాదు. ఆదివారాల్లో 37 కటింగ్‌లు చేస్తేనే ఆ జీతం వస్తుంది, అంతకంటే తక్కువ పడితే నష్టం. ముందు ఒక వారం రద్దీ లెక్క రాసి చూడండి, అప్పుడు నిర్ణయం తీసుకోవచ్చు."
+        "text": "ఆదివారాలు మాత్రమే రద్దీ కాబట్టి ఇప్పుడు హెల్పర్ వద్దు అండి, నెలకు ₹11,000 జీతం ఇవ్వలేము. ఆదివారాల్లో కనీసం 37 కటింగ్‌లు చేస్తేనే జీతం వస్తుంది, ఇప్పుడు అంత పని ఉండదు. ముందు ఒక నెల ఆదివారాల కటింగ్‌లు రాసి చూడండి, పని పెరిగితే అప్పుడు ఆలోచించండి."
        }
       ]
      }

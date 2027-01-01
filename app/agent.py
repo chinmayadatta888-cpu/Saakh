@@ -11,7 +11,7 @@ import time
 
 from app import (calculator, compute, config, context, decision_tools, extract, failures, gemini, live, planner, prices, store,
                  verifier)
-from app.amounts import amounts
+from app.amounts import amounts, counts
 
 LOG = logging.getLogger(__name__)
 LANGUAGE_NAMES = {"en-IN": "English", "ta-IN": "Tamil", "te-IN": "Telugu"}
@@ -102,6 +102,8 @@ TOOLS += [
               "monthly_cost": {"type": ["number", "string"], "description": "From the owner: salary or rent for a month. "
                                "Then quantity is only the extra number it brings in a month"},
               "wasted_percent": {**NUMBER, "description": "Your estimate of what spoils or stays unsold"},
+              "credit_percent": {**NUMBER, "description": "How much of the sale is paid later: 100 for all of it, 50 for half. "
+                                 "Gives paid_now, sold_on_credit and own_money_waiting"},
               "same_size_checked": {"type": "boolean", "description":
                   "True only if a price over 4 times the cost is really meant, such as skilled work"},
               "discount_percent": NUMBER,
@@ -193,7 +195,8 @@ _SMALL_COUNT = re.compile(
     r"days?|weeks?|months?|years?|ரூபா|லட்ச|கோடி|ஆயிர|சதவீத|நாள்|நாட்|வார|மாத|ரூ|రూపా|లక్ష|కోట|వేల|శాత|రోజు|వార|నెల))", re.I)
 
 
-_TOOL_NAMES = re.compile("|".join(tool["name"] for tool in TOOLS if "_" in tool["name"]))
+# Code is never speech: braces, "name": and words_joined_like_this.
+_TOOL_NAMES = re.compile(r"[{}]|\"\s*:|\b[A-Za-z]+_[A-Za-z_]+\b|\[\s*$|\b(?:true|false|null)\s*[,}\]]")
 
 
 def _problem(text, basis, known_text):
@@ -213,6 +216,27 @@ def _problem(text, basis, known_text):
     if any(term in text.casefold() for term in _HOUSEHOLD):
         return "household_savings"
     return None
+
+
+_LEFT_OVER = re.compile(r"\b(?:leaves?|keeps?|left|margin|profit|earns?)\b|మిగులు|మిగిలి|లాభ|மிஞ்சு|மிச்ச|லாப", re.I)
+
+
+def _wrong_margin(sentence, options):
+    """What is left at a price must be what the calculator found for that price, not some other known number."""
+    said = amounts(sentence)
+    price_of = lambda row: row.get("price_after_discount", row.get("selling_price"))
+    prices_said = {Decimal(str(price_of(row))) for row in options if price_of(row) is not None} & said
+    first = re.search(r"\d[\d,]*(?:\.\d+)?", sentence)
+    # Only "₹80 ... leaves ₹30", with the price first, is a plain enough claim to check.
+    if len(prices_said) != 1 or not _LEFT_OVER.search(sentence) or not first or not amounts(first.group()) & prices_said:
+        return None
+    rows = [row for row in options if price_of(row) is not None and Decimal(str(price_of(row))) in prices_said]
+    left = {Decimal(str(row[field])) for row in rows for field in (
+        "margin_per_unit", "loss_per_unit", "margin_percent_of_price", "profit", "loss", "left_after_known_costs") if field in row}
+    others = said - prices_said
+    if not left or not others or others & left:
+        return None
+    return "wrong_margin:" + ",".join(f"{n:f}" for n in sorted(left))
 
 
 def _values(value):
@@ -235,6 +259,7 @@ class _Reply:
 
     def __init__(self, check, emit, avoid=()):
         self._check, self._emit = check, emit
+        self.advised = False  # Something was calculated, so the answer is a recommendation and not a question.
         self.last_try = False  # Then a wrong sentence is left out and the right ones around it are kept.
         self.left_out = None
         self._avoid = avoid  # Sentences that the owner has just heard.
@@ -262,6 +287,8 @@ class _Reply:
         """Keep a reply to 3 sentences and 1 useful question. A message in quotes counts as one sentence."""
         if self._in_quote:
             return True
+        if self.advised and self.sentences and live.is_question(sentence):
+            return False
         if _ANNOUNCES.search(sentence) or self.last_try and _APOLOGY.search(sentence):  # It says that it will work something out, and never does.
             return False
         if any(live.similar(sentence, heard) > MAX_SIMILARITY and amounts(sentence) <= amounts(heard)
@@ -437,7 +464,7 @@ def _calculator_tool(name, args, known):
     try:
         put_in = {Decimal(n) for n in re.findall(r"\d+(?:\.\d+)?", json.dumps(args).replace(",", ""))}
         # evaluate_options checks each cost itself, and half of 8,000 is a fair suggestion there.
-        borrowed = {n for n in put_in if n >= 1000} & _EXAMPLE_NUMBERS - known if name == "calculate" else set()
+        borrowed = {n for n in put_in if n > 1000} & _EXAMPLE_NUMBERS - known if name == "calculate" else set()
         if borrowed:
             return {**_result("invalid", ["numbers"]), "explanation": "Taken from an example, not from this owner: " + ", ".join(
                 f"{n:f}" for n in sorted(borrowed)) + ". Use the owner's own figures."}, set()
@@ -447,8 +474,9 @@ def _calculator_tool(name, args, known):
     except calculator.Mistake as exc:
         return {**_result("invalid", ["tool_arguments"]), "explanation": str(exc)}, set()
     except calculator.NotGiven as exc:
-        return {**_result("invalid", ["cost"]), "explanation": f"The owner never gave {exc}. Use the cost they gave, and "
-                "packs_from_one for a smaller pack. If you must assume a cost, set cost_is_my_assumption and say so."}, set()
+        return {**_result("invalid", ["cost"]), "explanation": f"The owner never gave {exc}. Use the cost they gave. For a "
+                "100 g pack of something bought by the kg, unit_cost is the cost of the kg, packs_from_one is 10, and a cover "
+                "goes in extra_per_unit. If you must assume a cost, set cost_is_my_assumption and say so."}, set()
     except (ValueError, TypeError, KeyError, AttributeError, ArithmeticError):
         return _result("invalid", ["tool_arguments"]), set()
 
@@ -464,6 +492,7 @@ def _feedback(problem, user_text):
         "unknown_name": f"Nobody mentioned this name: {detail}. Leave it out.",
         "repeats_previous_reply": "You said that in your last reply. Do not repeat it. Answer what the owner asks now: "
                                   + json.dumps(user_text, ensure_ascii=False),
+        "wrong_margin": f"You said the wrong amount is left at that price. The calculator found: {detail}. Say that one.",
         "tool_call_as_text": "You wrote a tool call as text. Call the tool itself, and never write its name.",
         "household_savings": "Do not talk about family or household money.",
         "empty_reply": "You wrote nothing. Answer the owner.",
@@ -704,7 +733,7 @@ def run(founder_id, state, user_text, language, *, client=None, meter=None, emit
     records = context.build(founder_id)
     basis = {Decimal(str(v)) for v in state.get("agent_number_basis", [])}
     said = numbers(user_text) | amounts(user_text)
-    basis.update(said)
+    basis.update(said | counts(user_text))
     basis.update(_values(records))
     # Numbers the model suggested and the calculator worked through. They may be said, but the decision
     # tools never take them as facts such as the cash in hand.
@@ -757,6 +786,10 @@ def run(founder_id, state, user_text, language, *, client=None, meter=None, emit
                                 ensure_ascii=False, default=str)
         if any(script.search(text) for script in _OTHER_SCRIPTS[language]):
             return f"wrong_language:write in {LANGUAGE_NAMES[language]}"
+        options = [row for name, result in results if name == "evaluate_options" for row in result.get("options") or ()]
+        wrong = next(filter(None, (_wrong_margin(s, options) for s in live.split_sentences(text))), None)
+        if wrong:
+            return wrong
         # With no records there is no count that "2" could misstate.
         return _problem(_SMALL_COUNT.sub(" ", text) if new_business else text,
                         basis | calculated, known_text)
@@ -788,7 +821,7 @@ def run(founder_id, state, user_text, language, *, client=None, meter=None, emit
             return
         if reason == "household_savings":
             text = HOUSEHOLD_REPLY[language]
-        elif failure_kind is None and reason != "model_incomplete":
+        elif failure_kind is None:
             text = _fallback(results, language, previous, user_text)
         else:
             text = _summary(results, language)
@@ -798,7 +831,7 @@ def run(founder_id, state, user_text, language, *, client=None, meter=None, emit
     if client is None:
         def client(payload, on_text=None):
             return gemini.request_interaction(payload)
-    must_use_a_tool = False
+    must_use_a_tool = correcting = False
     while True:
         payload = {"model": config.GEMINI_MODEL, "system_instruction": system,
                    "input": [gemini.text_step("user_input", "Business data: " + json.dumps(
@@ -811,6 +844,8 @@ def run(founder_id, state, user_text, language, *, client=None, meter=None, emit
             payload["answer_now"], must_use_a_tool = True, False
         if must_use_a_tool:
             payload["must_use_a_tool"], must_use_a_tool = True, False
+            if correcting:  # The model chose to calculate, so this round is for getting that right.
+                payload["tools"], correcting = [tool for tool in TOOLS if tool["name"] in CALCULATORS], False
         reply.start_round()
         try:
             while True:
@@ -845,6 +880,12 @@ def run(founder_id, state, user_text, language, *, client=None, meter=None, emit
             use_summary()
             break
         models.append(response.get("model") or payload["model"])
+        if response.get("status") == "incomplete" and not retry and not reply.sentences:
+            # It ran on without saying anything usable, often a tool call written out as text.
+            retry = reply.last_try = must_use_a_tool = True
+            path, reason = "retry", "model_incomplete"
+            inputs.append(gemini.text_step("user_input", _feedback("tool_call_as_text", user_text)))
+            continue
         if response.get("status") == "incomplete":
             reason, path = "model_incomplete", "tool_summary"
             LOG.warning("Model response incomplete; ignoring partial tool calls.")
@@ -901,6 +942,7 @@ def run(founder_id, state, user_text, language, *, client=None, meter=None, emit
                 elif name in CALCULATORS:
                     result, worked_out = _calculator_tool(name, args or {}, basis)
                     calculated |= worked_out
+                    reply.advised = reply.advised or result["status"] == "ok"
                     proposed = calculator.numbers_in(args, result) if worked_out else set()
                     for n in worked_out:
                         if origin.get(n, "an earlier turn") == "an earlier turn":
@@ -913,12 +955,13 @@ def run(founder_id, state, user_text, language, *, client=None, meter=None, emit
                     result = dispatch(name, args, founder_id=founder_id, state=state,
                                       user_text=user_text, basis=basis, extras=extras, timing_text=timing_text)
                     if "unverified_numbers" in (result.get("missing_fields") or []):
+                        must_use_a_tool = True
                         result = {**result, "explanation": "The owner did not say these figures. Do not guess them, ask for "
-                                  "them or mention them. Advise with what the owner did say. For credit or a smaller "
-                                  "order, check a part of it with evaluate_options."}
+                                  "them or mention them. Advise with what the owner did say. For credit, compare "
+                                  "credit_percent 100, 50 and 25 with evaluate_options."}
                 # A refused calculation is corrected before anything is said about it.
                 if name in CALCULATORS:
-                    must_use_a_tool = result["status"] == "invalid"
+                    correcting = must_use_a_tool = result["status"] == "invalid"
                 calls.append(name)
                 results.append((name, result))
                 if name not in CALCULATORS:

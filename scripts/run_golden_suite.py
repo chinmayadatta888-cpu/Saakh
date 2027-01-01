@@ -276,6 +276,10 @@ def run_ideas(*, run_id=None, output_dir=None, player=None, progress=lambda row:
     return _report(run_id, run_dir / "ideas.jsonl", results)
 
 
+class _NoPrefetch:
+    start = staticmethod(lambda *_: None)
+
+
 def evaluate_advice(scenario, *, clients=None):
     """One advice question, often asked right after a price lookup."""
     language, before = scenario["language"], scenario["before"]
@@ -290,7 +294,8 @@ def evaluate_advice(scenario, *, clients=None):
         started = time.perf_counter()
         result = mentor.converse(founder, session_id=session_id, language=language, text=scenario["ask"],
                                  clients={"brain": "agent", **(clients or {}), "turn": turn,
-                                          "tts": _FirstSentenceSpeech((clients or {}).get("tts"))})
+                                          "tts": _FirstSentenceSpeech((clients or {}).get("tts")),
+                                          "prefetcher": _NoPrefetch})  # It would spend paid searches.
     reply, debug = result["reply_text"], result["turn_debug"]
     heard = before[-1]["content"] if before else ""
     sources = debug["number_sources"]

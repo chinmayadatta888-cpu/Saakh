@@ -29,9 +29,17 @@ _ALONE_VALUES = {"లక్ష": 100_000, "லட்சம்": 100_000, "కో
                  "వెయ్యి": 1_000, "ஆயிரம்": 1_000}
 _RANGE = re.compile(r"\s*(?:-|–|—|to|or|నుంచి|నుండి|முதல்)\s*(?:₹|rs\.?)?\s*", re.I)
 
+_COUNT = re.compile(rf"(?<!{_LETTER})(?:{'|'.join(sorted(map(re.escape, _WORDS), key=len, reverse=True))})(?![A-Za-z])", re.I)
+
 
 def _scale(match):
     return next((Decimal(value) for i, (value, _) in enumerate(_SCALES) if match.group(f"s{i}")), Decimal(1))
+
+
+def counts(text):
+    """Small numbers that were said in words, such as the 2 in "every two weeks"."""
+    return {Decimal(_WORDS[match.group().casefold()]) for match in _COUNT.finditer(str(text))
+            if match.group().casefold() != "a"}
 
 
 def amounts(text):

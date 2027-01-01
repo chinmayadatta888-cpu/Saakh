@@ -330,7 +330,8 @@ class AgentTests(TestCase):
                 self.assertEqual(meta["reason"], f"provider_http_{status}")
 
     def test_incomplete_response_never_executes_partial_tools(self):
-        client = Scripted({"status": "incomplete", **call("propose_entries", {"entries": ENTRIES})})
+        partial = {"status": "incomplete", **call("propose_entries", {"entries": ENTRIES})}
+        client = Scripted(partial, partial)
         _, _, meta, extra = self.run_turn({}, "I sold 25 meals at ₹60.", client)
         self.assertEqual(meta["reason"], "model_incomplete")
         self.assertFalse(meta["tools_called"])

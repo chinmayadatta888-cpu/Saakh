@@ -8,7 +8,7 @@
       "content": [
        {
         "type": "text",
-        "text": "Yes, you made money this week. Sales minus your recorded costs are ₹12,178, but the gas refill is missing, so that is not the full profit yet. Add the gas bill and the profit is complete."
+        "text": "Yes, you made money this week. Your recorded sales minus costs are ₹12,178, but the gas refill is missing, so the full margin is lower than that. Add the gas bill to the recorded costs and subtract it from sales to get the true profit."
        }
       ]
      }
@@ -28,7 +28,7 @@
       "content": [
        {
         "type": "text",
-        "text": "Your sales are ahead of recorded costs by ₹7,515 this week. The gas bill is not in there yet, so add it before you count this as profit. Once you note that amount, the true weekly profit will be clear."
+        "text": "Yes, this week's profit is ₹7,515. The gas bill is not recorded yet, so add it before counting this as final profit. That is the number from your records."
        }
       ]
      }
@@ -48,7 +48,7 @@
       "content": [
        {
         "type": "text",
-        "text": "That is a risky order as it stands. Your rice supplier needs weekly payment, but the hotel pays after 30 days, so the upfront cost leaves you short. Get at least a partial advance from the hotel before you commit."
+        "text": "That is a risky order as it stands. Your rice supplier wants weekly payment, but the hotel pays after 30 days, so your cash will be stuck for a month. Ask the hotel for at least half advance before you agree, or reduce the order to what your weekly rice budget can cover."
        }
       ]
      }
@@ -65,15 +65,15 @@
     "steps": [
      {
       "type": "function_call",
-      "id": "call-9514cfb0-b50c-4628-9745-efcd52a8b523",
+      "id": "call-56e80800-0e12-499d-bd6f-2abc166ccd5d",
       "name": "simulate_decision",
       "arguments": {
-       "order_value": 3000,
-       "upfront_cost": 645,
+       "order_value": 3750,
+       "upfront_cost": 430,
        "cash_on_hand": 0,
        "expected_inflows": [
         {
-         "amount": 3000,
+         "amount": 3750,
          "within_window": false
         }
        ],
@@ -87,11 +87,23 @@
    {
     "steps": [
      {
+      "type": "function_call",
+      "id": "call-bb5810bf-05f3-416c-91bb-4741ed21a466",
+      "name": "undo_last",
+      "arguments": {}
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   },
+   {
+    "steps": [
+     {
       "type": "model_output",
       "content": [
        {
         "type": "text",
-        "text": "I don't have your cash in hand, so I can't run the full check yet. Without that figure, the risk is real: you pay the supplier weekly, but the lodge pays after 30 days. If your cash in hand is less than the tea powder cost for 150 cups, say no for now. Tell me your cash in hand, and I'll give a clear yes or no."
+        "text": "I cannot judge this safely yet. I do not know your cash in hand or the weekly supplier payment due. Tell me those two figures, and I will check if the order is safe."
        }
       ]
      }
@@ -111,7 +123,7 @@
       "content": [
        {
         "type": "text",
-        "text": "I cannot calculate the margin without the purchase cost. What does one portion of special chutney cost you to make?"
+        "text": "I need the purchase cost of your special chutney to find the margin. What do you pay for one portion?"
        }
       ]
      }
@@ -131,7 +143,7 @@
       "content": [
        {
         "type": "text",
-        "text": "Sales dropped by ₹4,227 this week against last week. Input costs for rice and oil both went up, and Kavya Hostel Canteen still owes ₹2,150 from 2 days ago. Add the gas bill to the costs before you count this week's profit."
+        "text": "Sales dropped by ₹4,227 this week against last week. Input costs for rice and oil both rose, with rice up 11% and oil up 6%. Kavya Hostel Canteen still owes ₹2,150 from 2 days ago.\n\nAdd today's cash in hand if you want to know whether a new order is safe to take."
        }
       ]
      }
@@ -151,7 +163,7 @@
       "content": [
        {
         "type": "text",
-        "text": "Sales are up this week, but tea powder and milk costs both rose. Andhra Lodge Canteen still owes ₹2,550 from 2 days ago. We should collect that overdue amount first, then look at the rising purchase costs."
+        "text": "Tea powder rose from ₹360 to ₹430 per kg and milk from ₹50 to ₹57 per litre. This week sales jumped ₹2,410 over last week, but Andhra Lodge Canteen still owes ₹2,550 from 2 days ago. Add the gas bill to your recorded costs before you count this week's ₹7,515 as final profit."
        }
       ]
      }
@@ -171,7 +183,7 @@
       "content": [
        {
         "type": "text",
-        "text": "Here is the message:\n\n\"Hello Kavya Hostel Canteen, this is a gentle reminder that your bill of ₹2,150 is now 2 days overdue. Please try to settle at least a part of it this week so we can keep things running smoothly. Thank you.\""
+        "text": "\"Hello Kavya Hostel Canteen, your bill of ₹2,150 is now 2 days overdue. Please clear at least a part of it this week so we can keep running smoothly. Thank you.\""
        }
       ]
      }
@@ -188,7 +200,7 @@
     "steps": [
      {
       "type": "function_call",
-      "id": "call-e55cdcb7-ecdd-4e70-8840-133d90de74ff",
+      "id": "call-1f490a2d-ade6-4cc6-be64-26d2d0adbe1e",
       "name": "draft_message",
       "arguments": {
        "kind": "advance_request",
@@ -205,11 +217,49 @@
    {
     "steps": [
      {
+      "type": "function_call",
+      "id": "call-339c35e7-e73f-4aa3-90cb-e5cd9e94dad4",
+      "name": "draft_message",
+      "arguments": {
+       "kind": "advance_request",
+       "recipient": "new office",
+       "facts": {
+        "advance_amount": 0
+       },
+       "confirm": false
+      }
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   },
+   {
+    "steps": [
+     {
+      "type": "function_call",
+      "id": "call-19ae8ea9-1f84-48d4-aadc-bf63502d5e62",
+      "name": "draft_message",
+      "arguments": {
+       "kind": "advance_request",
+       "recipient": "new office",
+       "facts": {
+        "advance_amount": 0
+       },
+       "confirm": false
+      }
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   },
+   {
+    "steps": [
+     {
       "type": "model_output",
       "content": [
        {
         "type": "text",
-        "text": "Here is the message:\n\n\"Hello, thank you for considering our snack order. To prepare the materials, could you please send a partial advance? We will confirm the final details once we receive it. Thank you.\""
+        "text": "\"Hello, thank you for the large snack order. To prepare the materials smoothly, could you please send an advance payment? We will confirm the order once it reaches us.\""
        }
       ]
      }
@@ -229,7 +279,7 @@
       "content": [
        {
         "type": "text",
-        "text": "\"Hello, we would like to discuss adjusting our weekly payment schedule and the current input prices for tea powder and milk. Please let us know a convenient time to talk this week. We look forward to your reply.\""
+        "text": "\"Hello sir, I would like to discuss our weekly payment timing and current input prices for tea powder and milk. Please let me know a convenient time this week so we can talk. Thank you.\""
        }
       ]
      }
@@ -249,7 +299,7 @@
       "content": [
        {
         "type": "text",
-        "text": "இந்த வாரம் விற்பனை செலவை விட அதிகமாகவே இருந்துச்சு. பதிவு செய்யாத எரிவாயு செலவு இதில் இல்லை, அதனால் அது முழு லாபம் இல்லை. அந்த செலவை சேர்த்துப் பார்த்தால் தான் உண்மையான லாபம் தெரியும்."
+        "text": "இந்த வார இட்லி விற்பனையில் லாபம் இருக்கிறது. எரிவாயு செலவைச் சேர்க்கவில்லை, அதனால் இது முழு லாபம் இல்லை. முழுச் செலவு தெரிய எரிவாயு பில் எவ்வளவு என்று சொல்லுங்கள்."
        }
       ]
      }
@@ -269,7 +319,7 @@
       "content": [
        {
         "type": "text",
-        "text": "இந்த ஆர்டர் இப்போதைக்கு வேண்டாம் அண்ணா, 30 நாள் கழித்து பணம் வந்தாலும் தேயிலைக்கு வாராந்திர செலவு இருக்கிறது. அதனால் தேயிலை powder வாங்க தேவையான cash இப்போது உங்களிடம் இருக்கிறதா என்று பார்க்க வேண்டும். உங்கள் கையில் இப்போது எவ்வளவு cash இருக்கிறது என்று சொல்லுங்கள்."
+        "text": "அந்த ஆர்டர் எடுப்பது இப்போதைக்கு கஷ்டம் அண்டி, பணத்துக்கு பஞ்சம் வரும். 150 குவளைக்கு தேயிலை செலவு போக, முன்பணம் இல்லாமல் ரிஸ்க் அதிகம். வாரம் ஒருமுறை பணம் கேட்கிறார் என்றால், முதலில் அந்த விடுதியிடமிருந்து கொஞ்சம் அட்வான்ஸ் வாங்கிவிட்டு பிறகு ஒத்துக் கொள்ளுங்கள்."
        }
       ]
      }
@@ -289,7 +339,7 @@
       "content": [
        {
         "type": "text",
-        "text": "அந்த லாபத்தை கணக்கிட ஒரு விவரம் தேவைப்படுது. ஒரு ஸ்பெஷல் சட்னிக்கு நீங்க வாங்குற வாங்கிய விலை என்ன?"
+        "text": "நீங்க சட்னியின் வாங்கிய விலையை சொல்லல, அதனால் லாபத்தை கணக்கிட முடியாது. ஒரு பாட்டில் அல்லது கிலோவுக்கு நீங்க எவ்வளவு செலவு பண்றீங்கன்னு சொன்னா உடனே கணக்கிடலாம். அது தெரிஞ்சா தான் லாபம் எவ்வளவுனு சொல்ல முடியும்."
        }
       ]
      }
@@ -309,7 +359,7 @@
       "content": [
        {
         "type": "text",
-        "text": "கடந்த மூன்று வார விற்பனை குறைஞ்சிருக்கு. இந்த வார செலவு ₹2,708, அது போன வாரத்தை விட அதிகமாக இருக்கு. Kavya Hostel Canteen ₹2,150 தரணும், 2 நாள் overdue. இந்த வார rice, oil வாங்கும் செலவும் ஏறியிருக்கு. அடுத்த வாரம் வாங்கும் பொருட்களுக்கு advance வாங்கினா தான் order எடுக்க பாதுகாப்பா இருக்கும்."
+        "text": "இந்த வார விற்பனை ₹14,886, போன வாரத்தை விட ₹4,227 குறைஞ்சிருக்கு. வாங்கிய பொருட்களின் செலவு ₹2,708 ஆக உயர்ந்து, அரிசி, எண்ணெய் விலையும் ஏறியிருக்கு. கவ்யா ஹாஸ்டல் கேண்டீன் ₹2,150 தரணும், அது 2 நாள் overdue-ல இருக்கு. இந்த வார கணக்கை முடிச்சதும் அந்த பாக்கியை வசூல் பண்ணுங்க."
        }
       ]
      }
@@ -329,7 +379,7 @@
       "content": [
        {
         "type": "text",
-        "text": "இதோ அந்த செய்தி:\n\n\"வணக்கம், கவ்யா ஹாஸ்டல் கேண்டீன் பழைய பில் தொகை இன்னும் பாக்கி இருக்கு. முடிந்தால் இந்த வாரம் அனுப்பி வைத்தால் நன்றி.\""
+        "text": "\"வணக்கம், Kavya Hostel Canteen-ல இருந்து பழைய பில் தொகை ₹2,150 இன்னும் பாக்கி இருக்கு. முடிஞ்சா இந்த வாரம் அனுப்பி விடுங்க, நன்றி.\""
        }
       ]
      }
@@ -349,7 +399,7 @@
       "content": [
        {
         "type": "text",
-        "text": "\"வணக்கம் சார், வாராந்திரப் பணம் செலுத்துவதற்கு கொஞ்சம் வசதியான நேரத்தை முடிவு செய்யலாம். இந்த வாரம் தேயிலை விலையும் கொஞ்சம் ஏறியிருக்கு, அதனால் பழைய விலையிலேயே தொடர்ந்து தர முடியுமா என்று கேட்டுப் பாருங்க. இதை அனுப்பிவிட்டு அவருடைய பதிலை வச்சு அடுத்த வார ஆர்டரை முடிவு பண்ணுங்க.\""
+        "text": "இதோ அந்த மெசேஜ்:\n\n\"வணக்கம் அண்ணா, கடந்த சில வாரங்களாக தேயிலை விலை கொஞ்சம் ஏறியிருக்குன்னு கவனிச்சோம். இனிமேல் வாரந்தோறும் பணம் செலுத்துறதை வழக்கமாக்கிக்கலாமா? அப்போ எங்களுக்கு பணச்சுமை குறையும், உங்களுக்கும் வியாபாரம் சீராக நடக்கும். தயவுசெய்து இதை கொஞ்சம் பரிசீலிங்க.\""
        }
       ]
      }
@@ -369,7 +419,7 @@
       "content": [
        {
         "type": "text",
-        "text": "ఈ వారం అమ్మకాలు ₹11,945 అయ్యాయి. రికార్డు చేసిన ఖర్చులు ₹4,430 మాత్రమే అండి, గ్యాస్ బిల్లు అందులో లేదు. కాబట్టి మొత్తం ఖర్చు ₹4,430 ప్లస్ గ్యాస్ బిల్లు అవుతుంది."
+        "text": "ఈ వారం అమ్మకాలు ₹11,945 వచ్చాయి, రికార్డ్ చేసిన ఖర్చులు ₹4,430. గ్యాస్ బిల్లు ఇంకా నమోదు చేయలేదు కాబట్టి, అసలు ఖర్చు ₹4,430 ప్లస్ గ్యాస్ అవుతుంది. దాన్ని కలిపి చూస్తేనే అసలు లాభం తెలుస్తుంది."
        }
       ]
      }
@@ -389,7 +439,7 @@
       "content": [
        {
         "type": "text",
-        "text": "సమోసా కొనుగోలు ధర నమోదు కాలేదు అండి. అది తెలిస్తేనే మార్జిన్ లెక్కించగలను. ఆ ఒక్క ధర ఎంత పడుతుందో చెప్పండి."
+        "text": "సమోసా కొనుగోలు ధర నమోదు కాలేదు కాబట్టి మార్జిన్ లెక్కించలేము అండి. దాని ఖర్చు ఎంతో ఒకసారి చూసి చెప్పండి. అది తెలిస్తే ఒక్కో సమోసాకి ఎంత లాభం వస్తుందో వెంటనే చెబుతాను."
        }
       ]
      }
@@ -409,7 +459,7 @@
       "content": [
        {
         "type": "text",
-        "text": "\"నమస్కారం అండి, మా టీ పొడి వారపు చెల్లింపు సమయం, ప్రస్తుత ధరల గురించి ఒకసారి మాట్లాడుకుందాం. ఈ వారం ఆర్డర్ ఇవ్వడానికి ముందు, ధరల్లో ఏమైనా మార్పు ఉంటే నాకు తెలియజేయగలరు. వీలైతే ఈ రోజే ఒకసారి ఫోన్ చేసి మాట్లాడుకుందాం.\""
+        "text": "\"నమస్కారం అండి, మన టీ పొడి సరఫరా సమయం మరియు ధరల గురించి మాట్లాడదాం. ఈ వారం టీ పొడి ధర కొంచెం పెరిగింది కాబట్టి, వారానికి ఒకసారి ఒకేసారి చెల్లించేలా మాట్లాడుకుందాం. దయచేసి ఈ వారం మీ వీలు చూసుకుని ఒకసారి ఫోన్ చేయండి.\""
        }
       ]
      }

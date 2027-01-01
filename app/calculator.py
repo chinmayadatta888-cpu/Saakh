@@ -9,7 +9,7 @@ MAX_ITEMS = 6
 LIMIT = Decimal(10) ** 12
 _OPERATORS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
 FIELDS = ("selling_price", "unit_cost", "packs_from_one", "extra_per_unit", "kept_per_unit", "quantity", "one_time_cost", "monthly_cost",
-          "discount_percent", "wasted_percent")
+          "discount_percent", "wasted_percent", "credit_percent")
 # The owner decides the rest, so the model may suggest them. These are facts, and a made-up one is an assumption.
 _FACTS = ("unit_cost", "extra_per_unit", "kept_per_unit", "one_time_cost", "monthly_cost")
 
@@ -86,7 +86,33 @@ def _up(value):
     return int(value.to_integral_value(ROUND_CEILING))
 
 
+# How many packs one costed unit makes: halves, quarters, and 200 g down to 1 g of a kg.
+_PACKS = (2, 4, 5, 8, 10, 20, 40, 50, 100, 1000)
+
+
+def _already_scaled(option, known):
+    """True when unit_cost is the owner's cost worked out for one pack, such as 16 for 100 g at 160 a kg."""
+    try:
+        cost, extra, packs = (Decimal(str(option.get(field) or 0)) for field in ("unit_cost", "extra_per_unit",
+                                                                                 "packs_from_one"))
+    except InvalidOperation:
+        return None
+    if not cost or cost in known:
+        return None
+    for count in (packs,) if packs > 1 else _PACKS:
+        if cost * count in known:
+            return "without_extra"
+        if extra and (cost - extra) * count in known:
+            return "with_extra"
+    return None
+
+
 def _option(option, known):
+    scaled = _already_scaled(option, known)
+    if scaled:  # It was divided already, so it is not divided again.
+        known = known | {Decimal(str(option["unit_cost"]))}
+        option = {**option, "packs_from_one": None,
+                  **({"extra_per_unit": None} if scaled == "with_extra" else {})}
     given, assumed = {}, []
     for field in FIELDS:
         if option.get(field) is None:
@@ -103,7 +129,7 @@ def _option(option, known):
                 assumed.append(field)
         if value:  # A zero only says that there is no such cost.
             given[field] = value
-    price, cost, packs, extra_each, kept, quantity, once, monthly, discount, wasted = (given.get(field) for field in FIELDS)
+    price, cost, packs, extra_each, kept, quantity, once, monthly, discount, wasted, credit = (given.get(field) for field in FIELDS)
     if cost is not None or extra_each is not None:
         cost = (cost or 0) / (packs or 1) + (extra_each or 0)
     name = str(option.get("name") or "")[:60]
@@ -153,6 +179,14 @@ def _option(option, known):
         elif margin is not None:
             profit = (price * sold - cost * quantity if kept is None else kept * sold) - extra
             result["profit" if profit >= 0 else "loss"] = tidy(abs(profit))
+    if credit and price is not None:
+        if credit > 100:
+            raise ValueError("invalid_credit")
+        total = price * (quantity or 1)
+        result["sold_on_credit"] = tidy(total * credit / 100)
+        result["paid_now"] = tidy(total - total * credit / 100)
+        if cost is not None:  # What the owner has spent and does not have back yet.
+            result["own_money_waiting"] = tidy(max(cost * (quantity or 1) - (total - total * credit / 100), Decimal(0)))
     if assumed:
         result["you_assumed"] = assumed
     return result
