@@ -9,8 +9,8 @@ from unittest.mock import patch
 
 from app import chain, store, verifier
 from scripts import run_bakeoff
-from scripts.run_golden_suite import (MAX_QUESTION_SHARE, Player, evaluate_templates, load_scenarios, percentile,
-                                      question_share, run_ideas, run_live)
+from scripts.run_golden_suite import (ADVICE_PATH, MAX_FALLBACK_SHARE, MAX_QUESTION_SHARE, Player, evaluate_templates, load_scenarios, percentile,
+                                      question_share, run_advice, run_ideas, run_live)
 from test_agent import answer
 from test_support import fake_clients
 from tests.golden import oracle
@@ -38,6 +38,18 @@ class LiveSystemTests(unittest.TestCase):
                 self.assertEqual(report["over_three_sentences"], 0)
         print(f"Both suites: {question_share(rows):.1%} of {len(rows)}")
         self.assertLessEqual(question_share(rows), MAX_QUESTION_SHARE)
+
+    def test_the_recorded_advice_run_still_passes(self):
+        """15 advice questions: no fallback, nothing repeated, every recommendation calculated or from the owner."""
+        with tempfile.TemporaryDirectory() as directory:
+            report = run_advice(output_dir=directory, player=Player("advice", fake_clients()["tts"]))
+        rows = report["results"]
+        self.assertEqual(len(rows), 15)
+        self.assertEqual({row["language"] for row in rows}, {"en-IN", "te-IN", "ta-IN"})
+        businesses = {row["business"] for row in json.loads(ADVICE_PATH.read_text(encoding="utf-8"))}
+        self.assertGreaterEqual(len(businesses), 6)
+        self.assertEqual([(row["scenario_id"], row["hard_gates"]) for row in rows if not row["hard_gate_pass"]], [])
+        self.assertLessEqual(report["fallback_share"], MAX_FALLBACK_SHARE)
 
     def test_a_reply_that_asks_something_counts_as_a_question(self):
         with tempfile.TemporaryDirectory() as directory:

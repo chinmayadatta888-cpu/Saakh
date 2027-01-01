@@ -1,0 +1,239 @@
+[
+ {
+  "id": "en_pickle_rural_price",
+  "business": "food",
+  "topic": "pricing",
+  "language": "en-IN",
+  "before": [
+   {
+    "role": "user",
+    "content": "I want to sell some mango pickles. Generally, at what price do the retailers sell them?"
+   },
+   {
+    "role": "assistant",
+    "content": "Retailers sell mango pickle for roughly ₹82 to ₹190 per kg, with a median around ₹120. Price yours near that median to stay competitive. That is roughly what live online prices say, so confirm it locally."
+   }
+  ],
+  "prices": [
+   {
+    "item": "mango pickle",
+    "region": "India",
+    "unit": "kg",
+    "low": 82,
+    "high": 190
+   }
+  ],
+  "ask": "It cost me nearly ₹50 to make 1 kg of mango pickles. So, in my area, no one else sells mango pickles. What do you think I should price my mango pickles? It's a rural area, so think about it."
+ },
+ {
+  "id": "te_pickle_rural_price",
+  "business": "food",
+  "topic": "pricing",
+  "language": "te-IN",
+  "before": [
+   {
+    "role": "user",
+    "content": "మామిడికాయ పచ్చడి షాపుల్లో ఎంతకి అమ్ముతారు?"
+   },
+   {
+    "role": "assistant",
+    "content": "మామిడికాయ పచ్చడి కేజీ సుమారు ₹82 నుంచి ₹190 వరకు అమ్ముతారు అండి. ఇవి ఇప్పుడే ఆన్‌లైన్‌లో చూసిన సుమారు ధరలు, మీ దగ్గర్లో అడిగి కన్ఫర్మ్ చేసుకోండి."
+   }
+  ],
+  "prices": [
+   {
+    "item": "mango pickle",
+    "region": "India",
+    "unit": "kg",
+    "low": 82,
+    "high": 190
+   }
+  ],
+  "ask": "ఒక కేజీ మామిడికాయ పచ్చడి చేయడానికి నాకు దాదాపు ₹50 ఖర్చవుతుంది. మా ఏరియాలో ఇంకెవరూ పచ్చడి అమ్మరు. ఇది పల్లెటూరు. నేను ఎంతకి అమ్మాలి?"
+ },
+ {
+  "id": "en_kirana_rice_stock",
+  "business": "kirana",
+  "topic": "stock",
+  "language": "en-IN",
+  "before": [
+   {
+    "role": "user",
+    "content": "What does rice sell for?"
+   },
+   {
+    "role": "assistant",
+    "content": "Rice sells for roughly ₹45 to ₹70 per kg. That is roughly what live online prices say, so confirm it locally."
+   }
+  ],
+  "prices": [
+   {
+    "item": "rice",
+    "region": "India",
+    "unit": "kg",
+    "low": 45,
+    "high": 70
+   }
+  ],
+  "ask": "I buy rice at ₹46 a kg and sell at ₹54. About 90 kg goes in a week and my supplier comes every two weeks. How much should I buy?"
+ },
+ {
+  "id": "ta_kirana_credit",
+  "business": "kirana",
+  "topic": "credit",
+  "language": "ta-IN",
+  "before": [],
+  "prices": [],
+  "ask": "ஒரு ஹோட்டல்காரர் மாசம் ₹8,000க்கு சாமான் கடனா கேட்கிறார். எனக்கு அந்த சாமான் ₹7,000 ஆகும். கடன் கொடுக்கலாமா?"
+ },
+ {
+  "id": "te_tailor_price",
+  "business": "tailoring",
+  "topic": "pricing",
+  "language": "te-IN",
+  "before": [
+   {
+    "role": "user",
+    "content": "కుట్టు కూలి ఎంత ఉంటుంది?"
+   },
+   {
+    "role": "assistant",
+    "content": "చుడీదార్ కుట్టు కూలి సుమారు ₹300 నుంచి ₹700 వరకు ఉంటుంది. ఇవి ఇప్పుడే ఆన్‌లైన్‌లో చూసిన సుమారు ధరలు, మీ దగ్గర్లో అడిగి కన్ఫర్మ్ చేసుకోండి."
+   }
+  ],
+  "prices": [
+   {
+    "item": "churidar stitching",
+    "region": "India",
+    "unit": "piece",
+    "low": 300,
+    "high": 700
+   }
+  ],
+  "ask": "ఒక చుడీదార్ కుట్టడానికి నాకు ₹180 ఖర్చు, మూడు గంటలు పడుతుంది. మా వీధిలో ఇంకో టైలర్ ₹450 తీసుకుంటాడు. నేను ఎంత తీసుకోవాలి?"
+ },
+ {
+  "id": "en_tailor_hire",
+  "business": "tailoring",
+  "topic": "hiring",
+  "language": "en-IN",
+  "before": [],
+  "prices": [],
+  "ask": "A second tailor wants ₹14,000 a month. I keep ₹220 on each piece and I turn away some work every week. Should I hire?"
+ },
+ {
+  "id": "ta_dairy_discount",
+  "business": "dairy",
+  "topic": "discount",
+  "language": "ta-IN",
+  "before": [
+   {
+    "role": "user",
+    "content": "பால் விலை என்ன?"
+   },
+   {
+    "role": "assistant",
+    "content": "ஒரு லிட்டர் பால் சுமார் ₹54 முதல் ₹66 வரை இருக்கும். இது இப்போ ஆன்லைனில் பார்த்த தோராயமான விலை, உங்க ஊரில் கேட்டு உறுதி செய்யுங்க."
+   }
+  ],
+  "prices": [
+   {
+    "item": "milk",
+    "region": "India",
+    "unit": "litre",
+    "low": 54,
+    "high": 66
+   }
+  ],
+  "ask": "ஒரு லிட்டர் பால் ₹60க்கு விக்கிறேன், எனக்கு ₹48 ஆகுது. தினமும் 20 லிட்டர் வாங்குற ஒரு கடைக்காரர் தள்ளுபடி கேட்கிறார். எவ்வளவு குறைக்கலாம்?"
+ },
+ {
+  "id": "te_dairy_curd_pack",
+  "business": "dairy",
+  "topic": "pack size",
+  "language": "te-IN",
+  "before": [],
+  "prices": [],
+  "ask": "పెరుగు కేజీకి నాకు ₹55 ఖర్చు. 200 గ్రాముల కప్పు అమ్మాలా, లేక కేజీ ప్యాకెట్ అమ్మాలా? ఎంతకి?"
+ },
+ {
+  "id": "en_repair_location",
+  "business": "repair shop",
+  "topic": "location",
+  "language": "en-IN",
+  "before": [],
+  "prices": [],
+  "ask": "I fix mobile phones and keep about ₹250 on each repair. One shop near the bus stand is ₹9,000 rent, another in a side lane is ₹3,500. Which one should I take?"
+ },
+ {
+  "id": "ta_repair_warranty_price",
+  "business": "repair shop",
+  "topic": "pricing",
+  "language": "ta-IN",
+  "before": [],
+  "prices": [],
+  "ask": "மிக்ஸி ரிப்பேருக்கு பாகம் ₹130 ஆகுது, ஒரு மணி நேரம் வேலை. ஊர்ல வேற ரிப்பேர் கடை இல்ல. எவ்வளவு வாங்கலாம்?"
+ },
+ {
+  "id": "en_farm_tomato_sell",
+  "business": "farm produce",
+  "topic": "where to sell",
+  "language": "en-IN",
+  "before": [
+   {
+    "role": "user",
+    "content": "What is the tomato price?"
+   },
+   {
+    "role": "assistant",
+    "content": "Tomatoes go for roughly ₹15 to ₹30 per kg. That is roughly what live online prices say, so confirm it locally."
+   }
+  ],
+  "prices": [
+   {
+    "item": "tomato",
+    "region": "India",
+    "unit": "kg",
+    "low": 15,
+    "high": 30
+   }
+  ],
+  "ask": "I have 300 kg of tomatoes. The trader offers ₹14 a kg today. At the weekly market I may get ₹22, but the van costs ₹900 and some will spoil. What should I do?"
+ },
+ {
+  "id": "te_farm_chilli_pack",
+  "business": "farm produce",
+  "topic": "pack size",
+  "language": "te-IN",
+  "before": [],
+  "prices": [],
+  "ask": "ఎండు మిర్చి కేజీకి నాకు ₹160 పడుతుంది. 100 గ్రాముల ప్యాకెట్లు చేసి అమ్మాలనుకుంటున్నా, ప్యాకెట్ కవర్‌కి ₹2 ఖర్చు. ఒక్కో ప్యాకెట్ ఎంతకి పెట్టాలి?"
+ },
+ {
+  "id": "ta_teastall_new_item",
+  "business": "tea stall",
+  "topic": "stock",
+  "language": "ta-IN",
+  "before": [],
+  "prices": [],
+  "ask": "டீ கடையில சமோசா வைக்கலாம்னு இருக்கேன். ஒண்ணு ₹7க்கு கிடைக்கும், ₹12க்கு விக்கலாம். தினமும் 80 பேர் வர்றாங்க. எத்தனை வாங்கலாம்?"
+ },
+ {
+  "id": "en_bakery_festival_discount",
+  "business": "bakery",
+  "topic": "discount",
+  "language": "en-IN",
+  "before": [],
+  "prices": [],
+  "ask": "My 1 kg cake costs me ₹280 and I sell it at ₹500. For New Year should I give a discount or keep the price?"
+ },
+ {
+  "id": "te_salon_hire",
+  "business": "salon",
+  "topic": "hiring",
+  "language": "te-IN",
+  "before": [],
+  "prices": [],
+  "ask": "నా సెలూన్‌లో ఒక హెల్పర్ నెలకి ₹11,000 అడుగుతున్నాడు. ఒక్కో కటింగ్‌కి నాకు ₹70 మిగులుతుంది. ఆదివారాలు మాత్రమే రద్దీ ఉంటుంది. పెట్టుకోవాలా?"
+ }
+]
