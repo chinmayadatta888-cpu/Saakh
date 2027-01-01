@@ -27,6 +27,12 @@ def _codes(body):
     return [code for code in found if isinstance(code, str) and _SAFE_CODE.fullmatch(code)]
 
 
+def cause(exc):
+    """A label for logs that keeps a rate limit (429), an overloaded service (503) and a timeout apart."""
+    kind, status, _reason = classify(exc)
+    return {429: "rate_limited", 503: "overloaded"}.get(status, kind) if kind == "busy" else kind
+
+
 def classify(exc):
     """Return (kind, http_status or None, short reason) for any provider exception."""
     if getattr(exc, "kind", None) in KINDS:

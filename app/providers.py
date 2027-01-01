@@ -18,10 +18,10 @@ COOLDOWN_SECONDS = 60
 
 
 class Breaker:
-    """Skips Gemini for a while once it keeps failing, so callers do not wait for it every turn.
+    """Skips a model for a while once it keeps failing, so callers do not wait for it every turn.
 
-    Failures in a row are counted for Gemini as a whole and for each model: when every Gemini
-    model is down all are skipped, and when one is down only that one is.
+    Failures in a row are counted for each provider and for each model: when every Gemini model
+    is down all of them are skipped, and when one is down only that one is.
     """
 
     def __init__(self):
@@ -29,12 +29,16 @@ class Breaker:
         self._failures = {}
         self._resumes_at = {}
 
+    @staticmethod
+    def _keys(model):
+        return model.partition("-")[0], model
+
     def allows(self, model):
-        return all(time.monotonic() >= self._resumes_at.get(key, 0) for key in ("gemini", model))
+        return all(time.monotonic() >= self._resumes_at.get(key, 0) for key in self._keys(model))
 
     def record(self, model, ok):
         with self._lock:
-            for key in ("gemini", model):
+            for key in self._keys(model):
                 if ok:
                     self._failures.pop(key, None)
                     continue
@@ -124,15 +128,9 @@ def _ask(model, payload, on_text=None):
     if not model.startswith("gemini-"):
         return _ask_sarvam(model, payload, on_text=on_text)
     limit = payload["generation_config"]["max_output_tokens"]
-    try:
-        result = gemini.request_interaction(
-            {**payload, "model": model, "generation_config": gemini.generation_config(model, limit)},
-            timeout=config.GEMINI_TIMEOUT_SECONDS)
-    except gemini.GeminiError:
-        breaker.record(model, ok=False)
-        raise
-    breaker.record(model, ok=True)
-    return result
+    return gemini.request_interaction(
+        {**payload, "model": model, "generation_config": gemini.generation_config(model, limit)},
+        timeout=config.GEMINI_TIMEOUT_SECONDS)
 
 
 class Chain:
@@ -151,8 +149,11 @@ class Chain:
             heard.append(model)
             on_text(model, text)
 
-        for index, model in enumerate(config.LLM_CHAIN):
-            if index < self._start or (model.startswith("gemini-") and not breaker.allows(model)):
+        models = list(enumerate(config.LLM_CHAIN))[self._start:]
+        # If everything is paused, trying again is still better than not answering.
+        all_paused = not any(breaker.allows(model) for _, model in models)
+        for index, model in models:
+            if not all_paused and not breaker.allows(model):
                 continue
             started = time.perf_counter()
             try:
@@ -160,12 +161,14 @@ class Chain:
             except live.TurnCancelled:
                 raise
             except Exception as exc:
+                breaker.record(model, ok=False)
                 kind, status, reason = failures.classify(exc)
-                LOG.warning("Model %s failed in %s ms kind=%s http=%s reason=%s", model,
-                            round((time.perf_counter() - started) * 1000), kind, status, reason)
+                LOG.warning("Model %s failed in %s ms cause=%s http=%s reason=%s", model,
+                            round((time.perf_counter() - started) * 1000), failures.cause(exc), status, reason)
                 if heard:
                     break  # Part of the answer may have been spoken, so nobody else can start it again.
                 continue
+            breaker.record(model, ok=True)
             LOG.info("Model %s answered in %s ms", model, round((time.perf_counter() - started) * 1000))
             self._start = index
             return {**result, "model": model}

@@ -49,7 +49,7 @@ If a call misbehaves, check every live service with one tiny call each. It print
 .\venv\Scripts\python.exe -m scripts.check_live
 ```
 
-`LLM_CHAIN` lists the agent's models in order, separated by commas. The default is `gemini-3.5-flash-lite,gemini-3.1-flash-lite,sarvam-105b-conversations`; names must start with `gemini-` or `sarvam-`. A model that fails or takes longer than `GEMINI_TIMEOUT_SECONDS` (5) passes the turn to the next one. After two Gemini failures in a row, Gemini is skipped for 60 seconds. To see which models answer now, add `--models name1,name2 --repeat 3`. The server log and the latency overlay name the model that answered each turn. `SPEECH_TIMEOUT_SECONDS` (15) and `CHAT_FALLBACK_TIMEOUT_SECONDS` (12) bound the rest.
+`LLM_CHAIN` lists the agent's models in order, separated by commas. The default is `sarvam-105b-conversations,gemini-3.5-flash-lite,gemini-3.1-flash-lite`, and a fixed template answers if all of them fail; names must start with `gemini-` or `sarvam-`. A model that fails or takes longer than `GEMINI_TIMEOUT_SECONDS` (5) passes the turn to the next one. After two failures in a row, a provider or model is skipped for 60 seconds. The log line of a failure says `cause=rate_limited` (429), `cause=overloaded` (503) or `cause=timeout`. To see which models answer now, add `--models name1,name2 --repeat 3`. The server log and the latency overlay name the model that answered each turn. `SPEECH_TIMEOUT_SECONDS` (15) and `CHAT_FALLBACK_TIMEOUT_SECONDS` (5, for Sarvam's model) bound the rest.
 
 The call is hands-free. `web/turn.js` decides whose turn it is and holds every threshold in `CONFIG`; `web/audio.js` runs the self-hosted Silero detector in `web/vendor/vad/`. Test the turn logic with `node --test tests/turn.test.js` (pytest runs it too when Node is installed).
 
@@ -111,7 +111,7 @@ Run the full test suite from PowerShell with `.\venv\Scripts\python.exe -m pytes
 
 ## Conversation brain
 
-`BRAIN=agent` is the default. It uses `GEMINI_MODEL=gemini-3.8-flash` and
+`BRAIN=agent` is the default. It uses the models in `LLM_CHAIN` and
 reads `GEMINI_API_KEY` from the runtime environment. Sarvam still handles speech.
 Set `BRAIN=legacy` to restore the previous conversation pipeline.
 Keep keys private and restart the server after changing settings.

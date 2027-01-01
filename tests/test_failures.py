@@ -139,9 +139,52 @@ class ChainTests(unittest.TestCase):
     def test_chain_comes_from_the_environment(self):
         self.assertEqual(config.llm_chain({"LLM_CHAIN": " gemini-b, sarvam-x ,gemini-b"}), ("gemini-b", "sarvam-x"))
         self.assertEqual(config.llm_chain({}), config.DEFAULT_LLM_CHAIN)
-        self.assertEqual(config.llm_chain({"GEMINI_MODEL": "gemini-z"}), ("gemini-z", *config.DEFAULT_LLM_CHAIN[1:]))
+        self.assertEqual(config.DEFAULT_LLM_CHAIN,
+                         ("sarvam-105b-conversations", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"))
         self.assertEqual(config.llm_chain({"LLM_CHAIN": "typo"}), config.DEFAULT_LLM_CHAIN)
-        self.assertGreaterEqual(sum(name.startswith("gemini-") for name in config.DEFAULT_LLM_CHAIN), 2)
+
+    def test_a_failing_first_model_is_skipped_too(self):
+        self.sarvam.side_effect = api_error(503, "overloaded")
+        with patch.object(config, "LLM_CHAIN", ("sarvam-chat", "gemini-one")):
+            for _ in range(3):
+                self.assertEqual(self.turn(), (["gemini-one"], "gemini-one"))
+            self.assertEqual(self.sarvam.call_count, 2)
+            self.now += 61
+            self.sarvam.side_effect = None
+            self.assertEqual(self.turn(), ([], "sarvam-chat"))
+
+    def test_when_everything_is_paused_the_chain_still_tries(self):
+        self.down = {"gemini-one", "gemini-two"}
+        self.sarvam.side_effect = STALL
+        for _ in range(2):
+            with self.assertRaises(gemini.GeminiError):
+                self.turn()
+        self.sarvam.side_effect = None
+        self.assertEqual(self.turn()[1], "sarvam-chat")
+
+    def test_nobody_restarts_an_answer_that_was_partly_heard(self):
+        def broken(_model, _payload, on_text=None):
+            on_text("sarvam-chat", "Ask for an advance. ")
+            raise STALL
+        self.sarvam.side_effect = broken
+        heard = []
+        with patch.object(config, "LLM_CHAIN", ("sarvam-chat", "gemini-one")), \
+                self.assertRaises(gemini.GeminiError):
+            providers.Chain().request(PAYLOAD, lambda *piece: heard.append(piece))
+        self.assertEqual((len(heard), self.asked), (1, []))
+
+    def test_logs_tell_a_rate_limit_an_overload_and_a_timeout_apart(self):
+        for failure, cause in ((api_error(429, "rate_limit_exceeded_error"), "rate_limited http=429"),
+                               (api_error(503, "overloaded"), "overloaded http=503"),
+                               (httpx.ReadTimeout("private detail"), "timeout http=None")):
+            self.sarvam.side_effect = failure
+            with self.subTest(cause=cause), patch.object(config, "LLM_CHAIN", ("sarvam-chat", "gemini-one")), \
+                    patch.object(providers, "breaker", providers.Breaker()), \
+                    self.assertLogs("app.providers", logging.WARNING) as logs:
+                self.turn()
+                self.assertIn(f"cause={cause}", logs.output[0])
+                self.assertNotIn("private detail", logs.output[0])
+                self.assertNotIn("secret", logs.output[0])
 
 
 class TranslationTests(unittest.TestCase):

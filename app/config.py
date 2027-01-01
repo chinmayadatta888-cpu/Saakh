@@ -47,17 +47,13 @@ ADVICE_PLANNER_ENABLED = os.environ.get("ADVICE_PLANNER_ENABLED", "false").strip
 BRAIN = os.environ.get("BRAIN", "agent").strip().casefold()
 if BRAIN not in {"agent", "legacy"}:
     raise ValueError("BRAIN must be agent or legacy.")
-# The Gemini models that answered every scripts.check_live call on 2027-01-02.
-DEFAULT_LLM_CHAIN = ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "sarvam-105b-conversations")
+# Sarvam answers in under a second. These Gemini models answered every scripts.check_live call on 2027-01-02.
+DEFAULT_LLM_CHAIN = ("sarvam-105b-conversations", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite")
 
 
 def llm_chain(environment):
-    """Models to try in order: LLM_CHAIN, or the default with GEMINI_MODEL as its first choice."""
-    raw = environment.get("LLM_CHAIN", "").strip()
-    if raw:
-        names = [name.strip() for name in raw.split(",") if name.strip()]
-    else:
-        names = [environment.get("GEMINI_MODEL", "").strip() or DEFAULT_LLM_CHAIN[0], *DEFAULT_LLM_CHAIN[1:]]
+    """Models to try in order: LLM_CHAIN, or the default."""
+    names = [name.strip() for name in environment.get("LLM_CHAIN", "").split(",") if name.strip()]
     chain = tuple(dict.fromkeys(name for name in names if name.startswith(("gemini-", "sarvam-"))))
     if len(chain) < len(set(names)):
         logging.getLogger(__name__).warning("Ignoring LLM_CHAIN names that are not gemini- or sarvam- models.")
@@ -65,7 +61,7 @@ def llm_chain(environment):
 
 
 LLM_CHAIN = llm_chain(os.environ)
-GEMINI_MODEL = next((name for name in LLM_CHAIN if name.startswith("gemini-")), DEFAULT_LLM_CHAIN[0])
+GEMINI_MODEL = next((name for name in (*LLM_CHAIN, *DEFAULT_LLM_CHAIN) if name.startswith("gemini-")))
 # Conservative paid-tier estimates using ₹100/USD and the published January 2027 rates.
 GEMINI_INPUT_INR_PER_MILLION = 150.0
 GEMINI_OUTPUT_INR_PER_MILLION = 750.0
@@ -108,7 +104,7 @@ def _seconds(name, default):
 
 # A caller is waiting on the line, so a stalled provider must fail while an answer is still useful.
 GEMINI_TIMEOUT_SECONDS = _seconds("GEMINI_TIMEOUT_SECONDS", 5)
-CHAT_FALLBACK_TIMEOUT_SECONDS = _seconds("CHAT_FALLBACK_TIMEOUT_SECONDS", 12)
+CHAT_FALLBACK_TIMEOUT_SECONDS = _seconds("CHAT_FALLBACK_TIMEOUT_SECONDS", 5)
 SPEECH_TIMEOUT_SECONDS = _seconds("SPEECH_TIMEOUT_SECONDS", 15)
 MAX_AUDIO_SECONDS = 30
 MAX_AUDIO_BYTES = 15 * 1024 * 1024

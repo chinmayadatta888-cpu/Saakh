@@ -42,7 +42,7 @@ def check(service, call):
     try:
         value, reason = call()
     except Exception as exc:
-        kind, status, reason = failures.classify(exc)
+        _kind, status, reason = failures.classify(exc)
         report(service, False, status, f"{kind}: {reason}", time.perf_counter() - started)
         return None
     report(service, True, 200, reason, time.perf_counter() - started)
