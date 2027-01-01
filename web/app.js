@@ -11,6 +11,8 @@
   const TAP_KEY = "saakh_tap_to_talk";
   const MIN_RING_MS = 1800;
   const MAX_RING_MS = 4000;
+  const SERVER_TIMEOUT_MS = 30000;  // Longer than the server's own limits for each service.
+  const MIC_SILENCE_MS = 10000;
   const FRAME = { width: 399, height: 836, narrow: 520 };
   const $ = (id) => document.getElementById(id);
 
@@ -204,38 +206,56 @@
 
   /* ---------- API ---------- */
 
-  function localError(body, fallbackKey = "generic_error") {
-    return body && typeof body.text === "string" && body.text.trim() ? body.text : say(fallbackKey);
+  // What the user is told for each failure class. The cause itself is in the server log or console.
+  const FAILURE_TEXT = {
+    server: "error_server", unreachable: "error_service", service: "error_service", busy: "error_service",
+    credits: "error_access", key: "error_access", timeout: "error_timeout", internal: "error_internal",
+  };
+  const failureText = (kind) => say(FAILURE_TEXT[kind] || "error_internal");
+
+  function failure(kind, text = "") {
+    return Object.assign(new Error(text || failureText(kind)), { kind });
+  }
+
+  function bodyText(body, fallbackKey = "error_internal") {
+    return typeof body?.text === "string" && body.text.trim() ? body.text : say(fallbackKey);
+  }
+
+  // Every request goes through here, so "no answer" is never mistaken for a refused request.
+  async function callServer(path, options = {}) {
+    try {
+      return await fetch(path, options);
+    } catch (error) {
+      if (error.name === "AbortError") throw error;
+      console.error(`[Saakh request] ${path} got no answer: ${error.name}: ${error.message}`);
+      throw failure(error.name === "TimeoutError" ? "timeout" : "server");
+    }
   }
 
   async function requestJson(path, body) {
-    const response = await fetch(path, {
+    return readReply(await callServer(path, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Saakh-Language": language },
       body: JSON.stringify(body),
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(localError(data));
-    return data;
+    }));
   }
 
   async function readReply(response) {
     const data = await response.json().catch(() => ({}));
-    if (response.status === 428 || data.needs_consent) {
-      const error = new Error(localError(data, "needs_consent"));
-      error.needsConsent = true;
-      throw error;
-    }
-    if (!response.ok || data.ok === false) throw new Error(localError(data));
-    return data;
+    if (response.ok && data.ok !== false) return data;
+    console.error(`[Saakh request] ${new URL(response.url).pathname} failed: HTTP ${response.status} ${data.kind || ""}`);
+    if (response.status === 428) throw Object.assign(new Error(bodyText(data, "needs_consent")), { needsConsent: true });
+    throw data.kind ? failure(data.kind) : new Error(bodyText(data));
   }
 
-  function friendlyError(error, fallbackKey = "generic_error") {
-    if (["NotAllowedError", "PermissionDeniedError", "SecurityError", "NotFoundError"].includes(error?.name)) {
-      return say("mic_permission");
+  function friendlyError(error) {
+    if (["NotAllowedError", "PermissionDeniedError", "SecurityError"].includes(error?.name)) return say("mic_permission");
+    if (["NotFoundError", "NotReadableError", "OverconstrainedError"].includes(error?.name)) return say("mic_missing");
+    if (error?.name !== "Error") {
+      console.error("[Saakh]", error);
+      return say("error_internal");
     }
-    if (error instanceof TypeError || error?.name === "NetworkError") return say(fallbackKey);
-    return error?.message || say(fallbackKey);
+    return error.message;
   }
 
   /* ---------- consent ---------- */
@@ -256,7 +276,7 @@
       const profile = await requestJson("/api/consent", {
         channel: "browser", browser_token: token(), consent: true, language,
       });
-      if (!profile.accepted || !profile.browser_token) throw new Error(say("generic_error"));
+      if (!profile.accepted || !profile.browser_token) throw failure("internal");
       rememberProfile(profile);
       if ($("phone").dataset.screen === "consent") void startCall();
     } catch (error) {
@@ -272,7 +292,7 @@
       const result = await requestJson("/api/consent", {
         channel: "browser", browser_token: token(), consent: false, language,
       });
-      $("consent-status").textContent = localError(result, "consent_declined");
+      $("consent-status").textContent = bodyText(result, "consent_declined");
     } catch (error) {
       $("consent-status").textContent = friendlyError(error);
     }
@@ -326,7 +346,7 @@
     }
     const state = call?.connected ? call.turn.state : "idle";
     const recording = state === "user_speaking" || state === "interrupted";
-    $("talk-button").hidden = !tapToTalk();
+    $("talk-button").hidden = !(tapToTalk() || (call?.connected && needsTap(call)));
     $("talk-button").textContent = say(recording ? "push_send_stop" : "push_send_button");
     $("talk-button").setAttribute("aria-pressed", String(recording));
     $("talk-button").disabled = !call?.connected || muted || held || state === "finalising";
@@ -337,6 +357,9 @@
     if ($("call-state").textContent !== text) $("call-state").textContent = text;
     renderTimer();
   }
+
+  // Hands-free needs a microphone and the speech detector; without either, a button is the way in.
+  const needsTap = (active) => !active.mic || active.vadFailed;
 
   function renderFallbackSetting() {
     $("tap-to-talk").setAttribute("aria-checked", String(tapToTalk()));
@@ -387,11 +410,14 @@
     let text = "";
     try {
       const form = new FormData();
-      form.append("audio", active.mic.slice(from, to), "saakh-turn.wav");
+      const audio = active.mic.slice(from, to);
+      console.info(`[Saakh request] /api/transcribe audio/wav 16000 Hz, ${audio.size} bytes, ${Math.round(to - from)} ms`);
+      form.append("audio", audio, "saakh-turn.wav");
       form.append("browser_token", token() || "");
       form.append("language", language);
-      const response = await fetch("/api/transcribe", {
-        method: "POST", headers: { "X-Saakh-Language": language }, body: form, signal: controller.signal,
+      const response = await callServer("/api/transcribe", {
+        method: "POST", headers: { "X-Saakh-Language": language }, body: form,
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(SERVER_TIMEOUT_MS)]),
       });
       const data = await readReply(response);
       text = data.transcript;
@@ -426,6 +452,7 @@
         active.reply = null;
         perform(active, active.turn.replyEnded(now()));
       },
+      onFail: () => { if (active.reply === reply) voiceFailed(active, "error_sound"); },
     });
     if (!held) active.reply = reply;
     active.timings.clear();
@@ -433,8 +460,16 @@
     active.heard = { ms: 0, seconds: 0 };
     reply.first = new Promise((resolve) => { reply.answered = resolve; });
     void (async () => {
+      // Restarted by every event, so it measures a stall and not a long answer.
+      let stalled = 0;
+      let finished = false;
+      const watch = () => {
+        window.clearTimeout(stalled);
+        stalled = window.setTimeout(() => reply.controller.abort(new DOMException("", "TimeoutError")), SERVER_TIMEOUT_MS);
+      };
+      watch();
       try {
-        const response = await fetch("/api/converse/stream", {
+        const response = await callServer("/api/converse/stream", {
           method: "POST", headers: { "Content-Type": "application/json", "X-Saakh-Language": language },
           body: JSON.stringify({
             ...payload, browser_token: token() || "", language, session_id: sessionId,
@@ -444,18 +479,22 @@
         });
         if (!response.ok) await readReply(response);
         await readLines(response, (event) => {
+          watch();
           if (event.type === "session") { if (isCurrent(active)) sessionId = event.session_id; reply.answered(); return; }
           if (event.type === "audio") reply.timing.firstAudio ??= now();
-          if (event.type === "error") throw new Error(event.text);
+          if (event.type === "error") throw failure(event.kind);
+          if (event.type === "done") finished = true;
           if (reply.held) reply.events.push(event);
           else showEvent(active, reply, event);
         });
+        if (!finished) throw failure("server");
       } catch (error) {
         if (error.name !== "AbortError") {
           reply.failed = error;
           if (!reply.held) await failReply(active, reply);
         }
       } finally {
+        window.clearTimeout(stalled);
         reply.answered();
       }
     })();
@@ -475,14 +514,23 @@
     if (reply.failed) void failReply(active, reply);
   }
 
+  // Said once per call; after that the replies simply continue as text.
+  function voiceFailed(active, key) {
+    if (!isCurrent(active) || active.voiceFailed) return;
+    active.voiceFailed = true;
+    addError(`${say(key)} ${say("voice_text_only")}`);
+  }
+
   function showEvent(active, reply, event) {
     if (!isCurrent(active) || active.reply !== reply) return;
     if (event.type === "reply") {
       reply.text = event.reply_text;
       addBubble("saakh", event.reply_text);
     } else if (event.type === "audio") reply.player.push(event.audio_b64);
+    else if (event.type === "speech_error") voiceFailed(active, FAILURE_TEXT[event.kind]);
     else if (event.type === "done") {
       renderTurn(event);
+      if (event.turn_debug?.failure_kind) addError(failureText(event.turn_debug.failure_kind));
       reply.player.finish();
     }
   }
@@ -491,7 +539,11 @@
     const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
     let pending = "";
     for (;;) {
-      const { value, done } = await reader.read();
+      const { value, done } = await reader.read().catch((error) => {
+        if (error.name === "AbortError") throw error;
+        console.error(`[Saakh request] the reply stream broke: ${error.name}`);
+        throw failure(error.name === "TimeoutError" ? "timeout" : "server");
+      });
       if (done) return;
       const lines = (pending + value).split("\n");
       pending = lines.pop();
@@ -538,35 +590,22 @@
     const active = {
       connected: false, startedAt: 0, timer: null, muted: false, held: false, stream: null, mic: null,
       turn: window.SaakhTurn.createTurn(), shownState: "", vadName: "", hearing: new Map(), timings: new Map(),
-      heard: { ms: 0, seconds: 0 }, reply: null, greeting: null,
+      heard: { ms: 0, seconds: 0 }, reply: null, greeting: null, vadFailed: false, voiceFailed: false, loudest: 0,
     };
-    active.turn.setManual(tapToTalk());
     call = active;
     $("headphones-hint").hidden = true;
     showScreen("call");
     renderCallControls();
     Audio16k.tones.ring();
     const ringingSince = now();
+    let micProblem = "";
     try {
-      if (!navigator.mediaDevices?.getUserMedia) throw new Error(say("mic_permission"));
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      });
-      if (!isCurrent(active)) { stream.getTracks().forEach((track) => track.stop()); return; }
-      active.stream = stream;
-      const vad = await Audio16k.createVad();
-      if (!isCurrent(active)) return;
-      active.vadName = vad.name;
-      const mic = await Audio16k.openMicrophone(stream, vad, (t, frame) => perform(active, active.turn.frame(t, frame)));
-      if (!isCurrent(active)) { mic.close(); return; }
-      active.mic = mic;
-      applySilence();
+      await openMic(active);
     } catch (error) {
-      if (!isCurrent(active)) return;
-      endCall();
-      $("contact-status").textContent = friendlyError(error, "mic_permission");
-      return;
+      console.error(`[Saakh mic] ${error.name}: ${error.message}`);
+      micProblem = friendlyError(error);
     }
+    if (!isCurrent(active)) return;
 
     // Prepared while it rings, and played only if the caller stays silent.
     if (!sessionId) clearConversation();
@@ -574,16 +613,63 @@
     await Promise.race([active.greeting.first, pause(MAX_RING_MS)]);
     await pause(Math.max(0, MIN_RING_MS - (now() - ringingSince)));
     if (!isCurrent(active)) return;
-    const failure = active.greeting.failed;
-    if (failure && (failure.needsConsent || PUSHBACK_DEMO_REQUESTED)) { await handleFailure(failure); return; }
+    const failed = active.greeting.failed;
+    if (failed?.needsConsent || (failed && PUSHBACK_DEMO_REQUESTED)) { await handleFailure(failed); return; }
+    if (failed) {
+      // Do not pretend to connect a call that nobody is answering.
+      endCall();
+      $("contact-status").textContent = friendlyError(failed);
+      return;
+    }
 
     active.connected = true;
     active.startedAt = Date.now();
-    active.timer = window.setInterval(renderTimer, 500);
+    active.timer = window.setInterval(() => { renderTimer(); checkMic(active); }, 500);
     Audio16k.tones.connected();
     active.turn.connect(now());
+    if (micProblem) addError(micProblem);
+    else if (active.vadFailed) addError(say("vad_failed"));
     renderCallControls();
     void refreshCard();
+  }
+
+  async function openMic(active) {
+    if (!navigator.mediaDevices?.getUserMedia) throw new DOMException("needs localhost or HTTPS", "NotAllowedError");
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+    const stop = () => stream.getTracks().forEach((track) => track.stop());
+    if (!isCurrent(active)) { stop(); return; }
+    const vad = await Audio16k.createVad().catch((error) => {
+      console.error(`[Saakh vad] could not start: ${error.message}`);
+      active.vadFailed = true;
+      return { name: "none", detect: async () => 0 };
+    });
+    let mic;
+    try {
+      mic = await Audio16k.openMicrophone(stream, vad, (t, frame) => {
+        active.loudest = Math.max(active.loudest, frame.rms);
+        perform(active, active.turn.frame(t, frame));
+      });
+    } catch (error) {
+      stop();
+      throw error;
+    }
+    if (!isCurrent(active)) { mic.close(); stop(); return; }
+    Object.assign(active, { stream, mic, vadName: vad.name });
+    console.info(`[Saakh mic] open, detector=${vad.name}`);
+    active.turn.setManual(tapToTalk() || active.vadFailed);
+    applySilence();
+  }
+
+  function checkMic(active) {
+    // Without microphone frames nothing else moves the greeting along.
+    if (!active.mic) perform(active, active.turn.frame(now(), { prob: 0, rms: 0 }));
+    else if (active.loudest < 1e-5 && !active.muted && !active.held && Date.now() - active.startedAt > MIC_SILENCE_MS) {
+      active.loudest = 1;  // Say it once.
+      console.error("[Saakh mic] only digital silence has arrived from the microphone");
+      addError(say("mic_silent"));
+    }
   }
 
   const pause = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
@@ -625,11 +711,24 @@
     if (call?.connected && text) perform(call, call.turn.submit(now(), text));
   }
 
-  // Fallback mode only: first tap starts, second tap sends.
-  function toggleTalk() {
-    if (!call?.connected) return;
-    const stop = call.turn.state === "user_speaking";
-    perform(call, stop ? call.turn.manualStop(now()) : call.turn.manualStart(now()));
+  // Without hands-free: first tap starts, second tap sends. Without a microphone: tries it again.
+  async function toggleTalk() {
+    const active = call;
+    if (!active?.connected) return;
+    if (!active.mic) {
+      try {
+        await openMic(active);
+      } catch (error) {
+        console.error(`[Saakh mic] ${error.name}: ${error.message}`);
+        if (isCurrent(active)) addError(friendlyError(error));
+        return;
+      }
+      if (!isCurrent(active)) return;
+      renderCallControls();
+      if (!tapToTalk() && !active.vadFailed) return;
+    }
+    const stop = active.turn.state === "user_speaking";
+    perform(active, stop ? active.turn.manualStop(now()) : active.turn.manualStart(now()));
   }
 
   /* ---------- conversation on screen ---------- */
@@ -727,7 +826,7 @@
       toast(result.text || say("undo_done"));
       $("undo-button").hidden = true;
     } catch (error) {
-      toast(friendlyError(error, "undo_nothing"));
+      toast(friendlyError(error));
     }
   }
 
@@ -736,9 +835,9 @@
     $("card-preview").hidden = true;
     if (!slug || !token()) { $("card-status").textContent = say("card_not_shared"); return; }
     try {
-      const response = await fetch(`/api/card/${encodeURIComponent(slug)}`, { headers: { "X-Saakh-Language": language } });
+      const response = await callServer(`/api/card/${encodeURIComponent(slug)}`, { headers: { "X-Saakh-Language": language } });
       const card = await response.json();
-      if (!response.ok) throw new Error(say("generic_error"));
+      if (!response.ok) throw failure("internal");
       const shared = Boolean(card.shared);
       $("card-share-enable").hidden = shared;
       $("card-share-disable").hidden = !shared;
@@ -774,7 +873,7 @@
         channel: "browser", browser_token: token(),
         pin: $("new-pin").value, current_pin: $("current-pin").value || null,
       });
-      $("pin-status").textContent = response.text || say("generic_error");
+      $("pin-status").textContent = bodyText(response);
       $("pin-form").reset();
     } catch (error) {
       $("pin-status").textContent = friendlyError(error);
@@ -794,7 +893,7 @@
       clearConversation();
       $("delete-form").reset();
       showScreen("contact");
-      $("contact-status").textContent = response.text || say("generic_error");
+      $("contact-status").textContent = bodyText(response);
     } catch (error) {
       $("delete-status").textContent = friendlyError(error);
     }
@@ -899,7 +998,7 @@
       "call-keypad": () => toast(say("demo_app_toast")),
       "call-speaker": () => toast(say("demo_app_toast")),
       "call-end": endCall,
-      "talk-button": toggleTalk,
+      "talk-button": () => { void toggleTalk(); },
       "tap-to-talk": () => {
         localStorage.setItem(TAP_KEY, tapToTalk() ? "0" : "1");
         renderFallbackSetting();

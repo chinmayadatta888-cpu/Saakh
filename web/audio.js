@@ -79,22 +79,9 @@ window.SaakhAudio = (() => {
     };
   }
 
-  // Used only if Silero cannot load: loudness against an adaptive noise floor.
-  function createEnergyVad() {
-    let floor = 0.003;
-    return async (_frame, rms) => {
-      floor += (rms - floor) * (rms < floor ? 0.2 : 0.005);
-      return rms > Math.max(0.008, floor * 3) ? 0.9 : 0.05;
-    };
-  }
-
+  // Rejects when Silero cannot start; the call then offers tap-to-talk.
   async function createVad() {
-    try {
-      return { name: "silero", detect: await createSilero() };
-    } catch (error) {
-      console.warn("[Saakh vad] Silero did not load; using the energy detector.", error?.message);
-      return { name: "energy", detect: createEnergyVad() };
-    }
+    return { name: "silero", detect: await createSilero() };
   }
 
   // Opens the microphone stream as frames and keeps recent audio for slicing.
@@ -150,7 +137,7 @@ window.SaakhAudio = (() => {
   }
 
   // Plays one reply as its sentences arrive, without gaps, and can fade out at once.
-  function createReplyPlayer({ onStart, onEnd }) {
+  function createReplyPlayer({ onStart, onEnd, onFail }) {
     const context = output();
     const gain = context.createGain();
     gain.connect(context.destination);
@@ -165,13 +152,20 @@ window.SaakhAudio = (() => {
       if (!stopped && complete && !sources.size) { stopped = true; onEnd(); }
     };
 
+    // Browsers keep sound suspended until the page is tapped. Waiting for ever would be silence.
+    async function audible() {
+      if (context.state === "running") return true;
+      await Promise.race([context.resume(), new Promise((resolve) => window.setTimeout(resolve, 1000))]);
+      return context.state === "running";
+    }
+
     return {
       push(encoded) {
-        const raw = atob(encoded);
-        const bytes = new Uint8Array(raw.length);
-        for (let index = 0; index < raw.length; index += 1) bytes[index] = raw.charCodeAt(index);
         chain = chain.then(async () => {
+          if (stopped) return;
+          const bytes = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0));
           const buffer = await context.decodeAudioData(bytes.buffer);
+          if (!(await audible())) throw new Error(`audio_output_${context.state}`);
           if (stopped) return;
           const source = context.createBufferSource();
           source.buffer = buffer;
@@ -182,7 +176,7 @@ window.SaakhAudio = (() => {
           sources.add(source);
           source.onended = () => { sources.delete(source); maybeEnd(); };
           if (!started) { started = true; onStart(context.outputLatency || context.baseLatency || 0); }
-        }).catch((error) => console.error("[Saakh playback]", error));
+        }).catch((error) => { console.error("[Saakh playback]", error); onFail(); });
       },
       // No more sentences will come.
       finish() { chain = chain.then(() => { complete = true; maybeEnd(); }); },

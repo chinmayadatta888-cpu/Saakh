@@ -107,7 +107,7 @@ class WebServeTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(self.get(path).status_code, 200)
         audio = self.get("/web/audio.js").text
-        for required in ("encodeMono16kWav", "createVad", "openMicrophone", "createReplyPlayer"):
+        for required in ("encodeMono16kWav", "createVad", "audioWorklet", "openMicrophone", "createReplyPlayer"):
             self.assertIn(required, audio)
         script = self.get("/web/app.js").text
         self.assertIn("/api/converse/stream", script)

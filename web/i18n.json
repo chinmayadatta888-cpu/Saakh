@@ -45,7 +45,6 @@
     "rewrite_native": "தமிழில் நேரடியாக உருவாக்கப்பட்டது; சரிபார்க்கப்பட்டது",
     "rewrite_fallback": "மொழி மாற்றம்: உள்ளூர் வார்ப்புரு",
     "mic_permission": "மைக்கை அனுமதிக்கவில்லை. உலாவி தள அமைப்புகளில் மைக்கை அனுமதித்து மீண்டும் முயற்சிக்கவும்.",
-    "generic_error": "கோரிக்கையை முடிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
     "settings_heading": "தனியுரிமை அமைப்புகள்",
     "current_pin": "தற்போதைய PIN; ஏற்கனவே PIN வைத்திருந்தால் மட்டும்",
     "new_pin": "புதிய நான்கு இலக்க PIN",
@@ -130,7 +129,17 @@
     "confirm_ok": "தொடர்",
     "cancel": "ரத்து செய்",
     "tap_to_talk_setting": "மாற்று முறை: பேச தட்டவும்",
-    "headphones_hint": "சாக்கின் குரல் மைக்கில் கேட்கிறது. ஹெட்ஃபோன் பயன்படுத்தினால் நன்றாக இருக்கும்."
+    "headphones_hint": "சாக்கின் குரல் மைக்கில் கேட்கிறது. ஹெட்ஃபோன் பயன்படுத்தினால் நன்றாக இருக்கும்.",
+    "error_server": "சாக்கின் சர்வர் பதிலளிக்கவில்லை. அது இயங்குகிறதா என்று பார்த்து மீண்டும் அழைக்கவும்.",
+    "error_service": "தேவையான ஒரு சேவை இப்போது கிடைக்கவில்லை. சிறிது நேரம் கழித்து முயற்சிக்கவும்.",
+    "error_access": "சேவையின் கிரெடிட் அல்லது கீயில் சிக்கல் உள்ளது. கணக்கைச் சரிபார்க்கவும்.",
+    "error_timeout": "பதில் வர அதிக நேரம் ஆனது. மீண்டும் சொல்லுங்கள்.",
+    "error_internal": "சாக்கில் ஒரு பிழை ஏற்பட்டது. விவரம் சர்வர் பதிவில் உள்ளது.",
+    "error_sound": "உலாவி ஒலியை இயக்கவில்லை.",
+    "voice_text_only": "இப்போதைக்குப் பதில்களை இங்கே படிக்கலாம்.",
+    "mic_missing": "வேலை செய்யும் மைக் கிடைக்கவில்லை. மைக்கை இணைக்கவும் அல்லது அதைப் பயன்படுத்தும் மற்ற செயலியை மூடவும்.",
+    "mic_silent": "மைக்கிலிருந்து எந்த ஒலியும் வரவில்லை. சரியான மைக் தேர்வாகியுள்ளதா என்று பார்க்கவும்.",
+    "vad_failed": "தானாகக் கேட்பது தொடங்கவில்லை. பேச பொத்தானைத் தட்டவும்."
   },
   "te-IN": {
     "ai_disclosure": "నేను సాఖ్, ఒక కృత్రిమ మేధస్సు సహాయకుడిని.",
@@ -178,7 +187,6 @@
     "rewrite_native": "తెలుగులో నేరుగా రూపొందింది; తనిఖీ అయింది",
     "rewrite_fallback": "భాషా మార్పు: స్థానిక నమూనా",
     "mic_permission": "మైక్ అనుమతి లేదు. బ్రౌజర్ సైట్ సెట్టింగుల్లో మైక్‌ను అనుమతించి మళ్లీ ప్రయత్నించండి.",
-    "generic_error": "అభ్యర్థనను పూర్తి చేయలేకపోయాం. మళ్లీ ప్రయత్నించండి.",
     "settings_heading": "గోప్యతా సెట్టింగులు",
     "current_pin": "ప్రస్తుత PIN; ఇప్పటికే PIN ఉంటే మాత్రమే",
     "new_pin": "కొత్త నాలుగు అంకెల PIN",
@@ -263,7 +271,17 @@
     "confirm_ok": "కొనసాగించు",
     "cancel": "రద్దు చేయి",
     "tap_to_talk_setting": "ప్రత్యామ్నాయ పద్ధతి: నొక్కి మాట్లాడండి",
-    "headphones_hint": "సాఖ్ గొంతు మైక్‌లో వినిపిస్తోంది. హెడ్‌ఫోన్స్ వాడితే బాగుంటుంది."
+    "headphones_hint": "సాఖ్ గొంతు మైక్‌లో వినిపిస్తోంది. హెడ్‌ఫోన్స్ వాడితే బాగుంటుంది.",
+    "error_server": "సాఖ్ సర్వర్ స్పందించడం లేదు. అది నడుస్తోందో లేదో చూసి మళ్లీ కాల్ చేయండి.",
+    "error_service": "అవసరమైన ఒక సేవ ఇప్పుడు అందుబాటులో లేదు. కాసేపటి తర్వాత ప్రయత్నించండి.",
+    "error_access": "సేవ క్రెడిట్లు లేదా కీతో సమస్య ఉంది. ఖాతాను చూడండి.",
+    "error_timeout": "సమాధానం రావడానికి చాలా సమయం పట్టింది. మళ్లీ చెప్పండి.",
+    "error_internal": "సాఖ్‌లో ఒక లోపం వచ్చింది. వివరాలు సర్వర్ లాగ్‌లో ఉన్నాయి.",
+    "error_sound": "బ్రౌజర్ శబ్దాన్ని ప్లే చేయలేదు.",
+    "voice_text_only": "ప్రస్తుతానికి సమాధానాలను ఇక్కడ చదవండి.",
+    "mic_missing": "పనిచేసే మైక్ కనబడలేదు. మైక్ కనెక్ట్ చేయండి లేదా దాన్ని వాడుతున్న వేరే యాప్‌ను మూసేయండి.",
+    "mic_silent": "మైక్ నుంచి ఏ శబ్దమూ రావడం లేదు. సరైన మైక్ ఎంచుకున్నారో లేదో చూడండి.",
+    "vad_failed": "ఆటోమేటిక్‌గా వినడం మొదలు కాలేదు. మాట్లాడటానికి బటన్ నొక్కండి."
   },
   "en-IN": {
     "ai_disclosure": "I am Saakh, an AI assistant.",
@@ -311,7 +329,6 @@
     "rewrite_native": "Native reply verified",
     "rewrite_fallback": "Rewrite: offline template",
     "mic_permission": "Microphone access was denied. Allow the microphone in this site's browser settings, then try again.",
-    "generic_error": "I could not complete that request. Please try again.",
     "settings_heading": "Privacy settings",
     "current_pin": "Current PIN; only if you already have one",
     "new_pin": "New four-digit PIN",
@@ -396,6 +413,16 @@
     "confirm_ok": "Continue",
     "cancel": "Cancel",
     "tap_to_talk_setting": "Fallback: tap to talk",
-    "headphones_hint": "The microphone is picking up Saakh's voice. Headphones will help."
+    "headphones_hint": "The microphone is picking up Saakh's voice. Headphones will help.",
+    "error_server": "Saakh's server is not answering. Check that it is running, then call again.",
+    "error_service": "A service Saakh needs is not available right now. Try again in a little while.",
+    "error_access": "There is a problem with the service credits or key. Check the account.",
+    "error_timeout": "The answer took too long. Please say that again.",
+    "error_internal": "Something broke inside Saakh. The details are in the server log.",
+    "error_sound": "The browser did not play the sound.",
+    "voice_text_only": "For now, read the replies here.",
+    "mic_missing": "No working microphone was found. Connect one, or close another app that is using it.",
+    "mic_silent": "No sound is coming from the microphone. Check that the right one is selected.",
+    "vad_failed": "Automatic listening could not start. Tap the button to talk."
   }
 }
