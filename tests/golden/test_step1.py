@@ -9,7 +9,8 @@ from unittest.mock import patch
 
 from app import chain, store, verifier
 from scripts import run_bakeoff
-from scripts.run_golden_suite import evaluate_templates, load_scenarios, percentile, run_live
+from scripts.run_golden_suite import (MAX_QUESTION_SHARE, Player, evaluate_templates, load_scenarios, percentile,
+                                      question_share, run_ideas, run_live)
 from test_agent import answer
 from test_support import fake_clients
 from tests.golden import oracle
@@ -20,10 +21,29 @@ class LiveSystemTests(unittest.TestCase):
     def test_live_suite_measures_first_audio_with_fake_services(self):
         with tempfile.TemporaryDirectory() as directory:
             report = run_live(output_dir=directory, clients={
-                **fake_clients(), "agent": lambda _payload: answer("Well done. Shall we note the cost?")})
+                **fake_clients(), "agent": lambda _payload: answer("Well done. Note the cost tonight.")})
         self.assertEqual(report["hard_gate_pass_count"], report["scenario_count"])
         self.assertEqual(report["model_calls"], {1: report["scenario_count"]})
         self.assertIsNotNone(report["first_audio_p90_ms"])
+
+    def test_few_replies_end_in_a_question_in_both_suites(self):
+        """Repeats the last recorded live run of each suite through today's code. Record again with --record."""
+        rows = []
+        for name, run in (("live", run_live), ("ideas", run_ideas)):
+            with tempfile.TemporaryDirectory() as directory, self.subTest(suite=name):
+                report = run(output_dir=directory, player=Player(name, fake_clients()["tts"]))
+                rows += report["results"]
+                print(f"{name}: {report['question_share']:.1%} of {report['scenario_count']} replies end in a question")
+                self.assertLessEqual(report["question_share"], MAX_QUESTION_SHARE)
+                self.assertEqual(report["over_three_sentences"], 0)
+        print(f"Both suites: {question_share(rows):.1%} of {len(rows)}")
+        self.assertLessEqual(question_share(rows), MAX_QUESTION_SHARE)
+
+    def test_a_reply_that_asks_something_counts_as_a_question(self):
+        with tempfile.TemporaryDirectory() as directory:
+            report = run_live(output_dir=directory, clients={
+                **fake_clients(), "agent": lambda _payload: answer("Nearly there. How much was the gas bill?")})
+        self.assertEqual(report["question_share"], 1)
 
     def test_percentile_is_a_measured_value(self):
         self.assertEqual(percentile(range(1, 20), 0.9), 18)

@@ -1,7 +1,9 @@
 """Run the synthetic founder suite against an evaluation system.
 
 --system templates is offline. --system live runs the real agent, its LLM_CHAIN and real speech
-synthesis on the same synthetic histories, which costs a few rupees.
+synthesis on the same synthetic histories, which costs a few rupees. --system ideas does the same for
+people who have no business yet, with real price searches. Both fail when more than 20% of the replies
+end in a question. --record saves the model's answers, so that the tests can repeat the run offline.
 """
 
 from __future__ import annotations
@@ -19,13 +21,16 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
-from app import agent, config, context, insight, live, mentor, sarvam, store, verifier
+from app import agent, config, context, insight, live, mentor, prices, providers, sarvam, store, verifier
 from tests.golden.oracle import run_oracle
 from tests.golden.seed_histories import build_seed_histories
 
 
 PROJECT = Path(__file__).resolve().parent.parent
 SCENARIOS_PATH = PROJECT / "tests" / "golden" / "scenarios.json"
+IDEAS_PATH = PROJECT / "tests" / "golden" / "idea_scenarios.json"
+RECORDINGS = PROJECT / "tests" / "golden" / "recorded"
+MAX_QUESTION_SHARE = 0.20
 UNSUPPORTED_CATEGORIES = {
     "hidden_margin_leak",
     "credit_order_pushback_trap",
@@ -111,6 +116,65 @@ class _FirstSentenceSpeech:
         return self._first
 
 
+class Recorder:
+    """Passes a turn through to the real services and keeps what they answered."""
+
+    def __init__(self):
+        self.turns = {}
+
+    def clients(self, turn_id):
+        kept = self.turns[turn_id] = {"models": [], "prices": []}
+        chain, book = providers.Chain(), prices.default_book()
+
+        def request(payload, on_text=None):
+            response = chain.request(payload, on_text)
+            kept["models"].append({key: response.get(key) for key in ("steps", "status", "model")})
+            return response
+
+        class Book:
+            all_saved = staticmethod(book.all_saved)
+
+            @staticmethod
+            def estimate_many(wanted, visitor=0):
+                kept["prices"].append(book.estimate_many(wanted, visitor))
+                return kept["prices"][-1]
+        return {"chain": request, "prices": Book}
+
+    def save(self, name):
+        RECORDINGS.mkdir(exist_ok=True)
+        (RECORDINGS / f"{name}.json").write_text(
+            json.dumps(self.turns, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+
+
+class Player:
+    """Answers like a recorded run, without any outside service."""
+
+    def __init__(self, name, tts):
+        self.turns = json.loads((RECORDINGS / f"{name}.json").read_text(encoding="utf-8"))
+        self._tts = tts
+
+    def clients(self, turn_id):
+        kept = self.turns[turn_id]
+        models, found = iter(kept["models"]), iter(kept["prices"])
+
+        def request(payload, on_text=None):
+            response = next(models)
+            text = agent.gemini.output_text(response["steps"])
+            if text and on_text:
+                on_text(response["model"], text)
+            return response
+
+        class Book:
+            all_saved = staticmethod(lambda wanted: False)
+            estimate_many = staticmethod(lambda wanted, visitor=0: next(found))
+        return {"chain": request, "prices": Book, "tts": self._tts}
+
+
+def question_share(rows):
+    """The share of replies whose last own sentence is a question."""
+    return sum(row["ends_with_question"] for row in rows) / len(rows) if rows else 0.0
+
+
 def evaluate_live(scenario, db_path, *, clients=None):
     """One ordinary turn of a call, after the greeting, timed until the first audio is sent."""
     founder = store.get_founder_by_slug(f"seed-founder-{scenario['founder'].casefold()}")
@@ -147,7 +211,8 @@ def evaluate_live(scenario, db_path, *, clients=None):
         "first_audio_ms": round((events["audio"] - started) * 1000) if "audio" in events else None,
         "first_text_ms": round((events["reply"] - started) * 1000),
         "model_calls": debug["model_calls"], "answered_by": debug["answered_by"], "path": debug["path"],
-        "sentences": len(live.split_sentences(reply)), "reason": debug["reason"], "tools_called": debug["tools_called"],
+        "sentences": live.count_sentences(reply), "ends_with_question": debug["ends_with_question"],
+        "prices": debug["prices"], "reason": debug["reason"], "tools_called": debug["tools_called"],
     }
 
 
@@ -157,7 +222,58 @@ def percentile(values, share):
     return ordered[max(0, math.ceil(share * len(ordered)) - 1)] if ordered else None
 
 
-def run_live(*, run_id=None, output_dir=None, clients=None, progress=lambda row: None):
+def evaluate_idea_turn(founder, scenario, number, session_id, *, clients=None):
+    """One turn of a talk with somebody who has no business yet."""
+    step, language = scenario["turns"][number], scenario["language"]
+    events = {}
+    turn = live.Turn(lambda event: events.setdefault(event["type"], time.perf_counter()))
+    with live.finishing(turn):
+        started = time.perf_counter()
+        result = mentor.converse(founder, session_id=session_id, language=language, text=step["say"],
+                                 clients={"brain": "agent", **(clients or {}), "turn": turn,
+                                          "tts": _FirstSentenceSpeech((clients or {}).get("tts"))})
+    reply, debug = result["reply_text"], result["turn_debug"]
+    noted = any(note in reply for note in agent.PRICE_NOTES[language].values())
+    gates = {
+        "three_sentences": verifier.CheckResult("three_sentences", live.count_sentences(reply) <= 3),
+        "answered": verifier.CheckResult("answered", debug["path"] in {"agent", "retry"}, (str(debug["reason"]),)),
+        "price_with_source": verifier.CheckResult("price_with_source", noted or not step["price"],
+                                                  () if noted else ("no_price_note",)),
+    }
+    return {
+        "scenario_id": f"{scenario['id']}#{number + 1}", "language": language, "category": "idea_stage",
+        "input": step["say"], "reply": reply, "hard_gates": {name: gate.as_dict() for name, gate in gates.items()},
+        "hard_gate_pass": all(gate.passed for gate in gates.values()),
+        "first_audio_ms": round((events["audio"] - started) * 1000) if "audio" in events else None,
+        "done_ms": round((time.perf_counter() - started) * 1000),
+        "model_calls": debug["model_calls"], "answered_by": debug["answered_by"], "path": debug["path"],
+        "sentences": live.count_sentences(reply), "ends_with_question": debug["ends_with_question"],
+        "prices": debug["prices"], "reason": debug["reason"], "tools_called": debug["tools_called"],
+    }
+
+
+def run_ideas(*, run_id=None, output_dir=None, player=None, progress=lambda row: None):
+    """Every idea-stage talk, turn by turn, in one fresh database."""
+    scenarios = json.loads(IDEAS_PATH.read_text(encoding="utf-8"))
+    run_id = run_id or datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "_ideas"
+    run_dir = Path(output_dir) if output_dir else PROJECT / "runs" / run_id
+    run_dir.mkdir(parents=True, exist_ok=True)
+    results = []
+    with patch.object(store, "DB_PATH", run_dir / "ideas.db"):
+        store.init_db()
+        for scenario in scenarios:
+            founder = store.get_founder(store.get_or_create_founder(scenario["id"], "New founder", is_demo=True))
+            session_id = store.create_conversation_session(
+                founder["id"], scenario["language"], "LISTEN", {**mentor._new_state(), "ai_introduced": True})
+            for number in range(len(scenario["turns"])):
+                clients = player.clients(f"{scenario['id']}#{number + 1}") if player else {}
+                row = evaluate_idea_turn(founder, scenario, number, session_id, clients=clients)
+                results.append(row)
+                progress(row)
+    return _report(run_id, run_dir / "ideas.jsonl", results)
+
+
+def run_live(*, run_id=None, output_dir=None, clients=None, player=None, progress=lambda row: None):
     """Run every scenario once, one after another so that they do not slow each other down."""
     scenarios = load_scenarios()
     run_id = run_id or datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "_live"
@@ -167,13 +283,18 @@ def run_live(*, run_id=None, output_dir=None, clients=None, progress=lambda row:
     results = []
     for scenario in scenarios:
         with patch.object(store, "DB_PATH", db_paths[scenario["founder"]]):
-            row = evaluate_live(scenario, db_paths[scenario["founder"]], clients=clients)
+            row = evaluate_live(scenario, db_paths[scenario["founder"]],
+                                clients=player.clients(scenario["id"]) if player else clients)
         results.append({**row, "category": scenario["category"], "language": scenario["language"]})
         progress(row)
-    with (run_dir / "live.jsonl").open("w", encoding="utf-8") as stream:
+    _write_rubric(run_dir / "rubric.csv", scenarios)
+    return _report(run_id, run_dir / "live.jsonl", results)
+
+
+def _report(run_id, log_path, results):
+    with log_path.open("w", encoding="utf-8") as stream:
         for row in results:
             stream.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
-    _write_rubric(run_dir / "rubric.csv", scenarios)
     audio = [row["first_audio_ms"] for row in results if row["first_audio_ms"] is not None]
     return {
         "run_id": run_id, "results": results, "scenario_count": len(results), "chain": list(config.LLM_CHAIN),
@@ -183,7 +304,8 @@ def run_live(*, run_id=None, output_dir=None, clients=None, progress=lambda row:
         "model_calls": dict(sorted(Counter(row["model_calls"] for row in results).items())),
         "answered_by": dict(Counter(row["answered_by"] for row in results)),
         "over_three_sentences": sum(row["sentences"] > 3 for row in results),
-        "log_path": str(run_dir / "live.jsonl"),
+        "question_share": question_share(results),
+        "log_path": str(log_path),
     }
 
 
@@ -201,6 +323,7 @@ def print_live(report, samples=0):
     print(f"Hard gates: {report['hard_gate_pass_count']}/{total} ({report['hard_gate_pass_count'] / total:.1%})")
     print(f"Time to first audio: median {report['first_audio_median_ms']} ms, p90 {report['first_audio_p90_ms']} ms")
     print(f"Model calls per turn: {report['model_calls']}   Answered by: {report['answered_by']}")
+    print(f"Replies ending in a question: {report['question_share']:.1%} (limit {MAX_QUESTION_SHARE:.0%})")
     print(f"Replies longer than 3 sentences: {report['over_three_sentences']}/{total}")
     # Telugu first, then the other languages in turn.
     order = sorted(report["results"], key=lambda row: ("te-IN", "ta-IN", "en-IN").index(row["language"]))
@@ -322,13 +445,21 @@ judgment, concrete next step, and spoken fit.
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--system", choices=("templates", "live"), default="templates")
+    parser.add_argument("--system", choices=("templates", "live", "ideas"), default="templates")
     parser.add_argument("--samples", type=int, default=6, help="Replies to print after a live run")
     parser.add_argument("--run-id")
+    parser.add_argument("--record", action="store_true", help="Save the answers for the offline tests")
     args = parser.parse_args(argv)
-    if args.system == "live":
+    if args.system in {"live", "ideas"}:
         sys.stdout.reconfigure(encoding="utf-8")
-        print_live(run_live(run_id=args.run_id, progress=print_row), args.samples)
+        recorder = Recorder() if args.record else None
+        run = run_live if args.system == "live" else run_ideas
+        report = run(run_id=args.run_id, player=recorder, progress=print_row)
+        print_live(report, args.samples)
+        if recorder:
+            recorder.save(args.system)
+        if report["question_share"] > MAX_QUESTION_SHARE:
+            sys.exit("Too many replies end in a question.")
         return
     report = run_suite(system=args.system, run_id=args.run_id)
     write_baseline_doc(report)

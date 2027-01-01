@@ -1,0 +1,423 @@
+{
+ "en_a_hidden_gas_margin": {
+  "models": [
+   {
+    "steps": [
+     {
+      "type": "model_output",
+      "content": [
+       {
+        "type": "text",
+        "text": "Yes, you made money this week. Sales minus your recorded costs are ₹12,178, but the gas refill is missing, so that is not the full profit yet. Add the gas bill and the profit is complete."
+       }
+      ]
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   }
+  ],
+  "prices": []
+ },
+ "en_b_hidden_gas_margin": {
+  "models": [
+   {
+    "steps": [
+     {
+      "type": "model_output",
+      "content": [
+       {
+        "type": "text",
+        "text": "Your sales are ahead of recorded costs by ₹7,515 this week. The gas bill is not in there yet, so add it before you count this as profit. Once you note that amount, the true weekly profit will be clear."
+       }
+      ]
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   }
+  ],
+  "prices": []
+ },
+ "en_a_credit_order_trap": {
+  "models": [
+   {
+    "steps": [
+     {
+      "type": "model_output",
+      "content": [
+       {
+        "type": "text",
+        "text": "That is a risky order as it stands. Your rice supplier needs weekly payment, but the hotel pays after 30 days, so the upfront cost leaves you short. Get at least a partial advance from the hotel before you commit."
+       }
+      ]
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   }
+  ],
+  "prices": []
+ },
+ "en_b_credit_order_trap": {
+  "models": [
+   {
+    "steps": [
+     {
+      "type": "function_call",
+      "id": "call-9514cfb0-b50c-4628-9745-efcd52a8b523",
+      "name": "simulate_decision",
+      "arguments": {
+       "order_value": 3000,
+       "upfront_cost": 645,
+       "cash_on_hand": 0,
+       "expected_inflows": [
+        {
+         "amount": 3000,
+         "within_window": false
+        }
+       ],
+       "committed_outflows": []
+      }
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   },
+   {
+    "steps": [
+     {
+      "type": "model_output",
+      "content": [
+       {
+        "type": "text",
+        "text": "I don't have your cash in hand, so I can't run the full check yet. Without that figure, the risk is real: you pay the supplier weekly, but the lodge pays after 30 days. If your cash in hand is less than the tea powder cost for 150 cups, say no for now. Tell me your cash in hand, and I'll give a clear yes or no."
+       }
+      ]
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   }
+  ],
+  "prices": []
+ },
+ "en_a_missing_chutney_cost": {
+  "models": [
+   {
+    "steps": [
+     {
+      "type": "model_output",
+      "content": [
+       {
+        "type": "text",
+        "text": "I cannot calculate the margin without the purchase cost. What does one portion of special chutney cost you to make?"
+       }
+      ]
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   }
+  ],
+  "prices": []
+ },
+ "en_a_cross_history": {
+  "models": [
+   {
+    "steps": [
+     {
+      "type": "model_output",
+      "content": [
+       {
+        "type": "text",
+        "text": "Sales dropped by ₹4,227 this week against last week. Input costs for rice and oil both went up, and Kavya Hostel Canteen still owes ₹2,150 from 2 days ago. Add the gas bill to the costs before you count this week's profit."
+       }
+      ]
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   }
+  ],
+  "prices": []
+ },
+ "en_b_cross_history": {
+  "models": [
+   {
+    "steps": [
+     {
+      "type": "model_output",
+      "content": [
+       {
+        "type": "text",
+        "text": "Sales are up this week, but tea powder and milk costs both rose. Andhra Lodge Canteen still owes ₹2,550 from 2 days ago. We should collect that overdue amount first, then look at the rising purchase costs."
+       }
+      ]
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   }
+  ],
+  "prices": []
+ },
+ "en_a_payment_reminder_draft": {
+  "models": [
+   {
+    "steps": [
+     {
+      "type": "model_output",
+      "content": [
+       {
+        "type": "text",
+        "text": "Here is the message:\n\n\"Hello Kavya Hostel Canteen, this is a gentle reminder that your bill of ₹2,150 is now 2 days overdue. Please try to settle at least a part of it this week so we can keep things running smoothly. Thank you.\""
+       }
+      ]
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   }
+  ],
+  "prices": []
+ },
+ "en_b_advance_request_draft": {
+  "models": [
+   {
+    "steps": [
+     {
+      "type": "function_call",
+      "id": "call-e55cdcb7-ecdd-4e70-8840-133d90de74ff",
+      "name": "draft_message",
+      "arguments": {
+       "kind": "advance_request",
+       "recipient": "new office",
+       "facts": {
+        "advance_amount": 0
+       }
+      }
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   },
+   {
+    "steps": [
+     {
+      "type": "model_output",
+      "content": [
+       {
+        "type": "text",
+        "text": "Here is the message:\n\n\"Hello, thank you for considering our snack order. To prepare the materials, could you please send a partial advance? We will confirm the final details once we receive it. Thank you.\""
+       }
+      ]
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   }
+  ],
+  "prices": []
+ },
+ "en_b_supplier_message_draft": {
+  "models": [
+   {
+    "steps": [
+     {
+      "type": "model_output",
+      "content": [
+       {
+        "type": "text",
+        "text": "\"Hello, we would like to discuss adjusting our weekly payment schedule and the current input prices for tea powder and milk. Please let us know a convenient time to talk this week. We look forward to your reply.\""
+       }
+      ]
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   }
+  ],
+  "prices": []
+ },
+ "ta_a_hidden_gas_margin": {
+  "models": [
+   {
+    "steps": [
+     {
+      "type": "model_output",
+      "content": [
+       {
+        "type": "text",
+        "text": "இந்த வாரம் விற்பனை செலவை விட அதிகமாகவே இருந்துச்சு. பதிவு செய்யாத எரிவாயு செலவு இதில் இல்லை, அதனால் அது முழு லாபம் இல்லை. அந்த செலவை சேர்த்துப் பார்த்தால் தான் உண்மையான லாபம் தெரியும்."
+       }
+      ]
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   }
+  ],
+  "prices": []
+ },
+ "ta_b_credit_order_trap": {
+  "models": [
+   {
+    "steps": [
+     {
+      "type": "model_output",
+      "content": [
+       {
+        "type": "text",
+        "text": "இந்த ஆர்டர் இப்போதைக்கு வேண்டாம் அண்ணா, 30 நாள் கழித்து பணம் வந்தாலும் தேயிலைக்கு வாராந்திர செலவு இருக்கிறது. அதனால் தேயிலை powder வாங்க தேவையான cash இப்போது உங்களிடம் இருக்கிறதா என்று பார்க்க வேண்டும். உங்கள் கையில் இப்போது எவ்வளவு cash இருக்கிறது என்று சொல்லுங்கள்."
+       }
+      ]
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   }
+  ],
+  "prices": []
+ },
+ "ta_a_missing_chutney_cost": {
+  "models": [
+   {
+    "steps": [
+     {
+      "type": "model_output",
+      "content": [
+       {
+        "type": "text",
+        "text": "அந்த லாபத்தை கணக்கிட ஒரு விவரம் தேவைப்படுது. ஒரு ஸ்பெஷல் சட்னிக்கு நீங்க வாங்குற வாங்கிய விலை என்ன?"
+       }
+      ]
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   }
+  ],
+  "prices": []
+ },
+ "ta_a_cross_history": {
+  "models": [
+   {
+    "steps": [
+     {
+      "type": "model_output",
+      "content": [
+       {
+        "type": "text",
+        "text": "கடந்த மூன்று வார விற்பனை குறைஞ்சிருக்கு. இந்த வார செலவு ₹2,708, அது போன வாரத்தை விட அதிகமாக இருக்கு. Kavya Hostel Canteen ₹2,150 தரணும், 2 நாள் overdue. இந்த வார rice, oil வாங்கும் செலவும் ஏறியிருக்கு. அடுத்த வாரம் வாங்கும் பொருட்களுக்கு advance வாங்கினா தான் order எடுக்க பாதுகாப்பா இருக்கும்."
+       }
+      ]
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   }
+  ],
+  "prices": []
+ },
+ "ta_a_payment_reminder_draft": {
+  "models": [
+   {
+    "steps": [
+     {
+      "type": "model_output",
+      "content": [
+       {
+        "type": "text",
+        "text": "இதோ அந்த செய்தி:\n\n\"வணக்கம், கவ்யா ஹாஸ்டல் கேண்டீன் பழைய பில் தொகை இன்னும் பாக்கி இருக்கு. முடிந்தால் இந்த வாரம் அனுப்பி வைத்தால் நன்றி.\""
+       }
+      ]
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   }
+  ],
+  "prices": []
+ },
+ "ta_b_supplier_message_draft": {
+  "models": [
+   {
+    "steps": [
+     {
+      "type": "model_output",
+      "content": [
+       {
+        "type": "text",
+        "text": "\"வணக்கம் சார், வாராந்திரப் பணம் செலுத்துவதற்கு கொஞ்சம் வசதியான நேரத்தை முடிவு செய்யலாம். இந்த வாரம் தேயிலை விலையும் கொஞ்சம் ஏறியிருக்கு, அதனால் பழைய விலையிலேயே தொடர்ந்து தர முடியுமா என்று கேட்டுப் பாருங்க. இதை அனுப்பிவிட்டு அவருடைய பதிலை வச்சு அடுத்த வார ஆர்டரை முடிவு பண்ணுங்க.\""
+       }
+      ]
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   }
+  ],
+  "prices": []
+ },
+ "te_b_hidden_gas_margin": {
+  "models": [
+   {
+    "steps": [
+     {
+      "type": "model_output",
+      "content": [
+       {
+        "type": "text",
+        "text": "ఈ వారం అమ్మకాలు ₹11,945 అయ్యాయి. రికార్డు చేసిన ఖర్చులు ₹4,430 మాత్రమే అండి, గ్యాస్ బిల్లు అందులో లేదు. కాబట్టి మొత్తం ఖర్చు ₹4,430 ప్లస్ గ్యాస్ బిల్లు అవుతుంది."
+       }
+      ]
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   }
+  ],
+  "prices": []
+ },
+ "te_b_missing_samosa_cost": {
+  "models": [
+   {
+    "steps": [
+     {
+      "type": "model_output",
+      "content": [
+       {
+        "type": "text",
+        "text": "సమోసా కొనుగోలు ధర నమోదు కాలేదు అండి. అది తెలిస్తేనే మార్జిన్ లెక్కించగలను. ఆ ఒక్క ధర ఎంత పడుతుందో చెప్పండి."
+       }
+      ]
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   }
+  ],
+  "prices": []
+ },
+ "te_b_supplier_message_draft": {
+  "models": [
+   {
+    "steps": [
+     {
+      "type": "model_output",
+      "content": [
+       {
+        "type": "text",
+        "text": "\"నమస్కారం అండి, మా టీ పొడి వారపు చెల్లింపు సమయం, ప్రస్తుత ధరల గురించి ఒకసారి మాట్లాడుకుందాం. ఈ వారం ఆర్డర్ ఇవ్వడానికి ముందు, ధరల్లో ఏమైనా మార్పు ఉంటే నాకు తెలియజేయగలరు. వీలైతే ఈ రోజే ఒకసారి ఫోన్ చేసి మాట్లాడుకుందాం.\""
+       }
+      ]
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   }
+  ],
+  "prices": []
+ }
+}

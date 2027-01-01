@@ -1,0 +1,730 @@
+{
+ "en_buffalo_five_lakhs#1": {
+  "models": [
+   {
+    "steps": [
+     {
+      "type": "function_call",
+      "id": "call-6762a1d5-f640-4840-84b6-f085786f103e",
+      "name": "estimate_price",
+      "arguments": {
+       "item": "buffalo",
+       "unit": "animal",
+       "region": "India"
+      }
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   },
+   {
+    "steps": [
+     {
+      "type": "model_output",
+      "content": [
+       {
+        "type": "text",
+        "text": "A buffalo costs roughly ₹60,000 to ₹1,50,000. Start with 1 animal this week, because feed and care will need the rest of your budget."
+       }
+      ]
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   }
+  ],
+  "prices": [
+   [
+    {
+     "status": "ok",
+     "missing_fields": [],
+     "item": "buffalo",
+     "region": "India",
+     "unit": "animal",
+     "low": 60000.0,
+     "median": 92000.0,
+     "high": 150000.0,
+     "basis": "web_search",
+     "as_of": "2027-01-02",
+     "source_urls": [
+      "https://timesofagriculture.in/top-buffalo-breeds-in-india",
+      "https://krishihimalaya.com/murrah-buffalo-price-india-vs-nepal-2026",
+      "https://m.indiamart.com/impcat/nili-ravi-buffalo.html",
+      "https://www.instagram.com/popular/jafrabadi-buffalo-price",
+      "https://pfionline.com/indian-buffalo-meat-exports"
+     ]
+    }
+   ]
+  ]
+ },
+ "en_buffalo_five_lakhs#2": {
+  "models": [
+   {
+    "steps": [
+     {
+      "type": "function_call",
+      "id": "call-81f7750b-0442-481f-82a3-a08624bf87a0",
+      "name": "estimate_cost",
+      "arguments": {
+       "items": [
+        {
+         "item": "buffalo",
+         "unit": "animal",
+         "region": "India"
+        }
+       ],
+       "budget": 500000
+      }
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   },
+   {
+    "steps": [
+     {
+      "type": "model_output",
+      "content": [
+       {
+        "type": "text",
+        "text": "Your 5 lakhs buys roughly 3 to 8 buffaloes. Begin with 2 this week, because the rest is needed for feed and care. That leaves about ₹2,00,000 after that."
+       }
+      ]
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   }
+  ],
+  "prices": [
+   [
+    {
+     "status": "ok",
+     "missing_fields": [],
+     "item": "buffalo",
+     "region": "India",
+     "unit": "animal",
+     "low": 60000.0,
+     "median": 92000.0,
+     "high": 150000.0,
+     "basis": "cache",
+     "as_of": "2027-01-02",
+     "source_urls": [
+      "https://timesofagriculture.in/top-buffalo-breeds-in-india",
+      "https://krishihimalaya.com/murrah-buffalo-price-india-vs-nepal-2026",
+      "https://m.indiamart.com/impcat/nili-ravi-buffalo.html",
+      "https://www.instagram.com/popular/jafrabadi-buffalo-price",
+      "https://pfionline.com/indian-buffalo-meat-exports"
+     ]
+    }
+   ]
+  ]
+ },
+ "te_buffalo_five_lakhs#1": {
+  "models": [
+   {
+    "steps": [
+     {
+      "type": "model_output",
+      "content": [
+       {
+        "type": "text",
+        "text": "గేదెల ధర సుమారుగా ₹40,000 నుంచి ₹70,000 వరకు ఉంటుంది అండి. మీ దగ్గర ఉన్న బడ్జెట్‌తో ఎన్ని వస్తాయో లెక్కేస్తాను. ఈ వారం దగ్గర్లోని మార్కెట్‌కి వెళ్లి ఒక్కో గేదె బరువు, ఆరోగ్యం చూసి కొనడం మొదలుపెట్టండి."
+       }
+      ]
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   },
+   {
+    "steps": [
+     {
+      "type": "function_call",
+      "id": "call-113b248c-8458-43a7-afcb-a60bf14b6b80",
+      "name": "estimate_price",
+      "arguments": {
+       "item": "buffalo",
+       "unit": "animal",
+       "farm_produce": false
+      }
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   },
+   {
+    "steps": [
+     {
+      "type": "model_output",
+      "content": [
+       {
+        "type": "text",
+        "text": "గేదెల ధర సుమారుగా ₹60,000 నుంచి ₹1,50,000 వరకు ఉంటుంది అండి. మీ దగ్గర ఎంత బడ్జెట్ ఉందో చెప్పండి, దానితో ఎన్ని వస్తాయో చూద్దాం. ఈ వారం దగ్గర్లోని మార్కెట్‌కి వెళ్లి ఒక్కో గేదె బరువు, ఆరోగ్యం చూసి కొనడం మొదలుపెట్టండి."
+       }
+      ]
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   }
+  ],
+  "prices": [
+   [
+    {
+     "status": "ok",
+     "missing_fields": [],
+     "item": "buffalo",
+     "region": "India",
+     "unit": "animal",
+     "low": 60000.0,
+     "median": 92000.0,
+     "high": 150000.0,
+     "basis": "cache",
+     "as_of": "2027-01-02",
+     "source_urls": [
+      "https://timesofagriculture.in/top-buffalo-breeds-in-india",
+      "https://krishihimalaya.com/murrah-buffalo-price-india-vs-nepal-2026",
+      "https://m.indiamart.com/impcat/nili-ravi-buffalo.html",
+      "https://www.instagram.com/popular/jafrabadi-buffalo-price",
+      "https://pfionline.com/indian-buffalo-meat-exports"
+     ]
+    }
+   ]
+  ]
+ },
+ "te_buffalo_five_lakhs#2": {
+  "models": [
+   {
+    "steps": [
+     {
+      "type": "function_call",
+      "id": "call-62557d8a-5ad9-4525-9474-619c32954299",
+      "name": "estimate_cost",
+      "arguments": {
+       "items": [
+        {
+         "item": "buffalo",
+         "unit": "animal",
+         "region": "India"
+        }
+       ],
+       "budget": 500000
+      }
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   },
+   {
+    "steps": [
+     {
+      "type": "model_output",
+      "content": [
+       {
+        "type": "text",
+        "text": "5 లక్షలతో 3 నుంచి 8 గేదెలు వస్తాయి అండి. ముందుగా 2 గేదెలతో మొదలుపెట్టండి, మిగతా డబ్బు దాణా, మందులకి సరిపోతుంది. ఈ వారం దగ్గర్లోని మార్కెట్‌కి వెళ్లి గేదెల పరిస్థితి చూసి తీసుకోండి."
+       }
+      ]
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   }
+  ],
+  "prices": [
+   [
+    {
+     "status": "ok",
+     "missing_fields": [],
+     "item": "buffalo",
+     "region": "India",
+     "unit": "animal",
+     "low": 60000.0,
+     "median": 92000.0,
+     "high": 150000.0,
+     "basis": "cache",
+     "as_of": "2027-01-02",
+     "source_urls": [
+      "https://timesofagriculture.in/top-buffalo-breeds-in-india",
+      "https://krishihimalaya.com/murrah-buffalo-price-india-vs-nepal-2026",
+      "https://m.indiamart.com/impcat/nili-ravi-buffalo.html",
+      "https://www.instagram.com/popular/jafrabadi-buffalo-price",
+      "https://pfionline.com/indian-buffalo-meat-exports"
+     ]
+    }
+   ]
+  ]
+ },
+ "en_one_acre_budget#1": {
+  "models": [
+   {
+    "steps": [
+     {
+      "type": "function_call",
+      "id": "call-74b8e3b6-ac40-4a01-bbef-49a86250917d",
+      "name": "estimate_cost",
+      "arguments": {
+       "items": [
+        {
+         "item": "tomato farming cost",
+         "unit": "acre",
+         "farm_produce": true,
+         "region": "India"
+        }
+       ],
+       "budget": 200000
+      }
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   },
+   {
+    "steps": [
+     {
+      "type": "model_output",
+      "content": [
+       {
+        "type": "text",
+        "text": "Tomatoes on your acre will cost roughly ₹28,000 to ₹70,000. Start with 2 or 3 of them, because the rest is needed for seeds and labour. This week, visit the nearest mandi to check which vegetable is selling fastest."
+       }
+      ]
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   }
+  ],
+  "prices": [
+   [
+    {
+     "status": "ok",
+     "missing_fields": [],
+     "item": "tomato farming cost",
+     "region": "India",
+     "unit": "acre",
+     "low": 28000.0,
+     "median": 44000.0,
+     "high": 70000.0,
+     "basis": "web_search",
+     "as_of": "2027-01-02",
+     "source_urls": [
+      "https://cropscultivation.com/tomato-farming-profit-india-rs-1-lakh-per-acre",
+      "https://agropotli.com/tomato-farming-in-india-complete-guide-2026"
+     ]
+    }
+   ]
+  ]
+ },
+ "te_one_acre_budget#1": {
+  "models": [
+   {
+    "steps": [
+     {
+      "type": "function_call",
+      "id": "call-7f59d448-4ccb-4bd6-bcac-0280edfefca7",
+      "name": "estimate_cost",
+      "arguments": {
+       "items": [
+        {
+         "item": "tomato farming cost",
+         "unit": "acre",
+         "farm_produce": true,
+         "region": "India"
+        }
+       ],
+       "budget": 200000
+      }
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   },
+   {
+    "steps": [
+     {
+      "type": "model_output",
+      "content": [
+       {
+        "type": "text",
+        "text": "మీ 2 లక్షల బడ్జెట్‌లో ఎకరానికి సుమారు ₹28,000 నుంచి ₹70,000 వరకు ఖర్చు అవుతుంది. ఈ వారం దగ్గర్లోని మార్కెట్‌కి వెళ్లి ఏ కూరగాయ ఎక్కువ అమ్ముడవుతుందో చూడండి, అందులోంచి ఒక 5 లేదా 6 మొక్కలతో మొదలుపెట్టండి, మిగతా డబ్బుకు విత్తనాలు, ఎరువులు లాంటి రన్నింగ్ ఖర్చులు ఉంటాయి."
+       }
+      ]
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   },
+   {
+    "steps": [
+     {
+      "type": "model_output",
+      "content": [
+       {
+        "type": "text",
+        "text": "మిగతా డబ్బు విత్తనాలు, ఎరువులు లాంటి రన్నింగ్ ఖర్చుల కోసం ఉంచాలి. ఈ వారం దగ్గర్లోని మార్కెట్‌కి వెళ్లి ఏ కూరగాయ ఎక్కువ అమ్ముడవుతుందో చూసి, ఒక 5 మొక్కలతో మొదలుపెట్టండి."
+       }
+      ]
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   }
+  ],
+  "prices": [
+   [
+    {
+     "status": "ok",
+     "missing_fields": [],
+     "item": "tomato farming cost",
+     "region": "India",
+     "unit": "acre",
+     "low": 28000.0,
+     "median": 44000.0,
+     "high": 70000.0,
+     "basis": "cache",
+     "as_of": "2027-01-02",
+     "source_urls": [
+      "https://cropscultivation.com/tomato-farming-profit-india-rs-1-lakh-per-acre",
+      "https://agropotli.com/tomato-farming-in-india-complete-guide-2026"
+     ]
+    }
+   ]
+  ]
+ },
+ "ta_one_acre_budget#1": {
+  "models": [
+   {
+    "steps": [
+     {
+      "type": "model_output",
+      "content": [
+       {
+        "type": "text",
+        "text": "ஒரு ஏக்கரில் காய்கறிகள் பயிரிடுவது நல்ல தொடக்கம் அண்டி, சுமார் ₹2,00,000-க்கு 5 முதல் 8 பேர் வேலை செய்யக்கூடிய அளவுக்கு ஆரம்பிக்கலாம். இந்த வாரம் அருகிலுள்ள மார்க்கெட்டுக்குச் சென்று எந்த காய்கறி அதிக விலைக்கு விற்பனையாகிறது என்று பாருங்கள். முதலில் 2 ஏக்கர் நிலத்திற்குத் தேவையான விதைகள் மற்றும் உரத்தின் செலவை கணக்கிடுங்கள்."
+       }
+      ]
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   },
+   {
+    "steps": [
+     {
+      "type": "function_call",
+      "id": "call-cb7b5cbc-5079-439c-8db9-27255d49d2c8",
+      "name": "estimate_price",
+      "arguments": {
+       "item": "vegetable farming cost",
+       "unit": "acre",
+       "farm_produce": true
+      }
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   },
+   {
+    "steps": [
+     {
+      "type": "model_output",
+      "content": [
+       {
+        "type": "text",
+        "text": "ஒரு ஏக்கர் காய்கறி விவசாயத்திற்கு சுமார் ₹40,000 முதல் ₹1,40,000 வரை செலவாகும் அண்டி. இந்த ₹2,00,000-க்கு 2 முதல் 5 ஏக்கர் வரை தொடங்கலாம். இந்த வாரம் அருகிலுள்ள மார்க்கெட்டுக்குச் சென்று எந்தப் பயிர் அதிக விலைக்கு விற்பனையாகிறது என்று பாருங்கள்."
+       }
+      ]
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   }
+  ],
+  "prices": [
+   [
+    {
+     "status": "ok",
+     "missing_fields": [],
+     "item": "vegetable farming cost",
+     "region": "India",
+     "unit": "acre",
+     "low": 40000.0,
+     "median": 70000.0,
+     "high": 140000.0,
+     "basis": "web_search",
+     "as_of": "2027-01-02",
+     "source_urls": [
+      "https://www.agrifarming.in/cost-of-cultivation-calculator",
+      "https://www.agrifarming.in/profit-per-acre-of-major-crops-in-india",
+      "https://centralbiotech.in/richest-crop-in-india-which-vegetable-brings-the-biggest-profits"
+     ]
+    }
+   ]
+  ]
+ },
+ "en_pickle_from_home#1": {
+  "models": [
+   {
+    "steps": [
+     {
+      "type": "function_call",
+      "id": "call-47067587-75c2-450c-aece-fab69e948b8c",
+      "name": "estimate_price",
+      "arguments": {
+       "item": "mango pickle",
+       "unit": "500 g",
+       "region": "India"
+      }
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   },
+   {
+    "steps": [
+     {
+      "type": "model_output",
+      "content": [
+       {
+        "type": "text",
+        "text": "500 g jars sell for roughly ₹130 to ₹210. Start with 2 or 3 jars this week and see how your local customers respond."
+       }
+      ]
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   }
+  ],
+  "prices": [
+   [
+    {
+     "status": "ok",
+     "missing_fields": [],
+     "item": "mango pickle",
+     "region": "India",
+     "unit": "500 g",
+     "low": 130.0,
+     "median": 170.0,
+     "high": 210.0,
+     "basis": "web_search",
+     "as_of": "2027-01-02",
+     "source_urls": [
+      "https://www.flipkart.com/tasty-nibbles-tender-mango-500g-pouch-pickle/p/itm165f5e9c92e1c",
+      "https://www.bigbasket.com/pc/snacks-branded-foods/pickles-chutney/lime-mango-pickle"
+     ]
+    }
+   ]
+  ]
+ },
+ "en_pickle_from_home#2": {
+  "models": [
+   {
+    "steps": [
+     {
+      "type": "model_output",
+      "content": [
+       {
+        "type": "text",
+        "text": "You are welcome. Keep those jars ready and test the rate with a few regular customers. Let me know how the first batch goes."
+       }
+      ]
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   }
+  ],
+  "prices": []
+ },
+ "ta_tea_stall_idea#1": {
+  "models": [
+   {
+    "steps": [
+     {
+      "type": "model_output",
+      "content": [
+       {
+        "type": "text",
+        "text": "ஒரு டீ கடை ஆரம்பிக்கிறது நல்ல யோசனை. பால் ஒரு லிட்டர் சுமார் ₹50 லிருந்து ₹60 வரைக்கும் இருக்கும். இந்த வாரமே ஒரு சின்ன கடைக்கு என்னென்ன செலவாகும்னு கணக்கு போட்டுட்டு, அருகிலுள்ள மொத்த வியாபாரிகிட்ட பேசி பாருங்க."
+       }
+      ]
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   },
+   {
+    "steps": [
+     {
+      "type": "function_call",
+      "id": "call-03a1a1db-7ca4-4d80-97a3-6c0193def528",
+      "name": "estimate_price",
+      "arguments": {
+       "item": "பால்",
+       "unit": "litre",
+       "farm_produce": false
+      }
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   },
+   {
+    "steps": [
+     {
+      "type": "model_output",
+      "content": [
+       {
+        "type": "text",
+        "text": "பால் ஒரு லிட்டர் சுமார் ₹95 லிருந்து ₹120 வரைக்கும் இருக்கும். இந்த வாரமே ஒரு சின்ன கடைக்கு என்னென்ன செலவாகும்னு கணக்கு போட்டுட்டு, அருகிலுள்ள மொத்த வியாபாரிகிட்ட பேசி பாருங்க."
+       }
+      ]
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   }
+  ],
+  "prices": [
+   [
+    {
+     "status": "ok",
+     "missing_fields": [],
+     "item": "ப ல",
+     "region": "India",
+     "unit": "litre",
+     "low": 95.0,
+     "median": 110.0,
+     "high": 120.0,
+     "basis": "web_search",
+     "as_of": "2027-01-02",
+     "source_urls": [
+      "https://www.goodreturns.in/news/petrol-price-diesel-price-hiked-or-cut-on-january-1-2027-check-city-wise-fuel-prices-today-friday-1557501.html",
+      "https://visasam.ru/emigration/transport/benzin-v-indii.html"
+     ]
+    }
+   ]
+  ]
+ },
+ "te_tailoring_idea#1": {
+  "models": [
+   {
+    "steps": [
+     {
+      "type": "function_call",
+      "id": "call-101c8cbb-a1fd-4ada-9a10-91b857477550",
+      "name": "estimate_price",
+      "arguments": {
+       "item": "sewing machine",
+       "unit": "machine"
+      }
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   },
+   {
+    "steps": [
+     {
+      "type": "model_output",
+      "content": [
+       {
+        "type": "text",
+        "text": "కుట్టు మిషన్ ధర సుమారు ₹3,500 నుంచి ₹26,000 వరకు ఉంటుంది. ఈ వారం దగ్గర్లోని షాపుకి వెళ్లి కనీసం 2 మిషన్లతో మొదలుపెట్టండి, మిగతాది నడుస్తుంటే కొనొచ్చు."
+       }
+      ]
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   }
+  ],
+  "prices": [
+   [
+    {
+     "status": "ok",
+     "missing_fields": [],
+     "item": "sewing machine",
+     "region": "India",
+     "unit": "machine",
+     "low": 3500.0,
+     "median": 13000.0,
+     "high": 26000.0,
+     "basis": "web_search",
+     "as_of": "2027-01-02",
+     "source_urls": [
+      "https://www.bajajfinserv.in/different-types-of-sewing-machines",
+      "https://www.instagram.com/p/De4eNSfvUou",
+      "https://www.amazon.com/Sewing-Machines-100-200-Products/s?keywords=Sewing+Machines&rh=n%3A12899461%2Cp_36%3A2638329011&c=ts&ts_id=12899461",
+      "https://www.instagram.com/popular/usha-sewing-machine-price-list?hl=en",
+      "https://pricee.com/sewing-machines/sewing-machines-products-price-in-india"
+     ]
+    }
+   ]
+  ]
+ },
+ "en_no_idea_yet#1": {
+  "models": [
+   {
+    "steps": [
+     {
+      "type": "function_call",
+      "id": "call-b7b1c606-7ea9-4f1c-b47e-db4a2bea16d3",
+      "name": "estimate_cost",
+      "arguments": {
+       "items": [
+        {
+         "item": "tea stall",
+         "unit": "month"
+        }
+       ],
+       "budget": 50000
+      }
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   },
+   {
+    "steps": [
+     {
+      "type": "model_output",
+      "content": [
+       {
+        "type": "text",
+        "text": "A tea stall needs roughly ₹22,000 to ₹1,10,000 for the first month. Start with 1 of them, because the rest covers running costs like rent and stock. This week, visit your local market to check stall rent and supplier rates."
+       }
+      ]
+     }
+    ],
+    "status": "completed",
+    "model": "sarvam-105b-conversations"
+   }
+  ],
+  "prices": [
+   [
+    {
+     "status": "ok",
+     "missing_fields": [],
+     "item": "tea stall",
+     "region": "India",
+     "unit": "month",
+     "low": 22000.0,
+     "median": 55000.0,
+     "high": 110000.0,
+     "basis": "web_search",
+     "as_of": "2027-01-02",
+     "source_urls": [
+      "https://indianfoodbusiness.com/how-to-start-a-chai-stall",
+      "https://www.instagram.com/popular/tea-stall-business-profit",
+      "https://startuptalky.com/how-to-start-tea-stall-business-india",
+      "https://inveshares.com/blog/contribution-margin-formula"
+     ]
+    }
+   ]
+  ]
+ }
+}

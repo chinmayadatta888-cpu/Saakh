@@ -1,0 +1,23 @@
+[
+  {"id": "en_buffalo_five_lakhs", "language": "en-IN", "turns": [
+    {"say": "I would like to buy some buffaloes. Can you tell me how much they cost approximately in India?", "price": true},
+    {"say": "I would like to put in 5 lakhs.", "price": true}]},
+  {"id": "te_buffalo_five_lakhs", "language": "te-IN", "turns": [
+    {"say": "నేను కొన్ని గేదెలు కొనాలనుకుంటున్నాను. ఇండియాలో వాటి ధర సుమారుగా ఎంత ఉంటుందో చెప్పగలరా?", "price": true},
+    {"say": "నేను 5 లక్షలు పెట్టాలనుకుంటున్నాను.", "price": true}]},
+  {"id": "en_one_acre_budget", "language": "en-IN", "turns": [
+    {"say": "I have one acre of land and 2 lakhs to spend. What can I start?", "price": true}]},
+  {"id": "te_one_acre_budget", "language": "te-IN", "turns": [
+    {"say": "నాకు ఒక ఎకరం పొలం ఉంది, 2 లక్షలు పెట్టగలను. ఏం మొదలుపెట్టాలి?", "price": true}]},
+  {"id": "ta_one_acre_budget", "language": "ta-IN", "turns": [
+    {"say": "என்கிட்ட ஒரு ஏக்கர் நிலம் இருக்கு, 2 லட்சம் போட முடியும். என்ன தொடங்கலாம்?", "price": true}]},
+  {"id": "en_pickle_from_home", "language": "en-IN", "turns": [
+    {"say": "I want to sell mango pickle from home in 500 g jars. What price do they sell for?", "price": true},
+    {"say": "Thank you, that helps.", "price": false}]},
+  {"id": "ta_tea_stall_idea", "language": "ta-IN", "turns": [
+    {"say": "ஒரு டீ கடை வைக்கணும்னு ஆசை. பால் ஒரு லிட்டர் என்ன விலை இருக்கும்?", "price": true}]},
+  {"id": "te_tailoring_idea", "language": "te-IN", "turns": [
+    {"say": "ఇంట్లో టైలరింగ్ మొదలుపెట్టాలని ఉంది. కుట్టు మిషన్ ధర ఎంత ఉంటుంది?", "price": true}]},
+  {"id": "en_no_idea_yet", "language": "en-IN", "turns": [
+    {"say": "I have 50000 rupees and no idea which business to do. Help me begin.", "price": true}]}
+]
