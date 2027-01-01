@@ -317,13 +317,17 @@
   const now = () => performance.now();
   const tapToTalk = () => localStorage.getItem(TAP_KEY) === "1";
 
+  // Waiting for a tap, or having no microphone, is not listening.
+  const hears = () => call.turn.state !== "idle"
+    && !(call.turn.state === "listening" && (tapToTalk() || needsTap(call)));
+
   function callStatusKey() {
     if (!call?.connected) return "";
     if (call.turn.state === "thinking") return "call_thinking";
     if (call.turn.state === "saakh_speaking") return "call_speaking";
     if (call.held) return "call_on_hold";
     if (call.muted) return "call_muted";
-    return call.turn.state === "idle" ? "call_connected" : "call_listening";
+    return hears() ? "call_listening" : "call_connected";
   }
 
   function renderTimer() {
@@ -350,7 +354,7 @@
     $("talk-button").textContent = say(recording ? "push_send_stop" : "push_send_button");
     $("talk-button").setAttribute("aria-pressed", String(recording));
     $("talk-button").disabled = !call?.connected || muted || held || state === "finalising";
-    $("call-activity").dataset.state = state;
+    $("call-activity").dataset.state = call?.connected && !hears() ? "idle" : state;
     const key = callStatusKey();
     const text = key ? say(key) : "";
     // Only on a change, so screen readers are not told the same thing for every state.
