@@ -382,6 +382,7 @@ class _Voice:
         self._disclose = disclose  # True: introduce Saakh. False: never repeat it. None: text is final.
         self._queue, self._done = queue.Queue(), threading.Event()
         self.sentences = []
+        self._speaking = False
         self.speech = {"characters": 0, "audio_seconds": 0.0, "audio_chunks_returned": 0}
         threading.Thread(target=self._work, daemon=True).start()
 
@@ -395,7 +396,12 @@ class _Voice:
         self.sentences.extend(sentences)
         self._show(model)
         for sentence in sentences:
-            self._queue.put(sentence)
+            self._speak(sentence)
+
+    def _speak(self, sentence):
+        for part in [sentence] if self._speaking else live.opening_clause(sentence):
+            self._queue.put(part)
+        self._speaking = True
 
     def _show(self, model):
         # Each event carries the whole reply so far, so the page only has to replace its text.
@@ -409,13 +415,13 @@ class _Voice:
             disclosure = planner._has_disclosure(sentence, self._language)
             if self._disclose and not disclosure:
                 self.sentences.append(rewriter.DISCLOSURE_TEXT[self._language])
-                self._queue.put(self.sentences[-1])
+                self._speak(self.sentences[-1])
             elif disclosure and not self._disclose:
                 return
             self._disclose = False
         self.sentences.append(sentence)
         self._show(model)
-        self._queue.put(sentence)
+        self._speak(sentence)
 
     def _work(self):
         try:

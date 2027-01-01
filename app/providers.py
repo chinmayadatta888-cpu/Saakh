@@ -6,11 +6,10 @@ number verifier are the same whichever model answers.
 
 import json
 import logging
-import os
 import threading
 import time
 
-from app import config, failures, gemini, live
+from app import config, failures, gemini, live, sarvam
 
 LOG = logging.getLogger(__name__)
 FAILURES_TO_OPEN = 2
@@ -84,8 +83,7 @@ def _chat_messages(payload):
 def _ask_sarvam(model, payload, client=None, on_text=None):
     """Ask Sarvam and collect its stream. `on_text(model, text)` gets each piece as it arrives."""
     if client is None:
-        from sarvamai import SarvamAI
-        client = SarvamAI(api_subscription_key=os.environ["SARVAM_API_KEY"])
+        client = sarvam.client()
     stream = client.chat.completions_v2(
         model=model, messages=_chat_messages(payload), tool_choice="auto", reasoning_effort="none",
         tools=[{"type": "function", "function": {k: v for k, v in tool.items() if k != "type"}}

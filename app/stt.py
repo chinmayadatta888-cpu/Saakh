@@ -2,16 +2,14 @@
 
 import logging
 import math
-import os
 import time
 import wave
 from pathlib import Path
 
 import httpx
-from sarvamai import SarvamAI
 from sarvamai.core.api_error import ApiError
 
-from app import config, failures
+from app import config, failures, sarvam
 from app.i18n import get_language
 
 LOG = logging.getLogger(__name__)
@@ -55,7 +53,7 @@ def transcribe_file(path, mode="codemix", *, language_code="ta-IN", client=None,
     if mode not in ("codemix", "transcribe"):
         raise ValueError("Choose codemix or transcribe mode.")
     if client is None:
-        client = SarvamAI(api_subscription_key=os.environ["SARVAM_API_KEY"])
+        client = sarvam.client()
     audio_seconds = audio_duration_seconds(path)
     started = time.perf_counter()
     try:

@@ -5,14 +5,13 @@ import base64
 import binascii
 import io
 import logging
-import os
 import re
 import time
 import unicodedata
 import wave
 from pathlib import Path
 
-from app import config
+from app import config, sarvam
 from app.i18n import LANGUAGES, get_language
 
 MODEL = "bulbul:v3"
@@ -131,8 +130,7 @@ def synthesize(text, *, language_code="ta-IN", speaker=None, pace=None, client=N
     prepared = format_numbers(text.strip())
     chunks = chunk_text(prepared)
     if client is None:
-        from sarvamai import SarvamAI
-        client = SarvamAI(api_subscription_key=os.environ["SARVAM_API_KEY"])
+        client = sarvam.client()
     started = time.perf_counter()
     audios = []
     for chunk in chunks:

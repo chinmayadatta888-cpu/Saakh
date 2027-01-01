@@ -105,6 +105,18 @@ def split_sentences(text):
     return parts
 
 
+_CLAUSE = re.compile(r"(?<=[,;:])\s+")
+
+
+def opening_clause(sentence):
+    """Split a long first sentence at its first pause, because short text is voiced much sooner."""
+    for pause in _CLAUSE.finditer(sentence):
+        head, rest = sentence[:pause.start()], sentence[pause.end():]
+        if min(len(head), len(rest)) >= MIN_SENTENCE_CHARACTERS:
+            return [head, rest]
+    return [sentence]
+
+
 class SentenceSplitter:
     """Finds complete sentences in text that is still arriving, by the same rules as split_sentences."""
 

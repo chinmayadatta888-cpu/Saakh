@@ -246,6 +246,12 @@ class LiveTests(unittest.TestCase):
         with patch.object(stt, "transcribe_file", side_effect=stt.TranscriptionError("x", status_code=402)):
             self.assertEqual(self.transcribe().status_code, 402)
 
+    def test_a_long_first_sentence_starts_at_its_first_pause(self):
+        self.assertEqual(live.opening_clause("Yes, it was a good week, and sales went up by ₹1,200."),
+                         ["Yes, it was a good week,", "and sales went up by ₹1,200."])
+        for whole in ("Good week!", "It was a good week for the shop today."):
+            self.assertEqual(live.opening_clause(whole), [whole])
+
     def test_sentences_are_found_while_text_arrives(self):
         text = "Hi. That is good news! You need Rs. 500 by Monday. The gap is ₹6,800.50 today. Ok?"
         for size in (1, 3, 7, 200):
