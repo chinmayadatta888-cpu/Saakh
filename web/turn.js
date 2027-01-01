@@ -15,6 +15,7 @@
     preRollMs: 300,           // audio kept from before the start, so the first word is whole
     minSpeechMs: 250,         // shorter sounds are ignored
     maxGapMs: 100,            // dips allowed inside a start-of-speech run
+    shortWordMs: 800,         // a short word this soon before the start ("Wait, ...") is kept too
 
     // End of a turn.
     partialSilenceMs: 500,    // send to STT speculatively
@@ -26,6 +27,7 @@
     // Barge-in.
     bargeInMs: 350,           // sustained speech needed to interrupt
     bargeInProb: 0.75,
+    loudnessHold: 0.6,        // per-frame decay that carries loudness across gaps in a word
     bargeInMinRms: 0.012,     // quietest sound that may interrupt
     bargeInEchoRatio: 2.5,    // how far above the learned echo level speech must be
     bargeInMaxRms: 0.06,      // the echo-based threshold never grows past this on its own
@@ -85,6 +87,7 @@
     let manual = false;
     let last = 0;             // time of the previous frame
     let run = null;           // a possible start of speech: { from, last, ms }
+    let shortWord = null;     // the last run that was too short to count
     let ignoreUntil = 0;
     // Current utterance.
     let from = 0;
@@ -99,6 +102,7 @@
     let playbackStartedAt = 0;
     let playbackEndedAt = -Infinity;
     let echoLevel = 0;
+    let loudness = 0;         // rms with a short hold
     let raise = 1;
     let strikes = 0;
     let thinkingAbout = null; // committed text that has had no reply yet
@@ -114,6 +118,7 @@
       pendingId = null;
       voicedMs = 0;
       run = null;
+      shortWord = null;
       bargedIn = false;
       return actions;
     }
@@ -126,13 +131,15 @@
         run.last = t;
         return run.ms >= needed;
       }
-      if (run && t - run.last > config.maxGapMs) run = null;
+      if (run && t - run.last > config.maxGapMs) { shortWord = run; run = null; }
       return false;
     }
 
     function beginUtterance(t, interrupted) {
       state = interrupted ? "interrupted" : "user_speaking";
-      from = run.from - config.preRollMs;
+      const near = shortWord && run.from - shortWord.last <= config.shortWordMs;
+      from = (near ? shortWord.from : run.from) - config.preRollMs;
+      shortWord = null;
       lastVoice = t;
       voicedMs = run.ms;
       bargedIn = interrupted;
@@ -212,6 +219,7 @@
       if (!connected) return [];
       const dt = Math.min(Math.max(t - last, 0), 100);
       last = t;
+      loudness = Math.max(rms, loudness * config.loudnessHold);
 
       if (opening && t >= graceUntil && !run && (state === "listening" || state === "idle")) {
         opening = false;
@@ -232,7 +240,7 @@
       }
 
       if (state === "thinking") {
-        if (!sustained(t, dt, prob >= config.bargeInProb && rms >= config.bargeInMinRms, config.bargeInMs)) return [];
+        if (!sustained(t, dt, prob >= config.bargeInProb && loudness >= config.bargeInMinRms, config.bargeInMs)) return [];
         if (thinkingAbout === null) {
           // The greeting was requested but never heard, so this is still the opening.
           opening = true;
@@ -244,11 +252,11 @@
 
       if (state === "saakh_speaking") {
         if (t - playbackStartedAt < config.bargeInGuardMs) {
-          echoLevel += (rms - echoLevel) * 0.2;
+          echoLevel += (loudness - echoLevel) * 0.2;
           return [];
         }
-        const loud = prob >= config.bargeInProb && rms >= bargeInThreshold();
-        if (!loud) echoLevel += (rms - echoLevel) * 0.05;
+        const loud = prob >= config.bargeInProb && loudness >= bargeInThreshold();
+        if (!loud) echoLevel += (loudness - echoLevel) * 0.05;
         if (!sustained(t, dt, loud, config.bargeInMs)) return [];
         const actions = interrupt(t);
         beginUtterance(t, true);

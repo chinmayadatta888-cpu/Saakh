@@ -111,6 +111,29 @@ test("barge-in stops playback, cancels the turn and keeps the pre-roll", () => {
   assert.equal(call.all("commit").at(-1).text, "wait, the wedding is on Friday");
 });
 
+test("a short first word before a pause is kept when the interruption is recognized", () => {
+  const call = new Call();
+  call.toReply();
+  const startedAt = call.t;
+  call.feed(SPEECH, 224);
+  call.feed(SILENCE, 448);
+  assert.equal(call.all("stop_playback").length, 0);
+  call.feed(SPEECH, 1000);
+  call.feed(SILENCE, 600);
+  assert.ok(Math.abs(call.all("transcribe").at(-1).from - (startedAt - 300)) <= FRAME);
+});
+
+test("quiet gaps inside words do not delay an interruption", () => {
+  const call = new Call();
+  call.toReply();
+  const startedAt = call.t;
+  while (!call.all("stop_playback").length && call.t < startedAt + 2000) {
+    call.feed(SPEECH, 192);
+    call.feed({ prob: 0.97, rms: 0.004 }, 128);
+  }
+  assert.ok(call.all("stop_playback")[0].t - startedAt <= 350 + FRAME);
+});
+
 test("the interrupted state is visible for one frame", () => {
   const call = new Call();
   call.toReply();
