@@ -19,6 +19,7 @@ def preserved_environment(environment):
             "GEMINI_TIMEOUT_SECONDS", "CHAT_FALLBACK_TIMEOUT_SECONDS", "SPEECH_TIMEOUT_SECONDS",
             "TTS_SPEAKER_TA", "TTS_SPEAKER_TE", "TTS_SPEAKER_EN",
             "TTS_PACE_TA", "TTS_PACE_TE", "TTS_PACE_EN",
+            "TAVILY_API_KEY", "DATA_GOV_IN_API_KEY",
         )
         if environment.get(name)
     }
@@ -115,3 +116,5 @@ def configure_logging():
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
+    # httpx logs full addresses, and data.gov.in takes its key in the address.
+    logging.getLogger("httpx").setLevel(logging.WARNING)

@@ -425,12 +425,47 @@ def save_insight(
         return cursor.lastrowid
 
 
+def save_price_facts(item, region, unit, found_by, facts):
+    with closing(_connect()) as db, db:
+        db.executemany(
+            "INSERT INTO price_facts (item, region, unit, low, high, as_of, source_url, found_by) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            [(item, region, unit, f["low"], f["high"], f["as_of"], f["source_url"], found_by) for f in facts])
+
+
+def latest_price_facts(item, region, unit, since):
+    """The facts of the most recent lookup, or an empty list if it was before `since`."""
+    key = (item, region, unit)
+    with closing(_connect()) as db:
+        return [dict(row) for row in db.execute(
+            "SELECT low, high, as_of, source_url, found_by FROM price_facts "
+            "WHERE item = ? AND region = ? AND unit = ? AND as_of >= ? AND as_of = "
+            "(SELECT MAX(as_of) FROM price_facts WHERE item = ? AND region = ? AND unit = ?) ORDER BY id",
+            (*key, since, *key))]
+
+
+def claim_price_search(visitor, item, *, per_day, per_month):
+    """Count one paid search, unless this visitor or the month has used up its share."""
+    with closing(_connect()) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        day = db.execute("SELECT COUNT(*) FROM price_searches WHERE visitor = ? AND searched_at > "
+                         "datetime('now', '-1 day')", (visitor,)).fetchone()[0]
+        month = db.execute("SELECT COUNT(*) FROM price_searches WHERE searched_at >= "
+                           "datetime('now', 'start of month')").fetchone()[0]
+        if day >= per_day or month >= per_month:
+            return False
+        db.execute("INSERT INTO price_searches (visitor, item) VALUES (?, ?)", (visitor, item))
+        return True
+
+
 def delete_founder(founder_id: int) -> bool:
     """Remove one founder and all related rows in one transaction."""
     with closing(_connect()) as db, db:
         exists = db.execute("SELECT id FROM founders WHERE id = ?", (founder_id,)).fetchone()
         if exists is None:
             return False
+        # The credit still counts for the month, but no longer points to this person.
+        db.execute("UPDATE price_searches SET visitor = 0, item = '' WHERE visitor = ?", (founder_id,))
         db.execute("DELETE FROM open_threads WHERE founder_id = ?", (founder_id,))
         db.execute("DELETE FROM conversation_sessions WHERE founder_id = ?", (founder_id,))
         db.execute("DELETE FROM entries WHERE founder_id = ?", (founder_id,))

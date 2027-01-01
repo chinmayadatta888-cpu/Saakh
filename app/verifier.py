@@ -65,6 +65,8 @@ _PLAIN_CAPITALS = frozenset("""
     saakh whatsapp india indian tamil telugu english hindi sir madam rupee rupees hello hi dear thank thanks
     regards good yes no okay upi gst google pay gpay phonepe paytm monday tuesday wednesday thursday friday
     saturday sunday january february march april may june july august september october november december
+    andhra pradesh telangana karnataka kerala maharashtra gujarat rajasthan punjab haryana bihar odisha bengal
+    hyderabad chennai bengaluru mumbai delhi kolkata murrah
     diwali pongal sankranti ugadi dasara dussehra onam christmas ramzan eid
 """.split())
 _CAPITALISED = re.compile(r"\b[A-Z][a-z]{2,}\b")
@@ -116,7 +118,9 @@ def spelled_amounts(text, known_text):
         for match in pattern.finditer(text):
             beside = re.search(_MONEY + r"\s*$", text[:match.start()], re.I) or re.match(
                 r"\s*" + _MONEY, text[match.end():], re.I)
-            if beside and match.group().casefold() not in known_text.casefold():
+            # After digits, as in "60 వేలు", app.amounts reads the full amount and it is checked as a number.
+            counted = re.search(r"\d\s*$", text[:match.start()])
+            if beside and not counted and match.group().casefold() not in known_text.casefold():
                 found.append(match.group())
     return found
 

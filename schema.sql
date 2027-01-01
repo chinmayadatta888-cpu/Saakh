@@ -118,3 +118,26 @@ CREATE INDEX IF NOT EXISTS idx_product_costs_founder_product
     ON product_costs(founder_id, product, recorded_at);
 CREATE INDEX IF NOT EXISTS idx_business_commitments_founder_due
     ON business_commitments(founder_id, status, due_on);
+
+-- Price facts found online: numbers and links only, never page text. Old rows are kept to compare over time.
+CREATE TABLE IF NOT EXISTS price_facts (
+    id INTEGER PRIMARY KEY,
+    item TEXT NOT NULL,
+    region TEXT NOT NULL,
+    unit TEXT NOT NULL,
+    low REAL NOT NULL CHECK (low > 0),
+    high REAL NOT NULL CHECK (high >= low),
+    as_of TEXT NOT NULL,
+    source_url TEXT NOT NULL,
+    found_by TEXT NOT NULL CHECK (found_by IN ('web_search', 'live_mandi'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_price_facts_item ON price_facts(item, region, unit, as_of);
+
+-- One row per paid search credit, to limit each visitor and the month.
+CREATE TABLE IF NOT EXISTS price_searches (
+    id INTEGER PRIMARY KEY,
+    visitor INTEGER NOT NULL,
+    item TEXT NOT NULL,
+    searched_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
