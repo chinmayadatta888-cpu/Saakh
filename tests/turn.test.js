@@ -21,7 +21,7 @@ class Call {
   }
   hear(text) { this.note(this.turn.transcript(this.t, this.all("transcribe").at(-1).id, text)); }
   all(type) { return this.log.filter((action) => action.type === type); }
-  say(text, ms = 1000) { this.feed(SPEECH, ms); this.feed(SILENCE, 560); this.hear(text); this.feed(SILENCE, 400); }
+  say(text, ms = 1000) { this.feed(SPEECH, ms); this.feed(SILENCE, 860); this.hear(text); this.feed(SILENCE, 500); }
   speakReply(text) { this.note(this.turn.playbackStarted(this.t, text)); }
   // Reaches the point where Saakh is part-way through a reply.
   toReply(text = "Do not accept this order as it is") {
@@ -31,16 +31,16 @@ class Call {
   }
 }
 
-test("normal turn: speculative STT at 500 ms, commit after 800 ms, then back to listening", () => {
+test("normal turn: speculative STT at 800 ms, commit after 1300 ms, then back to listening", () => {
   const call = new Call();
   call.feed(SILENCE, 320);
   const spokeAt = call.t;
   call.feed(SPEECH, 1000);
   const stoppedAt = call.t;
   assert.equal(call.turn.state, "user_speaking");
-  call.feed(SILENCE, 1000);
+  call.feed(SILENCE, 1400);
   const [sent] = call.all("transcribe");
-  assert.ok(sent.t - stoppedAt >= 500 && sent.t - stoppedAt < 500 + 2 * FRAME);
+  assert.ok(sent.t - stoppedAt >= 800 && sent.t - stoppedAt < 800 + 2 * FRAME);
   assert.ok(Math.abs(sent.from - (spokeAt - 300)) <= FRAME, "pre-roll covers the first word");
   assert.equal(call.turn.state, "finalising");
   assert.equal(call.all("commit").length, 0, "waits for the transcript");
@@ -53,26 +53,44 @@ test("normal turn: speculative STT at 500 ms, commit after 800 ms, then back to 
   assert.equal(call.turn.state, "listening");
 });
 
+test("a 900 ms pause never ends the turn, even with the transcript ready; 1300 ms of silence does", () => {
+  const call = new Call();
+  call.feed(SPEECH, 1000);
+  call.feed(SILENCE, 832);
+  call.hear("I sold ten plates.");
+  call.feed(SILENCE, 68);
+  assert.equal(call.all("commit").length, 0);
+  call.feed(SPEECH, 1000);
+  assert.equal(call.turn.state, "user_speaking");
+  const stoppedAt = call.t;
+  call.feed(SILENCE, 860);
+  call.hear("I sold ten plates and two teas.");
+  while (!call.all("commit").length && call.t < stoppedAt + 3000) call.feed(SILENCE, FRAME);
+  const [commit] = call.all("commit");
+  assert.ok(commit.t - stoppedAt >= 1300 && commit.t - stoppedAt < 1300 + FRAME);
+  assert.equal(commit.text, "I sold ten plates and two teas.");
+});
+
 test("a fast transcript still waits for the full end-of-speech silence", () => {
   const call = new Call();
   call.feed(SPEECH, 1000);
   const stoppedAt = call.t;
-  call.feed(SILENCE, 560);
+  call.feed(SILENCE, 860);
   call.hear("I sold ten plates.");
   assert.equal(call.all("commit").length, 0);
-  call.feed(SILENCE, 400);
-  assert.ok(call.all("commit")[0].t - stoppedAt >= 800);
+  call.feed(SILENCE, 500);
+  assert.ok(call.all("commit")[0].t - stoppedAt >= 1300);
 });
 
 test("user pauses then continues: the first request is discarded and the whole utterance is resent", () => {
   const call = new Call();
   call.feed(SPEECH, 1000);
-  call.feed(SILENCE, 600);
+  call.feed(SILENCE, 900);
   const first = call.all("transcribe")[0];
   call.feed(SPEECH, 700);
   assert.equal(call.all("discard")[0].id, first.id);
   assert.deepEqual(call.turn.transcript(call.t, first.id, "stale"), []);
-  call.feed(SILENCE, 900);
+  call.feed(SILENCE, 1400);
   const second = call.all("transcribe")[1];
   assert.equal(second.from, first.from);
   call.hear("I sold ten plates and two teas.");
@@ -83,12 +101,12 @@ test("a transcript that stops mid-thought extends the wait", () => {
   const call = new Call();
   call.feed(SPEECH, 1000);
   const stoppedAt = call.t;
-  call.feed(SILENCE, 560);
+  call.feed(SILENCE, 860);
   call.hear("I can take the order but");
   call.feed(SILENCE, 600);
   assert.equal(call.all("commit").length, 0);
-  call.feed(SILENCE, 500);
-  assert.ok(call.all("commit")[0].t - stoppedAt >= 1500);
+  call.feed(SILENCE, 700);
+  assert.ok(call.all("commit")[0].t - stoppedAt >= 2000);
   assert.ok(endsMidThought("நான் எடுக்கலாம் ஆனால்"));
   assert.ok(endsMidThought("నేను తీసుకుంటాను కానీ"));
   assert.ok(!endsMidThought("should I take it?"));
@@ -104,7 +122,7 @@ test("barge-in stops playback, cancels the turn and keeps the pre-roll", () => {
   assert.ok(stop.fadeMs < 100);
   assert.equal(call.all("cancel_turn").length, 1);
   call.feed(SPEECH, 600);
-  call.feed(SILENCE, 600);
+  call.feed(SILENCE, 900);
   assert.ok(Math.abs(call.all("transcribe").at(-1).from - (startedAt - 300)) <= FRAME);
   call.hear("wait, the wedding is on Friday");
   call.feed(SILENCE, 400);
@@ -119,7 +137,7 @@ test("a short first word before a pause is kept when the interruption is recogni
   call.feed(SILENCE, 448);
   assert.equal(call.all("stop_playback").length, 0);
   call.feed(SPEECH, 1000);
-  call.feed(SILENCE, 600);
+  call.feed(SILENCE, 900);
   assert.ok(Math.abs(call.all("transcribe").at(-1).from - (startedAt - 300)) <= FRAME);
 });
 
@@ -179,9 +197,9 @@ test("a transcript that repeats the reply is dropped; repeats raise the threshol
     call.toReply(reply);
     const before = call.turn.threshold;
     call.feed({ prob: 0.95, rms: 0.5 }, 800);
-    call.feed(SILENCE, 560);
+    call.feed(SILENCE, 860);
     call.hear("accept this order as it is");
-    call.feed(SILENCE, 400);
+    call.feed(SILENCE, 500);
     assert.equal(call.all("drop_echo").length, i + 1);
     assert.equal(call.turn.state, "listening");
     assert.ok(call.turn.threshold > before || i === 2);
@@ -230,7 +248,7 @@ test("mute during speech throws the utterance away; unmute listens again", () =>
 test("mute while a transcript is in flight discards it", () => {
   const call = new Call();
   call.feed(SPEECH, 1000);
-  call.feed(SILENCE, 600);
+  call.feed(SILENCE, 900);
   const { id } = call.all("transcribe")[0];
   call.note(call.turn.setPaused(call.t, true));
   assert.deepEqual(call.all("discard").map((a) => a.id), [id]);
@@ -291,9 +309,9 @@ test("noise while thinking does not lose the question", () => {
   call.say("should I take it");
   call.feed(SPEECH, 500);
   assert.equal(call.all("cancel_turn").length, 1);
-  call.feed(SILENCE, 560);
+  call.feed(SILENCE, 860);
   call.hear("");
-  call.feed(SILENCE, 400);
+  call.feed(SILENCE, 500);
   const again = call.all("commit")[1];
   assert.equal(again.text, "should I take it");
   assert.equal(again.again, true);
@@ -308,9 +326,9 @@ test("a monologue past 25 s is sent in parts and answered once", () => {
   assert.ok(first.to - first.from <= 25000 + FRAME);
   call.hear("first part");
   assert.equal(call.all("commit").length, 0);
-  call.feed(SILENCE, 560);
+  call.feed(SILENCE, 860);
   call.hear("second part");
-  call.feed(SILENCE, 400);
+  call.feed(SILENCE, 500);
   assert.deepEqual(call.all("commit").map((c) => c.text), ["first part second part"]);
 });
 

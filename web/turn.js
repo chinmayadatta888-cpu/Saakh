@@ -18,8 +18,9 @@
     shortWordMs: 800,         // a short word this soon before the start ("Wait, ...") is kept too
 
     // End of a turn.
-    partialSilenceMs: 500,    // send to STT speculatively
-    endSilenceMs: 800,        // the turn is over
+    // People pause to think: raise endSilenceMs if Saakh answers too early, lower it if it feels slow.
+    partialSilenceMs: 800,    // send to STT speculatively; about one STT round trip before the end
+    endSilenceMs: 1300,       // the turn is over
     midThoughtExtraMs: 700,   // added when the transcript stops mid-thought
     maxUtteranceMs: 25000,    // Sarvam REST STT accepts up to 30 s
     maxParts: 4,              // longest monologue, in maxUtteranceMs pieces

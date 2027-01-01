@@ -16,7 +16,7 @@ Open `http://localhost:8000` on the laptop. A phone browser needs HTTPS before i
 - [ ] Allow the microphone. Hear the ring tone, then the connected tone; "calling…" becomes a running timer.
 - [ ] Say nothing: Saakh greets once, about 1.5 seconds after the timer starts.
 - [ ] Call again and speak straight after the connected tone: no greeting. Say only "hello" / "vanakkam" / "namaste": one short introduction.
-- [ ] Talk with no button. Pause for about half a second in mid-sentence, then go on: it stays one turn.
+- [ ] Talk with no button. Pause for just under a second in mid-sentence, then go on: it stays one turn.
 - [ ] Talk over Saakh: the voice stops at once and your first words appear in the caption.
 - [ ] With headphones, then with laptop speakers: Saakh must not interrupt itself. If it does twice, the headphones hint appears.
 - [ ] Turn on "Fallback: tap to talk" on the contact screen: the talk button appears on the call and works. Turn it off again.
