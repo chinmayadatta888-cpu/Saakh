@@ -529,6 +529,7 @@
     if (!isCurrent(active) || active.reply !== reply) return;
     if (event.type === "reply") {
       reply.text = event.reply_text;
+      reply.timing.model = event.answered_by || "greeting";
       addBubble("saakh", event.reply_text);
     } else if (event.type === "audio") reply.player.push(event.audio_b64);
     else if (event.type === "speech_error") voiceFailed(active, FAILURE_TEXT[event.kind]);
@@ -560,7 +561,7 @@
     const since = (value) => (value === undefined ? null : Math.round(value - timing.speechEnd));
     const row = {
       stt_sent: since(timing.sttSent), stt_done: since(timing.sttDone), request_sent: since(timing.sent),
-      first_audio: since(timing.firstAudio), playback: since(timing.playback),
+      first_audio: since(timing.firstAudio), playback: since(timing.playback), model: timing.model,
     };
     console.info(`[Saakh latency] ${JSON.stringify(row)}`);
     latencyRows.push(row);
@@ -570,8 +571,8 @@
   function renderLatency() {
     const columns = ["stt_sent", "stt_done", "request_sent", "first_audio", "playback"];
     const line = (cells) => cells.map((cell) => String(cell ?? "-").padStart(13)).join("");
-    $("latency-overlay").textContent = [`vad=${call?.vadName || "-"}  ms`, line(columns),
-      ...latencyRows.slice(-8).map((row) => line(columns.map((key) => row[key])))].join("\n");
+    $("latency-overlay").textContent = [`vad=${call?.vadName || "-"}  ms`, `${line(columns)}  model`,
+      ...latencyRows.slice(-8).map((row) => `${line(columns.map((key) => row[key]))}  ${row.model || "-"}`)].join("\n");
   }
 
   function applySilence() {
