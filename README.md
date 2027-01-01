@@ -43,6 +43,8 @@ Set-Location D:\saakh
 
 The API runs at `http://127.0.0.1:8000`; interactive endpoint details are at `/docs`. Open `http://localhost:8000` for the on-screen phone: Phone → Saakh → Call. See `docs/phase7_checklist.md` for microphone and browser checks.
 
+The call is hands-free. `web/turn.js` decides whose turn it is and holds every threshold in `CONFIG`; `web/audio.js` runs the self-hosted Silero detector in `web/vendor/vad/`. Test the turn logic with `node --test tests/turn.test.js` (pytest runs it too when Node is installed).
+
 ## Show the synthetic Saakh Card
 
 Seed the repeatable, shared demo card and print the exact card and QR URLs.

@@ -14,7 +14,13 @@ Open `http://localhost:8000` on the laptop. A phone browser needs HTTPS before i
 - [ ] Switch தமிழ், తెలుగు, English at the top right; every string in the phone changes, and the choice survives reload.
 - [ ] Phone → Contacts → Saakh → Call. Without consent, the consent screen appears first; decline creates no profile.
 - [ ] Allow the microphone. Hear the ring tone, then the connected tone; "calling…" becomes a running timer.
-- [ ] Speak after the greeting (hands-free) and also with tap-to-talk; replies stay in the selected language.
+- [ ] Say nothing: Saakh greets once, about 1.5 seconds after the timer starts.
+- [ ] Call again and speak straight after the connected tone: no greeting. Say only "hello" / "vanakkam" / "namaste": one short introduction.
+- [ ] Talk with no button. Pause for about half a second in mid-sentence, then go on: it stays one turn.
+- [ ] Talk over Saakh: the voice stops at once and your first words appear in the caption.
+- [ ] With headphones, then with laptop speakers: Saakh must not interrupt itself. If it does twice, the headphones hint appears.
+- [ ] Turn on "Fallback: tap to talk" on the contact screen: the talk button appears on the call and works. Turn it off again.
+- [ ] Press the ` key on localhost (or open with `?dev=1`): the latency table appears, in ms from the end of your speech.
 - [ ] Mute and Hold each stop listening and show their state; End call plays the ended tone and returns to the contact.
 - [ ] Deny the microphone; the contact screen explains how to allow it.
 - [ ] Privacy & Saakh Card: set a PIN, share and stop sharing the card, delete data.
@@ -23,7 +29,7 @@ Open `http://localhost:8000` on the laptop. A phone browser needs HTTPS before i
 ## Phone browser over HTTPS
 
 - [ ] Below 520 px the frame disappears and the screen fills the viewport.
-- [ ] Microphone, tones, returned audio and the replay button work.
+- [ ] Microphone, tones, and returned audio work.
 - [ ] No real call is placed; the call stays labelled `SIMULATED CALL`.
 
 ## Current boundary
