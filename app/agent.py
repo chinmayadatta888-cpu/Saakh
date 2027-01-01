@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SYSTEM_PROMPT = (ROOT / "docs" / "system_prompt.md").read_text(encoding="utf-8")
 STYLE_EXAMPLES = (ROOT / "docs" / "style_examples.md").read_text(encoding="utf-8")
 MAX_TOOL_ROUNDS = 4
+MAX_SENTENCES = 3
 MAX_PROVIDER_RETRIES = 2
 _TRANSIENT_HTTP = {408, 429, 500, 502, 503, 504}
 
@@ -76,9 +77,9 @@ _HOUSEHOLD = (*[term for terms in planner._HOUSEHOLD_TERMS.values() for term in 
               "family money", "household money", "home savings", "family funds",
               "குடும்பப் பணம்", "வீட்டுப் பணம்", "కుటుంబ డబ్బు", "ఇంటి డబ్బు")
 HOUSEHOLD_REPLY = {
-    "en-IN": "That is your personal money, so I will stay out of it. Shall we look at the shop instead?",
-    "ta-IN": "அது உங்கள் சொந்தப் பணம், அதில் நான் கருத்து சொல்ல மாட்டேன். கடை விஷயத்தைப் பார்ப்போமா?",
-    "te-IN": "అది మీ సొంత డబ్బు, అందులో నేను సలహా ఇవ్వను. షాపు విషయం చూద్దామా?",
+    "en-IN": "That is your personal money, so I will stay out of it. I can help with the shop side of it.",
+    "ta-IN": "அது உங்கள் சொந்தப் பணம், அதில் நான் கருத்து சொல்ல மாட்டேன். கடை விஷயத்தில் உதவுகிறேன்.",
+    "te-IN": "అది మీ సొంత డబ్బు, అందులో నేను సలహా ఇవ్వను. షాపు విషయంలో సహాయం చేస్తాను.",
 }
 
 
@@ -131,6 +132,7 @@ class _Reply:
     def __init__(self, check, emit):
         self._check, self._emit = check, emit
         self.sentences, self.model = [], None
+        self._count, self._asked, self._in_quote = 0, False, False
         self.start_round()
 
     def start_round(self):
@@ -143,7 +145,17 @@ class _Reply:
         for sentence in self._splitter.feed(text):
             self._offer(model, sentence)
 
+    def _fits(self, sentence):
+        """Keep a reply to 3 sentences and 1 question. A message in quotes counts as one sentence."""
+        if self._in_quote:
+            return True
+        if self._count >= MAX_SENTENCES or (live.is_question(sentence) and self._asked):
+            return False
+        return True
+
     def _offer(self, model, sentence):
+        if not self._fits(sentence):
+            return
         if not self.problem:  # Nothing after a wrong sentence can be trusted to make sense.
             self.problem = self._check(sentence)
         if not self.problem:
@@ -159,12 +171,18 @@ class _Reply:
             self.problem = self._check(text) if text else "empty_reply"
             if not self.problem:
                 for sentence in live.split_sentences(text):
-                    self.say(model, sentence)
+                    if self._fits(sentence):
+                        self.say(model, sentence)
         return self.problem or (None if self.sentences else "empty_reply")
 
     def say(self, model, sentence):
         self.sentences.append(sentence)
         self.model = model
+        if not self._in_quote:
+            self._count += 1
+            self._asked = self._asked or live.is_question(sentence)
+        if len(re.findall('["“”]', sentence)) % 2:
+            self._in_quote = not self._in_quote
         if self._emit:
             self._emit(model, sentence)
 
@@ -457,7 +475,7 @@ def run(founder_id, state, user_text, language, *, client=None, meter=None, emit
                 "Ask for confirmation before marking a simulated draft ready."
               + f"\nThis call is in {LANGUAGE_NAMES[language]}. Write every reply in {LANGUAGE_NAMES[language]}, "
                 "whatever language the examples or the records use." + _ADDRESS[language]
-              + " Stop after 3 short sentences.")
+              + " Stop after 3 short sentences. Do not end with a question unless one missing fact blocks any answer.")
     results, extras, calls = [], {}, []
     # A save chip or explicit compound save request remains usable if the model
     # is unavailable. The same guarded tool handles model-initiated saves.

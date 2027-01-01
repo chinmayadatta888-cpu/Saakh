@@ -141,13 +141,26 @@ class AgentTests(TestCase):
         self.assertTrue(6 <= len(replies) <= 8)
         for script in ("[a-z]{3}", "[\u0B80-\u0BFF]", "[\u0C00-\u0C7F]"):
             self.assertGreaterEqual(sum(bool(re.match(rf"\W*{script}", r, re.I)) for r in replies), 2)
+        self.assertEqual(sum(live.is_question(reply) for reply in replies), 1)
         for reply in replies:
             self.assertFalse(agent.numbers(reply), reply)
             self.assertIsNone(agent._problem(reply, set(), ""), reply)
-            self.assertLessEqual(len(live.split_sentences(reply)), 3)
+            self.assertLessEqual(live.count_sentences(reply), 3)
         client = Scripted(answer("Hello."))
         self.run_turn({}, "Hi", client)
         self.assertIn(replies[0], client.requests[0]["system_instruction"])
+
+    def test_replies_are_cut_to_three_sentences_and_one_question(self):
+        for text, expected in (
+            ("First thing here. Second thing here. Third thing here. Fourth thing here.",
+             "First thing here. Second thing here. Third thing here."),
+            ("How much was the gas? How much was the rice? Add both tonight.", "How much was the gas? Add both tonight."),
+            ('Send them this: "Hello to you all. Please pay this week. We need it soon. Thank you very much."',) * 2,
+        ):
+            with self.subTest(text=text):
+                reply, _, _, _ = self.run_turn({}, "Hi", Scripted(answer(text)))
+                self.assertEqual(reply, expected)
+                self.assertLessEqual(live.count_sentences(reply), 3)
 
     def test_wrong_facts_are_rejected_in_every_language(self):
         question = "I have ₹500 and ₹3,000 is due."

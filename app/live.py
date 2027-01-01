@@ -105,6 +105,16 @@ def split_sentences(text):
     return parts
 
 
+def is_question(text):
+    """True when the speaker asks the listener something. A question inside a quoted message does not count."""
+    return text.rstrip().endswith("?")
+
+
+def count_sentences(text):
+    """Sentences as a listener counts them: a message in quotes is one."""
+    return len(split_sentences(re.sub('["“][^"”]*["”]?', "quoted message", text)))
+
+
 _CLAUSE = re.compile(r"(?<=[,;:])\s+")
 
 
