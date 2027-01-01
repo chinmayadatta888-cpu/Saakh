@@ -22,7 +22,8 @@ Open `http://localhost:8000` on the laptop. A phone browser needs HTTPS before i
 - [ ] Turn on "Fallback: tap to talk" on the contact screen: the talk button appears on the call and works. Turn it off again.
 - [ ] Press the ` key on localhost (or open with `?dev=1`): the latency table appears, in ms from the end of your speech.
 - [ ] Mute and Hold each stop listening and show their state; End call plays the ended tone and returns to the contact.
-- [ ] Deny the microphone; the contact screen explains how to allow it.
+- [ ] Deny the microphone: the call says so, Saakh still greets, and the tap button appears. Allow it and tap: the button goes away.
+- [ ] Stop the server with the page still open and call: the call ends with "Saakh's server is not answering".
 - [ ] Privacy & Saakh Card: set a PIN, share and stop sharing the card, delete data.
 - [ ] `/?demo=pushback`: Phone → Saakh → Open offline demo shows the synthetic story.
 

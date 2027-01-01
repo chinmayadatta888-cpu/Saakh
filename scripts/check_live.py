@@ -62,7 +62,13 @@ def tone():
 
 def speak():
     result = tts.synthesize("Hello from Saakh.", language_code="en-IN")
-    return base64.b64decode(result["audio_b64"]), f"{result['audio_seconds']} s of audio"
+    sample = base64.b64decode(result["audio_b64"])
+    with wave.open(io.BytesIO(sample), "rb") as audio:
+        frames = audio.readframes(audio.getnframes())
+    loudest = max(abs(value) for (value,) in struct.iter_unpack("<h", frames)) / 32768
+    if loudest < 0.01:
+        raise ValueError("The speech service returned silent audio.")
+    return sample, f"{result['audio_seconds']} s of audio, loudest sample {loudest:.0%}"
 
 
 def hear(sample):

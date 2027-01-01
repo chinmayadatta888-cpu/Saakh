@@ -43,6 +43,14 @@ Set-Location D:\saakh
 
 The API runs at `http://127.0.0.1:8000`; interactive endpoint details are at `/docs`. Open `http://localhost:8000` for the on-screen phone: Phone → Saakh → Call. See `docs/phase7_checklist.md` for microphone and browser checks.
 
+If a call misbehaves, check every live service with one tiny call each. It prints statuses and setting names, never keys:
+
+```powershell
+.\venv\Scripts\python.exe -m scripts.check_live
+```
+
+The agent asks Gemini first. If Gemini fails or takes longer than `GEMINI_TIMEOUT_SECONDS` (8), the same turn goes to `sarvam-105b-conversations` and Gemini is skipped for a minute. `SPEECH_TIMEOUT_SECONDS` (15) and `CHAT_FALLBACK_TIMEOUT_SECONDS` (12) bound the rest.
+
 The call is hands-free. `web/turn.js` decides whose turn it is and holds every threshold in `CONFIG`; `web/audio.js` runs the self-hosted Silero detector in `web/vendor/vad/`. Test the turn logic with `node --test tests/turn.test.js` (pytest runs it too when Node is installed).
 
 ## Show the synthetic Saakh Card
