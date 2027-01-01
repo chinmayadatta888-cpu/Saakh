@@ -166,7 +166,7 @@ class AgentTests(TestCase):
         question = "I have ₹500 and ₹3,000 is due."
         for language, wording, reason in (
             ("en-IN", "You are short by ₹2,700.", "unsupported_number:2700"),
-            ("en-IN", "You are short by two thousand rupees.", "spelled_amount:thousand"),
+            ("en-IN", "You are short by two thousand rupees.", "unsupported_number:2000"),
             ("en-IN", "Please ask Suresh for an advance.", "unknown_name:Suresh"),
             ("te-IN", "₹2,700 తక్కువ పడుతుంది.", "unsupported_number:2700"),
             ("te-IN", "సురేష్ గారిని అడ్వాన్స్ అడగండి.", "unknown_name:సురేష్"),

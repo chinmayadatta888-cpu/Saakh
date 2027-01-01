@@ -9,7 +9,9 @@ import random
 import re
 import time
 
-from app import compute, config, context, decision_tools, extract, failures, gemini, live, planner, store, verifier
+from app import (compute, config, context, decision_tools, extract, failures, gemini, live, planner, prices, store,
+                 verifier)
+from app.amounts import amounts
 
 LOG = logging.getLogger(__name__)
 LANGUAGE_NAMES = {"en-IN": "English", "ta-IN": "Tamil", "te-IN": "Telugu"}
@@ -69,6 +71,49 @@ TOOLS = [
            "facts": _schema({"advance_amount": NUMBER}, ("advance_amount",)),
            "confirm": {"type": "boolean"}}, ("kind", "recipient", "facts")),
 ]
+PRICED_ITEM = {
+    "item": {"type": "string", "description": "Plain generic English name in the singular, such as buffalo or groundnut oil. For growing a crop "
+             "name the cost, such as tomato farming cost, per acre"},
+    "region": {"type": "string", "description": "An Indian state if the owner named one, otherwise India"},
+    "unit": {"type": "string", "description": "What one price is for, such as animal, kg, litre, 500 g, acre or month"},
+    "farm_produce": {"type": "boolean", "description": "True only for crops sold at a mandi, such as tomato or paddy"}}
+TOOLS += [
+    _tool("estimate_price", "Rough market price of one item in India, for anything a business buys or sells.",
+          PRICED_ITEM, ("item", "unit")),
+    _tool("estimate_cost", "Rough total for several items, or how many of one item a budget buys, for things "
+          "that are counted one by one, such as animals or machines. Give quantities in "
+          "the order of the items, or leave them out and give the budget in full rupees (5 lakhs is 500000).",
+          {"items": {"type": "array", "items": _schema(PRICED_ITEM, ("item", "unit"))},
+           "quantities": {"type": "array", "items": NUMBER}, "budget": NUMBER}, ("items",)),
+]
+PRICE_TOOLS = {"estimate_price", "estimate_cost"}
+CHECKING = {"en-IN": "One moment, checking the prices.", "ta-IN": "ஒரு நிமிஷம், விலையைப் பார்க்கிறேன்.",
+            "te-IN": "ఒక్క నిమిషం అండి, ధరలు చూస్తున్నాను."}
+# Python ends every reply that uses a looked-up price with its source, so that this is never left out.
+PRICE_NOTES = {
+    "en-IN": {"web_search": "That is roughly what live online prices say, so confirm it locally.",
+              "live_mandi": "That is roughly what live mandi prices say, so confirm it locally.",
+              "cache": "That is roughly what the online prices I saved earlier say, so confirm it locally.",
+              "model_estimate": "That is roughly my own guess, so confirm it locally."},
+    "ta-IN": {"web_search": "இது இப்போ ஆன்லைனில் பார்த்த தோராயமான விலை, உங்க ஊரில் கேட்டு உறுதி செய்யுங்க.",
+              "live_mandi": "இது இப்போதைய மண்டி விலை, தோராயமானது, உங்க ஊரில் கேட்டு உறுதி செய்யுங்க.",
+              "cache": "இது முன்பு ஆன்லைனில் பார்த்து வைத்த தோராயமான விலை, உங்க ஊரில் கேட்டு உறுதி செய்யுங்க.",
+              "model_estimate": "இது என் தோராயமான கணிப்பு மட்டும்தான், உங்க ஊரில் கேட்டு உறுதி செய்யுங்க."},
+    "te-IN": {"web_search": "ఇవి ఇప్పుడే ఆన్‌లైన్‌లో చూసిన సుమారు ధరలు, మీ దగ్గర్లో అడిగి కన్ఫర్మ్ చేసుకోండి.",
+              "live_mandi": "ఇవి ఇప్పటి మండి ధరలు, సుమారుగా, మీ దగ్గర్లో అడిగి కన్ఫర్మ్ చేసుకోండి.",
+              "cache": "ఇవి ఇంతకుముందు ఆన్‌లైన్‌లో చూసి పెట్టుకున్న సుమారు ధరలు, మీ దగ్గర్లో అడిగి కన్ఫర్మ్ చేసుకోండి.",
+              "model_estimate": "ఇది నా సుమారు అంచనా మాత్రమే, మీ దగ్గర్లో అడిగి కన్ఫర్మ్ చేసుకోండి."},
+}
+# Used when the model's own next step had to be dropped.
+PRICE_NEXT_STEP = {"en-IN": "This week, ask two sellers near you before you spend anything.",
+                   "ta-IN": "இந்த வாரம், பணம் போடுறதுக்கு முன்னாடி பக்கத்துல ரெண்டு பேர்கிட்ட விலை கேளுங்க.",
+                   "te-IN": "ఈ వారం, డబ్బు పెట్టే ముందు దగ్గర్లోని ఇద్దరు అమ్మేవాళ్ళ దగ్గర ధర అడగండి."}
+# Questions that only offer or ask for approval. They are dropped when the reply already says something.
+_FILLER = re.compile(
+    r"\b(?:would you like|do you want|want me to|shall (?:i|we)|should (?:i|we)|anything else|sound good|"
+    r"does that (?:help|work)|okay)\b|చేయమంటారా|కావాలా|సరేనా|ఇవ్వనా|రాయనా|చెప్పనా|ద్దామా|ட்டுமா|வேண்டுமா|வேணுமா|சரியா\?|லாமா\?",
+    re.I)
+_TAMIL_ADDRESS = re.compile(r"[,\s]+(?:அண்ணா|அக்கா|அண்டி)(?=[\s.,!?]|$)")
 TOOL_NAMES = {tool["name"] for tool in TOOLS}
 _SAVE = ("save", "confirm", "అవును", "సేవ్", "భద్రపరచ", "ஆம்", "சேமி", "பதிவு செய்")
 _YES = ("yes", "okay", "ok", "అవును", "సరే", "ஆம்", "சரி")
@@ -94,14 +139,20 @@ def numbers(text):
     return found
 
 
+# "See 2 animals" or "ask 3 shops" is advice, not a fact, unless it is money, a percentage or a time.
+_SMALL_COUNT = re.compile(
+    r"(?<![\d.,₹])(?<!₹ )(?<!rs )(?<!rs\. )[1-3](?![\d.,]*\d)(?!\s*(?:%|percent|rupee|lakh|crore|thousand|k\b|"
+    r"days?|weeks?|months?|years?|ரூபா|லட்ச|கோடி|ஆயிர|சதவீத|நாள்|நாட்|வார|மாத|ரூ|రూపా|లక్ష|కోట|వేల|శాత|రోజు|వార|నెల))", re.I)
+
+
 def _problem(text, basis, known_text):
     """Name the first fact in a reply that no tool result, record or owner's words support.
 
     Wording is never judged: any phrasing passes when its numbers, amounts and names are known.
     """
-    unsupported = numbers(text) - basis
+    unsupported = amounts(text) - basis
     if unsupported:
-        return "unsupported_number:" + ",".join(str(n) for n in sorted(unsupported))
+        return "unsupported_number:" + ",".join(f"{n:f}" for n in sorted(unsupported))
     for check, kind in ((verifier.spelled_amounts, "spelled_amount"), (verifier.unknown_names, "unknown_name")):
         found = check(text, known_text)
         if found:
@@ -133,6 +184,7 @@ class _Reply:
         self._check, self._emit = check, emit
         self.sentences, self.model = [], None
         self._count, self._asked, self._in_quote = 0, False, False
+        self.price_numbers, self.priced = {}, False  # Looked-up amounts and where each came from.
         self.start_round()
 
     def start_round(self):
@@ -145,15 +197,25 @@ class _Reply:
         for sentence in self._splitter.feed(text):
             self._offer(model, sentence)
 
+    def _without_address(self, sentence):
+        """Drop "brother", "sister" and the Telugu "andi" from Tamil speech. Messages in quotes stay as written."""
+        return sentence if self._in_quote or re.search('["“]', sentence) else _TAMIL_ADDRESS.sub("", sentence)
+
     def _fits(self, sentence):
-        """Keep a reply to 3 sentences and 1 question. A message in quotes counts as one sentence."""
+        """Keep a reply to 3 sentences and 1 useful question. A message in quotes counts as one sentence."""
         if self._in_quote:
             return True
-        if self._count >= MAX_SENTENCES or (live.is_question(sentence) and self._asked):
+        if live.is_question(sentence) and (self._asked or (self.sentences and _FILLER.search(sentence))):
             return False
-        return True
+        # The note about where a price came from needs the last place.
+        priced = self.priced or bool(self.sources(sentence))
+        return self._count < MAX_SENTENCES - priced
+
+    def sources(self, text):
+        return {self.price_numbers[n] for n in amounts(text) if n in self.price_numbers}
 
     def _offer(self, model, sentence):
+        sentence = self._without_address(sentence)
         if not self._fits(sentence):
             return
         if not self.problem:  # Nothing after a wrong sentence can be trusted to make sense.
@@ -170,7 +232,7 @@ class _Reply:
             # The whole text is here already, so check all of it before saying any of it.
             self.problem = self._check(text) if text else "empty_reply"
             if not self.problem:
-                for sentence in live.split_sentences(text):
+                for sentence in map(self._without_address, live.split_sentences(text)):
                     if self._fits(sentence):
                         self.say(model, sentence)
         return self.problem or (None if self.sentences else "empty_reply")
@@ -178,6 +240,7 @@ class _Reply:
     def say(self, model, sentence):
         self.sentences.append(sentence)
         self.model = model
+        self.priced = self.priced or bool(self.sources(sentence))
         if not self._in_quote:
             self._count += 1
             self._asked = self._asked or live.is_question(sentence)
@@ -285,6 +348,28 @@ def _count_cost_once(args, text):
     others = list(others)
     others.remove(cost)
     return {**args, "committed_outflows": others}
+
+
+def _price_requests(name, args):
+    rows = [args] if name == "estimate_price" else args.get("items")
+    return rows if isinstance(rows, list) and all(isinstance(row, dict) for row in rows) else []
+
+
+def _price_tool(name, args, found, basis):
+    """The result for the model. `found` holds the prices of the items it asked about."""
+    if name == "estimate_price":
+        return found[0] if found else _result("invalid", ["item"])
+    quantities, budget = args.get("quantities") or [], args.get("budget")
+    given = _values([quantities, budget])
+    if not isinstance(quantities, list) or not {n.normalize() for n in given}.issubset(basis):
+        return _result("invalid", ["unverified_numbers"])
+    return prices.cost(found, quantities, None if budget is None else Decimal(str(budget)))
+
+
+def _price_values(result):
+    """The looked-up amounts in a price result: not the owner's budget, and not small counts."""
+    found = _values({key: value for key, value in result.items() if key != "budget"})
+    return {value for value in found if value >= 10}
 
 
 def _explicit(text, cues):
@@ -433,6 +518,12 @@ def _summary(results, language):
             return {"en-IN": f"The recorded margin per unit is ₹{margin}.",
                     "ta-IN": f"பதிவின்படி ஒரு அலகின் லாபம் ₹{margin}.",
                     "te-IN": f"నమోదు ప్రకారం ఒక్క యూనిట్ లాభం ₹{margin}."}[language]
+        if name in PRICE_TOOLS and result.get("status") == "ok":
+            first = result if name == "estimate_price" else result["prices"][0]
+            low, high = _format_number(first["low"]), _format_number(first["high"])
+            return {"en-IN": f"For {first['item']}, one {first['unit']} is roughly ₹{low} to ₹{high}.",
+                    "ta-IN": f"{first['item']}, ஒரு {first['unit']}: சுமார் ₹{low} முதல் ₹{high} வரை.",
+                    "te-IN": f"{first['item']}, ఒక్కో {first['unit']}: సుమారు ₹{low} నుంచి ₹{high} వరకు."}[language]
         if name == "get_overdue_dues" and result.get("status") == "ok":
             count = result["count"]
             return {"en-IN": f"There are {count} recorded overdue threads.",
@@ -448,17 +539,20 @@ def _summary(results, language):
             "te-IN": "ఇప్పుడు సమాధానం పూర్తి చేయలేకపోయాను. మళ్లీ ప్రయత్నించండి."}[language]
 
 
-def run(founder_id, state, user_text, language, *, client=None, meter=None, emit=None):
+def run(founder_id, state, user_text, language, *, client=None, meter=None, emit=None, book=None,
+        on_wait=None, wait=lambda work: work()):
     """Return the final reply, state metadata and UI extras after bounded tool rounds.
 
     `emit(model, sentence)` receives each checked sentence as soon as it is ready. The client is then
     called as client(payload, on_text=...), and may report text while the model is writing.
+    `book` looks up prices. `on_wait(text)` says a short line before a slow lookup, and `wait(work)` runs it.
     """
     started = time.perf_counter()
     state["agent_language"] = language
     records = context.build(founder_id)
     basis = {Decimal(str(v)) for v in state.get("agent_number_basis", [])}
-    basis.update(numbers(user_text))
+    said = numbers(user_text) | amounts(user_text)
+    basis.update(said)
     basis.update(_values(records))
     history = [gemini.text_step("user_input" if m["role"] == "user" else "model_output", m["content"])
                for m in state.get("conversation_history", [])[-24:]
@@ -475,7 +569,8 @@ def run(founder_id, state, user_text, language, *, client=None, meter=None, emit
                 "Ask for confirmation before marking a simulated draft ready."
               + f"\nThis call is in {LANGUAGE_NAMES[language]}. Write every reply in {LANGUAGE_NAMES[language]}, "
                 "whatever language the examples or the records use." + _ADDRESS[language]
-              + " Stop after 3 short sentences. Do not end with a question unless one missing fact blocks any answer.")
+              + " Stop after 3 short sentences. Do not end with a question unless one missing fact blocks any answer. "
+                "When the owner asks what something costs or what to start, your first step is estimate_price or estimate_cost.")
     results, extras, calls = [], {}, []
     # A save chip or explicit compound save request remains usable if the model
     # is unavailable. The same guarded tool handles model-initiated saves.
@@ -490,15 +585,21 @@ def run(founder_id, state, user_text, language, *, client=None, meter=None, emit
         basis.update(_values(records))
     initial_actions = list(results)
 
+    new_business = not any(key in records for key in ("weeks", "recent_entries", "customers_who_owe_us"))
+
     def check(text):
         # This turn's model output is left out: a rejected name must not become known by being said.
         known_text = json.dumps([records, history, user_text, state.get("pending_facts"), results],
                                 ensure_ascii=False, default=str)
         if any(script.search(text) for script in _OTHER_SCRIPTS[language]):
             return f"wrong_language:write in {LANGUAGE_NAMES[language]}"
-        return _problem(text, basis, known_text)
+        # With no records there is no count that "2" could misstate.
+        return _problem(_SMALL_COUNT.sub(" ", text) if new_business else text, basis, known_text)
 
     reply = _Reply(check, emit)
+    earlier = {Decimal(n): source for n, source in (state.get("price_numbers") or {}).items()}
+    reply.price_numbers = {n: source for n, source in earlier.items() if n not in said}
+    found_prices, waited, used_bases = [], False, set()
     path, reason, rounds = "agent", None, 0
     provider_retries = 0
     failure_kind = None
@@ -507,6 +608,10 @@ def run(founder_id, state, user_text, language, *, client=None, meter=None, emit
 
     def use_summary():
         """Finish from Python's own results. After a half-spoken reply, add only what they can add."""
+        if reply.sources(reply.text):
+            if len(reply.sentences) == 1:  # The price has been said, and the note about it still follows.
+                reply.say("template", PRICE_NEXT_STEP[language])
+            return
         if reason == "household_savings":
             text = HOUSEHOLD_REPLY[language]
         else:
@@ -517,13 +622,17 @@ def run(founder_id, state, user_text, language, *, client=None, meter=None, emit
     if client is None:
         def client(payload, on_text=None):
             return gemini.request_interaction(payload)
+    must_price = False
     while True:
         payload = {"model": config.GEMINI_MODEL, "system_instruction": system,
                    "input": [gemini.text_step("user_input", "Business data: " + json.dumps(
                        {"records": records, "pending": state.get("pending_facts"),
-                        "recent_actions": initial_actions}, ensure_ascii=False)),
+                        "recent_actions": initial_actions,
+                        "prices_already_found": state.get("prices")}, ensure_ascii=False)),
                              *inputs], "tools": TOOLS, "store": False,
                    "generation_config": gemini.generation_config(config.GEMINI_MODEL, 1024)}
+        if must_price:
+            payload["must_call"], must_price = "estimate_price", False
         reply.start_round()
         try:
             while True:
@@ -585,10 +694,33 @@ def run(founder_id, state, user_text, language, *, client=None, meter=None, emit
                 break
             rounds += 1
             inputs.extend(steps)  # Preserve thought signatures and call IDs verbatim.
-            for call in tool_calls:
+            asked = [_price_requests(call.get("name"), call.get("arguments") or {})
+                     if call.get("name") in PRICE_TOOLS else [] for call in tool_calls]
+            wanted = [row for rows in asked for row in rows][:prices.MAX_ITEMS]
+            looked_up = []
+            if wanted:
+                book = book or prices.default_book()
+                # A price that is not saved yet takes a search and a reading of it: about 2 seconds or more.
+                if on_wait and not waited and not reply.sentences and not book.all_saved(wanted):
+                    waited = True
+                    on_wait(CHECKING[language])
+                looked_up = wait(lambda: book.estimate_many(wanted, founder_id))
+                found_prices.extend(looked_up)
+            for call, rows in zip(tool_calls, asked):
                 name, args = call.get("name"), call.get("arguments")
-                result = dispatch(name, args, founder_id=founder_id, state=state,
-                                  user_text=user_text, basis=basis, extras=extras, timing_text=timing_text)
+                if name in PRICE_TOOLS:
+                    mine, looked_up = looked_up[:len(rows)], looked_up[len(rows):]
+                    result = {key: value for key, value in _price_tool(name, args or {}, mine, basis).items()
+                              if key != "source_urls"}  # Addresses are for the record, not for speech.
+                    if result.get("basis"):  # Also when a total is incomplete: its prices can still be said.
+                        reply.price_numbers.update(
+                            {n: result["basis"] for n in _price_values(result) if n not in said})
+                        used_bases.add(result["basis"])
+                        reply.priced = True
+                        basis.update(amounts(" ".join(str(row.get("unit")) for row in rows)))
+                else:
+                    result = dispatch(name, args, founder_id=founder_id, state=state,
+                                      user_text=user_text, basis=basis, extras=extras, timing_text=timing_text)
                 calls.append(name)
                 results.append((name, result))
                 basis.update(_values(result))
@@ -602,16 +734,33 @@ def run(founder_id, state, user_text, language, *, client=None, meter=None, emit
             if not retry:
                 retry = True
                 path = "retry"
+                # A founder with no records got an amount from memory, so this time the price is looked up.
+                must_price = new_business and not found_prices and reason.startswith("unsupported_number")
                 inputs.extend(steps)
                 inputs.append(gemini.text_step("user_input", "Verification failed: " + reason + (
                     ". The owner has already heard: " + json.dumps(reply.text, ensure_ascii=False) +
                     " Say only what is still missing, without repeating that." if reply.sentences else
                     ". The owner has heard nothing yet. Call the tool now if needed and answer the owner's question.")
+                    + ("" if found_prices else " If it is a market price, call estimate_price or estimate_cost first.")
                     + " Do not apologise and do not mention this check."))
                 continue
             path = "tool_summary"
             use_summary()
         break
+    ends_with_question = live.is_question(reply.text)  # Before the note hides it.
+    sources = reply.sources(reply.text)
+    if amounts(reply.text) - said:
+        sources |= used_bases  # Counts and totals that came from this turn's prices need the note too.
+    if sources:
+        reply.say(reply.model, PRICE_NOTES[language][max(sources, key=prices.BASES.index)])
+    if found_prices:
+        known = {(p["item"], p["unit"]): p for p in [*(state.get("prices") or []), *(
+            {key: p[key] for key in ("item", "region", "unit", "low", "high")}
+            for p in found_prices if p["status"] == "ok")]}
+        state["prices"] = list(known.values())[-6:]
+    # On a later turn these are prices that were found earlier, however they were found.
+    state["price_numbers"] = {f"{n:f}": source if source == "model_estimate" else "cache"
+                              for n, source in list({**earlier, **reply.price_numbers}.items())[-60:]}
     state["agent_number_basis"] = [str(n) for n in sorted(basis)][-512:]
     elapsed = round((time.perf_counter() - started) * 1000)
     answered_by = reply.model or "template"
@@ -621,6 +770,7 @@ def run(founder_id, state, user_text, language, *, client=None, meter=None, emit
             "model_calls": len(models),
             # The cost estimate uses Gemini rates if any round was Gemini.
             "provider": "gemini" if any(m.startswith("gemini") for m in models) or not models else "sarvam",
+            "ends_with_question": ends_with_question, "prices": found_prices,
             "answered_by": answered_by, "provider_retries": provider_retries,
             "failure_kind": failure_kind}
     LOG.info("Agent turn answered_by=%s path=%s model_calls=%s tool_rounds=%s elapsed_ms=%s",

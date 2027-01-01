@@ -95,21 +95,21 @@ class LiveTests(unittest.TestCase):
         convert.side_effect = lambda **_: (spoken.set(), convert.return_value)[1]
         waited = []
         events = self.streamed(
-            ["Good day for ", "the shop! Shall", lambda: waited.append(spoken.wait(5)), " we look at tomorrow?"],
+            ["Good day for ", "the shop! Tomorrow", lambda: waited.append(spoken.wait(5)), " needs more milk."],
             session_id=session_id, text="Sales were good.")
         self.assertEqual(waited, [True], "speech starts while the model is still writing")
         self.assertEqual([e["reply_text"] for e in events if e["type"] == "reply"],
-                         ["Good day for the shop!", "Good day for the shop! Shall we look at tomorrow?"])
+                         ["Good day for the shop!", "Good day for the shop! Tomorrow needs more milk."])
         self.assertEqual(events[-1]["turn_debug"]["model_calls"], 1)
 
     def test_a_wrong_number_is_never_spoken_and_the_reply_continues(self):
         session_id = self.stream(opening="silence")[0]["session_id"]
         events = self.streamed(
             ["You did well today. ", "You made ₹999 in profit. ", "Keep it up!"],
-            ["Shall we record the costs too?"], session_id=session_id, text="I sold for ₹500 today.")
+            ["Note the costs tonight too."], session_id=session_id, text="I sold for ₹500 today.")
         shown = json.dumps(events, ensure_ascii=False)
         self.assertNotIn("₹999", shown)
-        self.assertEqual(events[-1]["reply_text"], "You did well today. Shall we record the costs too?")
+        self.assertEqual(events[-1]["reply_text"], "You did well today. Note the costs tonight too.")
         self.assertEqual(events[-1]["turn_debug"]["path"], "retry")
 
     def test_silent_opening_greets_without_a_model_call(self):

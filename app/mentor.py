@@ -423,6 +423,17 @@ class _Voice:
         self._show(model)
         self._speak(sentence)
 
+    def wait_line(self, sentence):
+        """Say a short line during a slow lookup. The page shows it until the answer replaces it."""
+        self._turn.check()
+        if self._disclose:
+            self._disclose = False
+            self.sentences.append(rewriter.DISCLOSURE_TEXT[self._language])
+            self._speak(self.sentences[-1])
+        self._turn.send({"type": "reply", "reply_text": " ".join([*self.sentences, sentence]),
+                         "session_id": self._session_id, "answered_by": None})
+        self._speak(sentence)
+
     def _work(self):
         try:
             index = 0
@@ -950,22 +961,32 @@ def converse(founder, *, session_id=None, language=None, text=None, audio_path=N
                              facts_pending=state.get("pending_facts"),
                              extra={"transcript": transcript})
     if clients.get("brain") == "agent" and transcript:
-        from app import agent, providers
+        from app import agent, prices, providers
         t0 = time.perf_counter()
         agent_client = clients.get("agent")
         voice = None
         if turn:
             injected = agent_client
-            request = (lambda payload, on_text: injected(payload)) if injected else providers.Chain().request
+            request = (lambda payload, on_text: injected(payload)) if injected else (
+                clients.get("chain") or providers.Chain().request)
 
             def agent_client(payload, on_text=None):
                 return turn.run(lambda: request(payload, on_text))
             voice = _Voice(turn, session_id, language, clients, timings, started,
                            disclose=not _introduced(state, language) or planner.user_asks_about_ai(transcript, language))
+        # Only real calls prefetch on their own; tests and suites pass their own prefetcher or none.
+        prefetcher = clients.get("prefetcher") or (
+            prices.default_prefetcher() if turn and not {"agent", "chain", "prices"} & clients.keys() else None)
+        if prefetcher:
+            items = {row["item"] for row in store.list_entries(founder_id)[-30:] if row.get("item")}
+            prefetcher.start(founder_id, "\n".join(
+                [f"Recorded items: {', '.join(sorted(items))}" if items else "",
+                 *[m["content"] for m in state.get("conversation_history", []) if m.get("role") == "user"], transcript]))
         try:
             reply, next_stage, meta, extra = agent.run(
                 founder_id, state, transcript, language, client=agent_client,
-                meter=state["_turn_usage"], emit=voice and voice.say,
+                meter=state["_turn_usage"], emit=voice and voice.say, book=clients.get("prices"),
+                on_wait=voice and voice.wait_line, **({"wait": turn.run} if turn else {}),
             )
             if turn:
                 turn.check()

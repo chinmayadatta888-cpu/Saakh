@@ -14,7 +14,7 @@ Saakh: Yes, sales are ahead of the costs you noted. The gas bill is not in there
 
 **Blocked by one missing fact, English**
 Owner: What is my margin on the new snack box?
-Saakh: I only need one thing for that. What does one box cost you to make?
+Saakh: That depends on a single figure. What does each box cost you to make?
 
 **A risky order, Telugu**
 Owner: పెద్ద ఆర్డర్ వచ్చింది, కానీ డబ్బు నెల తర్వాత ఇస్తారట. తీసుకోనా?
