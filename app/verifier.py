@@ -59,6 +59,68 @@ _NUMBER_WORDS = {
         "యాభై", "అరవై", "డెబ్బై", "ఎనభై", "తొంభై", "వంద", "వేలు", "లక్ష", "కోటి",
     },
 }
+_MONEY = r"(?:₹|rs\.?|rupees?|ரூபாய்\w*|రూపాయ\w*)"
+# Capitalised words that are not the name of a person, shop or product.
+_PLAIN_CAPITALS = frozenset("""
+    saakh whatsapp india indian tamil telugu english hindi sir madam rupee rupees hello hi dear thank thanks
+    regards good yes no okay upi gst google pay gpay phonepe paytm monday tuesday wednesday thursday friday
+    saturday sunday january february march april may june july august september october november december
+    diwali pongal sankranti ugadi dasara dussehra onam christmas ramzan eid
+""".split())
+_CAPITALISED = re.compile(r"\b[A-Z][a-z]{2,}\b")
+# "గారు" follows a person's name or role, which makes Telugu names recognisable.
+_TELUGU_HONORIFIC = re.compile(r"([\u0C00-\u0C7F]+)\s+గార[\u0C00-\u0C7F]*")
+_TELUGU_ROLES = ("కస్టమర", "సప్లయర", "సరఫరాదారు", "ఓనర", "యజమాని", "మేనేజర", "మేడమ", "సార", "వ్యాపారి", "మీ", "ఆ", "ఈ")
+_SOUNDS = {"n": "నణఙఞమం", "k": "కఖగఘ", "c": "చఛజఝ", "t": "టఠడఢతథదధ", "p": "పఫబభ", "r": "రఱ",
+           "l": "లళ", "v": "వ", "s": "శషస"}
+_SOUND_OF = {letter: sound for sound, letters in _SOUNDS.items() for letter in letters}
+
+
+def _sounds(word):
+    """A rough consonant key that lets రవి match Ravi and లక్ష్మి match Lakshmi."""
+    word = word.casefold().replace("sh", "s").replace("ch", "C")
+    word = re.sub("[mnkgqcjzCtdpbfrlvws]", lambda m: {
+        "m": "n", "g": "k", "q": "k", "c": "k", "j": "C", "z": "C", "d": "t", "b": "p", "f": "p", "w": "v",
+    }.get(m.group(), m.group()), word)
+    key = "".join(_SOUND_OF.get(c, "c" if c == "C" else c if c in "nktprlvs" else "") for c in word)
+    return re.sub(r"(.)\1+", r"\1", key)
+
+
+def unknown_names(text, known_text):
+    """Names in a reply that appear nowhere in the records or the conversation.
+
+    Covers capitalised Latin names in any language, and Telugu names followed by "గారు". Names written
+    in Tamil script carry no such marker and are not checked.
+    """
+    words = set(re.findall(r"[^\W\d_]+", known_text.casefold()))
+    unknown = []
+    for match in _CAPITALISED.finditer(text):
+        name = match.group().casefold()
+        before = text[:match.start()].rstrip(" \"'(“‘")
+        if not before or before[-1] in ".!?:।\n":
+            continue  # A capital that only starts a sentence.
+        if name not in _PLAIN_CAPITALS and not any(word.startswith(name.rstrip("s")) for word in words):
+            unknown.append(match.group())
+    for match in _TELUGU_HONORIFIC.finditer(text):
+        name = match.group(1)
+        if (not name.startswith(_TELUGU_ROLES) and name not in known_text
+                and _sounds(name) not in {_sounds(word) for word in words}):
+            unknown.append(name)
+    return unknown
+
+
+def spelled_amounts(text, known_text):
+    """Money written in words, which cannot be compared with a tool result."""
+    found = []
+    for pattern in _WORD_PATTERNS.values():
+        for match in pattern.finditer(text):
+            beside = re.search(_MONEY + r"\s*$", text[:match.start()], re.I) or re.match(
+                r"\s*" + _MONEY, text[match.end():], re.I)
+            if beside and match.group().casefold() not in known_text.casefold():
+                found.append(match.group())
+    return found
+
+
 _POLARITY = {
     "up": {
         "en": ("up", "rose", "rise", "rising", "higher", "increase", "increased", "grew", "growth"),

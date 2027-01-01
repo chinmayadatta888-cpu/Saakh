@@ -67,21 +67,14 @@ TOOL_NAMES = {tool["name"] for tool in TOOLS}
 _SAVE = ("save", "confirm", "అవును", "సేవ్", "భద్రపరచ", "ஆம்", "சேமி", "பதிவு செய்")
 _YES = ("yes", "okay", "ok", "అవును", "సరే", "ஆம்", "சரி")
 _UNDO = ("undo", "వెనక్కి", "రద్దు", "திரும்பப்", "செயல்தவிர்")
-_PROMISE = re.compile(r"i(?:'ll| will) (?:calculate|check|work out)|let me (?:calculate|check)|"
-                      r"లెక్కించి చెబుతాను|లెక్కిస్తాను|చూసి చెబుతాను|கணக்கிட்டு சொல்கிறேன்|பார்த்துச் சொல்கிறேன்", re.I)
 _HOUSEHOLD = (*[term for terms in planner._HOUSEHOLD_TERMS.values() for term in terms],
               "family money", "household money", "home savings", "family funds",
               "குடும்பப் பணம்", "வீட்டுப் பணம்", "కుటుంబ డబ్బు", "ఇంటి డబ్బు")
-_CAUTION = ("do not accept", "don't accept", "don't take", "do not take", "avoid accepting",
-            "not as-is", "hold off", "తీసుకోవద్దు", "అంగీకరించవద్దు", "తొందరపడవద్దు",
-            "ஏற்க வேண்டாம்", "எடுக்க வேண்டாம்", "ஏற்காதீர்கள்")
-
-
-def _decision_question(text):
-    return _explicit(text, ("should I take it", "should I accept it", "should I take this",
-                            "should I take the order", "should I accept the order", "accept or not",
-                            "తీసుకోవచ్చా", "తీసుకోవాలా", "అంగీకరించాలా", "ஏற்கலாமா", "எடுக்கலாமா",
-                            "ஒப்புக்கொள்ளலாமா"))
+HOUSEHOLD_REPLY = {
+    "en-IN": "That is your personal money, so I will stay out of it. Shall we look at the shop instead?",
+    "ta-IN": "அது உங்கள் சொந்தப் பணம், அதில் நான் கருத்து சொல்ல மாட்டேன். கடை விஷயத்தைப் பார்ப்போமா?",
+    "te-IN": "అది మీ సొంత డబ్బు, అందులో నేను సలహా ఇవ్వను. షాపు విషయం చూద్దామా?",
+}
 
 
 def numbers(text):
@@ -93,6 +86,23 @@ def numbers(text):
         except InvalidOperation:
             pass
     return found
+
+
+def _problem(text, basis, known_text):
+    """Name the first fact in a reply that no tool result, record or owner's words support.
+
+    Wording is never judged: any phrasing passes when its numbers, amounts and names are known.
+    """
+    unsupported = numbers(text) - basis
+    if unsupported:
+        return "unsupported_number:" + ",".join(str(n) for n in sorted(unsupported))
+    for check, kind in ((verifier.spelled_amounts, "spelled_amount"), (verifier.unknown_names, "unknown_name")):
+        found = check(text, known_text)
+        if found:
+            return f"{kind}:" + ",".join(found)
+    if any(term in text.casefold() for term in _HOUSEHOLD):
+        return "household_savings"
+    return None
 
 
 def _values(value):
@@ -176,6 +186,19 @@ def _cash_gap(args):
                    stance="do_not_accept_as_is" if gap else "review_payment_terms")
 
 
+def _with_verdict(result, args):
+    """State the decision as plain facts, so the model follows it instead of working it out."""
+    if result.get("status") != "ok":
+        return result
+    later = sum((decision_tools._decimal(row["amount"], "amount") for row in args["expected_inflows"]
+                 if not row["within_window"]), Decimal(0))
+    verdict = {"affordable_now": not result["cash_gap"], "shortfall": result["cash_gap"],
+               "money_due_later": float(later)}
+    if "order_value" in result:
+        verdict["order_covers_its_cost"] = result["order_value"] >= result["upfront_cost"]
+    return {"verdict": verdict, **result}
+
+
 def _count_cost_once(args, text):
     """Drop the order's own cost from the other payments when the owner named that amount once."""
     cost = args.get("order_upfront_cost", args.get("upfront_cost"))
@@ -257,10 +280,10 @@ def dispatch(name, args, *, founder_id, state, user_text, basis, extras, timing_
             extras["undo_result"] = undone
             return _result("ok" if undone else "empty", undo=undone)
         if name == "calculate_cash_gap":
-            return _cash_gap(args)
+            return _with_verdict(_cash_gap(args), args)
         if name == "simulate_decision":
             result = decision_tools.cashflow_timeline(args)
-            return {"missing_fields": [], **result}
+            return _with_verdict({"missing_fields": [], **result}, args)
         if name == "get_overdue_dues":
             today = datetime.now(store.INDIA_TIME).date().isoformat()
             rows = [row for row in store.list_open_threads(founder_id)
@@ -464,21 +487,12 @@ def run(founder_id, state, user_text, language, *, client=None, meter=None):
                                "result": [{"type": "text", "text": json.dumps(result, ensure_ascii=False)}]})
             continue
         reply = gemini.output_text(steps)
-        unsupported = numbers(reply) - basis
-        household = any(term in reply.casefold() for term in _HOUSEHOLD)
-        promise = bool(_PROMISE.search(reply)) or not reply
-        decision_results = [r for name, r in results if name in {"simulate_decision", "calculate_cash_gap"}
-                            and r.get("status") in {"ok", "insufficient_data"}]
-        missing_tool = _decision_question(user_text) and not decision_results
-        gap = decision_results[-1].get("cash_gap") if decision_results else None
-        missing_gap = bool(gap and Decimal(str(gap)) not in numbers(reply))
-        wrong_stance = bool(decision_results and decision_results[-1].get("stance") == "do_not_accept_as_is"
-                            and not any(cue in reply.casefold() for cue in _CAUTION))
-        if unsupported or household or promise or missing_tool or missing_gap or wrong_stance:
-            reason = ("unsupported_number:" + ",".join(str(n) for n in sorted(unsupported))
-                      if unsupported else "household_savings" if household else
-                      "intent_only" if promise else "decision_tool_required" if missing_tool else
-                      "missing_cash_gap" if missing_gap else "stance_mismatch")
+        # This turn's model output is left out: a rejected name must not become known by being said.
+        known_text = json.dumps([snapshot, history, user_text, state.get("pending_facts"), results],
+                                ensure_ascii=False, default=str)
+        problem = _problem(reply, basis, known_text) if reply else "empty_reply"
+        if problem:
+            reason = problem
             if not retry:
                 retry = True
                 path = "retry"
@@ -486,7 +500,8 @@ def run(founder_id, state, user_text, language, *, client=None, meter=None):
                 inputs.append(gemini.text_step("user_input", "Verification failed: " + reason +
                               ". Call the tool now if needed and give the actual answer."))
                 continue
-            path, reply = "tool_summary", _summary(results, language)
+            path = "tool_summary"
+            reply = HOUSEHOLD_REPLY[language] if reason == "household_savings" else _summary(results, language)
         break
     state["agent_number_basis"] = [str(n) for n in sorted(basis)][-512:]
     elapsed = round((time.perf_counter() - started) * 1000)

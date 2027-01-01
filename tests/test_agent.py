@@ -11,7 +11,7 @@ from unittest import TestCase
 from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 
-from app import agent, chain, gemini, mentor, store
+from app import agent, chain, gemini, mentor, store, verifier
 from test_support import fake_clients
 
 
@@ -69,21 +69,57 @@ class AgentTests(TestCase):
         self.assertTrue(any(s.get("type") == "function_result" and s["call_id"] == "call" for s in second))
         self.assertTrue(any(s.get("type") == "function_call" for s in second))
 
-    def test_intent_only_reasked_once(self):
-        client = Scripted(call("simulate_decision", SLOTS), answer("I will calculate the cash gap."),
-                          answer("Do not accept as-is. The gap is ₹6,800."))
-        reply, _, meta, _ = self.run_turn({}, "₹10,000 ₹500 ₹1,000 ₹4,300 ₹3,000; should I take it?", client)
-        self.assertEqual(meta["path"], "retry")
-        self.assertIn("₹6,800", reply)
-        self.assertIn("intent_only", json.dumps(client.requests[-1]))
+    def test_any_wording_with_the_right_facts_is_sent_as_is(self):
+        question = "Ravi offers ₹10,000. I have ₹500, ₹1,000 comes later, ₹4,300 dues, ₹3,000 upfront."
+        for language, wording in (
+            ("en-IN", "Better not take this one as it stands. You would be short by ₹6,800."),
+            ("en-IN", "I'd pass for now, or ask Ravi for ₹6,800 first."),
+            ("en-IN", "Hmm, this is risky: 6800 rupees has to come from somewhere before Ravi pays."),
+            ("en-IN", "Not yet! Get an advance, then say yes happily."),
+            ("te-IN", "ఈ ఆర్డర్ ఇప్పుడు వద్దు అండి. ₹6,800 తక్కువ పడుతుంది."),
+            ("te-IN", "ముందు రవి గారిని ₹6,800 అడ్వాన్స్ అడుగుదాం, తర్వాత ఒప్పుకుందాం."),
+            ("te-IN", "కొంచెం ఆగండి. చేతిలో ₹500 మాత్రమే ఉంది, ₹6800 లోటు వస్తుంది."),
+            ("ta-IN", "இப்போதைக்கு இந்த ஆர்டர் வேண்டாமே. ₹6,800 குறையும்."),
+            ("ta-IN", "முதலில் ₹6,800 முன்பணம் வாங்குங்கள், பிறகு தைரியமாக எடுக்கலாம்."),
+            ("ta-IN", "கொஞ்சம் பொறுங்க. கையில் ₹500 தான் இருக்கு, 6800 ரூபாய் தேவைப்படும்."),
+        ):
+            with self.subTest(wording=wording):
+                client = Scripted(call("simulate_decision", SLOTS), answer(wording))
+                reply, _, meta, _ = self.run_turn({}, question + " Should I take it?", client, language)
+                self.assertEqual((reply, meta["path"], meta["reason"]), (wording, "agent", None))
 
-    def test_decision_cannot_skip_the_calculation(self):
-        client = Scripted(answer("You can probably accept."), call("simulate_decision", SLOTS),
-                          answer("Do not accept as-is. The gap is ₹6,800."))
-        reply, _, meta, _ = self.run_turn({}, "₹10,000 ₹500 ₹1,000 ₹4,300 ₹3,000. Should I take it?", client)
-        self.assertIn("₹6,800", reply)
-        self.assertEqual(meta["path"], "retry")
-        self.assertIn("decision_tool_required", json.dumps(client.requests[1]))
+    def test_wrong_facts_are_rejected_in_every_language(self):
+        question = "I have ₹500 and ₹3,000 is due."
+        for language, wording, reason in (
+            ("en-IN", "You are short by ₹2,700.", "unsupported_number:2700"),
+            ("en-IN", "You are short by two thousand rupees.", "spelled_amount:thousand"),
+            ("en-IN", "Please ask Suresh for an advance.", "unknown_name:Suresh"),
+            ("te-IN", "₹2,700 తక్కువ పడుతుంది.", "unsupported_number:2700"),
+            ("te-IN", "సురేష్ గారిని అడ్వాన్స్ అడగండి.", "unknown_name:సురేష్"),
+            ("ta-IN", "₹2,700 குறைகிறது.", "unsupported_number:2700"),
+            ("ta-IN", "Suresh கிட்ட, Ramesh கிட்ட கேளுங்க.", "unknown_name:Ramesh"),
+        ):
+            with self.subTest(wording=wording):
+                client = Scripted(answer(wording), answer(wording))
+                _, _, meta, _ = self.run_turn({}, question, client, language)
+                self.assertEqual((meta["path"], meta["reason"]), ("tool_summary", reason))
+                self.assertIn(reason.split(":")[0], json.dumps(client.requests[1]))
+
+    def test_names_match_across_scripts(self):
+        known = "Lakshmi owes money. Anand Rice Traders"
+        for text in ("Ask Lakshmi and Anand today.", "లక్ష్మి గారు, ఆనంద్ గారు ఇస్తారు.", "ముందు కస్టమర్ గారిని అడగండి."):
+            self.assertEqual(verifier.unknown_names(text, known), [], text)
+        self.assertEqual(verifier.unknown_names("Ask Lakshmi and Kiran. గీత గారు", known), ["Kiran", "గీత"])
+
+    def test_tool_results_carry_an_explicit_verdict(self):
+        kw = dict(founder_id=self.founder, state={}, user_text="", extras={},
+                  basis={Decimal(n) for n in (500, 1000, 3000, 4300, 9000, 10000)})
+        self.assertEqual(agent.dispatch("simulate_decision", SLOTS, **kw)["verdict"], {
+            "affordable_now": False, "shortfall": 6800, "money_due_later": 1000, "order_covers_its_cost": True})
+        gap = {"cash_on_hand": 9000, "order_upfront_cost": 3000, "committed_outflows": [],
+               "expected_inflows": [{"amount": 1000, "within_window": False}]}
+        self.assertEqual(agent.dispatch("calculate_cash_gap", gap, **kw)["verdict"], {
+            "affordable_now": True, "shortfall": 0, "money_due_later": 1000})
 
     def test_number_retry_and_deterministic_summary(self):
         client = Scripted(call("simulate_decision", SLOTS), answer("The gap is ₹9,999."),
@@ -223,8 +259,9 @@ class AgentTests(TestCase):
 
     def test_household_advice_rejected_and_tool_arguments_not_trusted(self):
         client = Scripted(answer("Use your family savings."), answer("Use your family savings."))
-        _, _, meta, _ = self.run_turn({}, "What should I do?", client)
+        reply, _, meta, _ = self.run_turn({}, "What should I do?", client)
         self.assertEqual(meta["path"], "tool_summary")
+        self.assertIn("stay out of it", reply)
         result = agent.dispatch("propose_entries", {"entries": ENTRIES}, founder_id=self.founder,
                                 state={}, user_text="If I sold 25 meals at ₹60?", basis=set(), extras={})
         self.assertEqual(result["status"], "invalid")
