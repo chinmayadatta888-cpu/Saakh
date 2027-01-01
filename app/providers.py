@@ -1,19 +1,52 @@
-"""The live model chain: Gemini first, then Sarvam's chat model. Templates remain the last resort.
+"""The live model chain, config.LLM_CHAIN. Templates remain the last resort.
 
-Both speak the Gemini Interactions format used by app.agent, so the tools, the prompt and the
+Every model speaks the Gemini Interactions format used by app.agent, so the tools, the prompt and the
 number verifier are the same whichever model answers.
 """
 
 import json
 import logging
 import os
+import threading
 import time
 
-from app import config, failures, gemini, planner
+from app import config, failures, gemini
 
 LOG = logging.getLogger(__name__)
+FAILURES_TO_OPEN = 2
 COOLDOWN_SECONDS = 60
-_gemini_resumes_at = 0.0
+
+
+class Breaker:
+    """Skips Gemini for a while once it keeps failing, so callers do not wait for it every turn.
+
+    Failures in a row are counted for Gemini as a whole and for each model: when every Gemini
+    model is down all are skipped, and when one is down only that one is.
+    """
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._failures = {}
+        self._resumes_at = {}
+
+    def allows(self, model):
+        return all(time.monotonic() >= self._resumes_at.get(key, 0) for key in ("gemini", model))
+
+    def record(self, model, ok):
+        with self._lock:
+            for key in ("gemini", model):
+                if ok:
+                    self._failures.pop(key, None)
+                    continue
+                # Kept after the pause, so one more failure on the retry skips it again.
+                self._failures[key] = self._failures.get(key, 0) + 1
+                if self._failures[key] >= FAILURES_TO_OPEN:
+                    self._resumes_at[key] = time.monotonic() + COOLDOWN_SECONDS
+                    LOG.warning("Circuit open: skipping %s for %s s after %s failures in a row",
+                                key, COOLDOWN_SECONDS, self._failures[key])
+
+
+breaker = Breaker()
 
 
 def _text(step):
@@ -44,12 +77,12 @@ def _chat_messages(payload):
     return messages
 
 
-def _ask_sarvam(payload, client=None):
+def _ask_sarvam(model, payload, client=None):
     if client is None:
         from sarvamai import SarvamAI
         client = SarvamAI(api_subscription_key=os.environ["SARVAM_API_KEY"])
     response = client.chat.completions_v2(
-        model=planner.MODEL, messages=_chat_messages(payload), tool_choice="auto", reasoning_effort="none",
+        model=model, messages=_chat_messages(payload), tool_choice="auto", reasoning_effort="none",
         tools=[{"type": "function", "function": {k: v for k, v in tool.items() if k != "type"}}
                for tool in payload["tools"]],
         max_tokens=payload["generation_config"]["max_output_tokens"],
@@ -71,27 +104,45 @@ def _ask_sarvam(payload, client=None):
         "total_output_tokens": getattr(usage, "completion_tokens", None)}}
 
 
-def request(payload):
-    """One model round. Raises GeminiError only when the whole chain has failed."""
-    global _gemini_resumes_at
-    if time.monotonic() >= _gemini_resumes_at:
-        try:
-            return gemini.request_interaction(payload, timeout=config.GEMINI_TIMEOUT_SECONDS)
-        except gemini.GeminiError as exc:
-            kind, status, reason = failures.classify(exc)
-            LOG.warning("Model %s failed kind=%s http=%s reason=%s; using %s",
-                        payload["model"], kind, status, reason, planner.MODEL)
-            if kind != "service":
-                # A stalled or refused provider would delay every turn, so skip it for a while.
-                _gemini_resumes_at = time.monotonic() + COOLDOWN_SECONDS
-    started = time.perf_counter()
+def _ask(model, payload):
+    if not model.startswith("gemini-"):
+        return _ask_sarvam(model, payload)
+    limit = payload["generation_config"]["max_output_tokens"]
     try:
-        result = _ask_sarvam(payload)
-    except Exception as exc:
-        kind, status, reason = failures.classify(exc)
-        LOG.error("Model %s failed kind=%s http=%s reason=%s; no model is left",
-                  planner.MODEL, kind, status, reason)
-        # Status 0 so that the agent does not retry a chain that has already been tried.
-        raise gemini.GeminiError(0, "Every configured model failed.", category=f"chain_{kind}") from None
-    LOG.info("Model %s answered in %s ms", planner.MODEL, round((time.perf_counter() - started) * 1000))
+        result = gemini.request_interaction(
+            {**payload, "model": model, "generation_config": gemini.generation_config(model, limit)},
+            timeout=config.GEMINI_TIMEOUT_SECONDS)
+    except gemini.GeminiError:
+        breaker.record(model, ok=False)
+        raise
+    breaker.record(model, ok=True)
     return result
+
+
+class Chain:
+    """The models for one turn. Whoever answers first keeps the turn, because tool calls carry
+    private signatures that another model would reject."""
+
+    def __init__(self):
+        self._start = 0
+
+    def request(self, payload):
+        """One model round. Raises GeminiError only when no model in the chain could answer."""
+        kind = "busy"
+        for index, model in enumerate(config.LLM_CHAIN):
+            if index < self._start or (model.startswith("gemini-") and not breaker.allows(model)):
+                continue
+            started = time.perf_counter()
+            try:
+                result = _ask(model, payload)
+            except Exception as exc:
+                kind, status, reason = failures.classify(exc)
+                LOG.warning("Model %s failed in %s ms kind=%s http=%s reason=%s", model,
+                            round((time.perf_counter() - started) * 1000), kind, status, reason)
+                continue
+            LOG.info("Model %s answered in %s ms", model, round((time.perf_counter() - started) * 1000))
+            self._start = index
+            return {**result, "model": model}
+        LOG.error("No model in LLM_CHAIN could answer.")
+        # Status 0 so that the agent does not retry a chain that has already been tried.
+        raise gemini.GeminiError(0, "Every configured model failed.", category=f"chain_{kind}")

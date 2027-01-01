@@ -229,6 +229,7 @@ class AgentTests(TestCase):
                                 state={}, user_text="If I sold 25 meals at ₹60?", basis=set(), extras={})
         self.assertEqual(result["status"], "invalid")
 
+    @patch("app.config.GEMINI_MODEL", "gemini-3.8-flash")  # A model with a supported low level.
     def test_model_request_has_documented_fields_and_no_secret(self):
         client = Scripted(answer("Hello."))
         self.run_turn({}, "Hi", client)

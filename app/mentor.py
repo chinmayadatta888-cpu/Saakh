@@ -672,7 +672,8 @@ def _finish_reply(session_id, founder_id, language, stage, state, text, clients,
     store.update_conversation_session(session_id, founder_id, language, stage, state)
     if clients.get("turn"):
         clients["turn"].check()
-        clients["turn"].send({"type": "reply", "reply_text": text, "session_id": session_id})
+        clients["turn"].send({"type": "reply", "reply_text": text, "session_id": session_id,
+                              "answered_by": (engine_meta or {}).get("answered_by")})
     speech = _speak(text, language, clients, timings)
     session_timings["tts"] = session_timings.get("tts", 0) + timings.get("tts", 0)
     session_timings["total"] = round(sum(value for key, value in session_timings.items() if key != "total"))
@@ -724,7 +725,7 @@ def _finish_reply(session_id, founder_id, language, stage, state, text, clients,
         "tts_ms": int(timings.get("tts", 0) or 0),
         "total_ms": round((time.perf_counter() - turn_started) * 1000),
     }
-    if engine_meta and engine_meta.get("provider") == "gemini":
+    if engine_meta and "agent_ms" in engine_meta:
         turn_timings["agent_ms"] = engine_meta["agent_ms"]
         turn_timings["agent_rounds"] = engine_meta["agent_rounds"]
     LOG.info(
@@ -872,7 +873,7 @@ def converse(founder, *, session_id=None, language=None, text=None, audio_path=N
         t0 = time.perf_counter()
         agent_client = clients.get("agent")
         if turn:
-            request = agent_client or providers.request
+            request = agent_client or providers.Chain().request
 
             def agent_client(payload):
                 return turn.run(lambda: request(payload))

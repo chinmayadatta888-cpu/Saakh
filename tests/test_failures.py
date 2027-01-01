@@ -10,7 +10,7 @@ from unittest.mock import Mock, patch
 import httpx
 from sarvamai.core.api_error import ApiError
 
-from app import agent, failures, gemini, providers, stt
+from app import agent, config, failures, gemini, providers, stt
 from test_live import LiveTests as _LiveTests
 
 
@@ -58,41 +58,100 @@ PAYLOAD = {
 }
 
 
+CHAIN = ("gemini-one", "gemini-two", "sarvam-chat")
+STALL = gemini.GeminiError(0, "x", category="timeout_response_headers")
+
+
 class ChainTests(unittest.TestCase):
     def setUp(self):
-        patcher = patch.object(providers, "_gemini_resumes_at", 0.0)
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        self.now = 1000.0
+        self.down = set()
+        self.asked = []
+        self.sarvam = Mock(return_value={"steps": ["sarvam"]})
+        for patcher in (patch.object(config, "LLM_CHAIN", CHAIN),
+                        patch.object(providers, "breaker", providers.Breaker()),
+                        patch.object(providers.time, "monotonic", lambda: self.now),
+                        patch.object(gemini, "request_interaction", self.gemini),
+                        patch.object(providers, "_ask_sarvam", self.sarvam)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
-    def test_gemini_answer_is_used_directly(self):
-        with patch.object(gemini, "request_interaction", return_value={"steps": []}), \
-                patch.object(providers, "_ask_sarvam") as sarvam:
-            self.assertEqual(providers.request(PAYLOAD), {"steps": []})
-        sarvam.assert_not_called()
+    def gemini(self, payload, timeout):
+        self.asked.append(payload["model"])
+        if payload["model"] in self.down:
+            raise STALL
+        return {"steps": [payload["model"]]}
 
-    def test_stalled_gemini_falls_over_and_is_then_skipped(self):
-        stalled = gemini.GeminiError(0, "x", category="timeout_response_headers")
-        with patch.object(gemini, "request_interaction", side_effect=stalled) as first, \
-                patch.object(providers, "_ask_sarvam", return_value={"steps": ["ok"]}):
-            for _ in range(2):
-                self.assertEqual(providers.request(PAYLOAD), {"steps": ["ok"]})
-        self.assertEqual(first.call_count, 1)
+    def turn(self):
+        """One fresh turn: the models asked, then the one that answered."""
+        self.asked.clear()
+        answered = providers.Chain().request(PAYLOAD)["model"]
+        return list(self.asked), answered
+
+    def test_models_are_tried_in_order(self):
+        self.assertEqual(self.turn(), (["gemini-one"], "gemini-one"))
+        self.down = {"gemini-one"}
+        self.assertEqual(self.turn(), (["gemini-one", "gemini-two"], "gemini-two"))
+
+    def test_two_failures_in_a_row_skip_gemini_for_a_minute_and_then_retry(self):
+        self.down = {"gemini-one", "gemini-two"}
+        self.assertEqual(self.turn(), (["gemini-one", "gemini-two"], "sarvam-chat"))
+        self.now += 59
+        self.assertEqual(self.turn(), ([], "sarvam-chat"))
+        self.now += 2
+        self.down.clear()
+        self.assertEqual(self.turn(), (["gemini-one"], "gemini-one"))
+
+    def test_a_failed_retry_skips_gemini_again_at_once(self):
+        self.down = {"gemini-one", "gemini-two"}
+        self.turn()
+        self.now += 61
+        self.assertEqual(self.turn(), (["gemini-one"], "sarvam-chat"))
+        self.assertEqual(self.turn(), ([], "sarvam-chat"))
+
+    def test_one_bad_model_is_skipped_while_the_other_keeps_working(self):
+        self.down = {"gemini-one"}
+        self.turn()
+        self.turn()
+        self.assertEqual(self.turn(), (["gemini-two"], "gemini-two"))
+
+    def test_a_success_in_between_resets_the_count(self):
+        for down in ({"gemini-one"}, set(), {"gemini-one"}):
+            self.down = down
+            self.turn()
+        self.assertEqual(self.turn()[0], ["gemini-one", "gemini-two"])
+
+    def test_the_model_that_answered_keeps_the_rest_of_the_turn(self):
+        chain = providers.Chain()
+        self.down = {"gemini-one"}
+        self.assertEqual(chain.request(PAYLOAD)["model"], "gemini-two")
+        self.down = set()
+        self.assertEqual(chain.request(PAYLOAD)["model"], "gemini-two")
 
     def test_when_every_model_fails_the_class_survives(self):
-        with patch.object(gemini, "request_interaction", side_effect=gemini.GeminiError(503, "")), \
-                patch.object(providers, "_ask_sarvam", side_effect=api_error(402, "insufficient_credits")), \
-                self.assertRaises(gemini.GeminiError) as caught:
-            providers.request(PAYLOAD)
+        self.down = {"gemini-one", "gemini-two"}
+        self.sarvam.side_effect = api_error(402, "insufficient_credits")
+        with self.assertRaises(gemini.GeminiError) as caught:
+            self.turn()
         self.assertEqual(caught.exception.status, 0)  # The agent must not retry the chain.
         self.assertEqual(failures.classify(caught.exception)[0], "credits")
 
+    def test_chain_comes_from_the_environment(self):
+        self.assertEqual(config.llm_chain({"LLM_CHAIN": " gemini-b, sarvam-x ,gemini-b"}), ("gemini-b", "sarvam-x"))
+        self.assertEqual(config.llm_chain({}), config.DEFAULT_LLM_CHAIN)
+        self.assertEqual(config.llm_chain({"GEMINI_MODEL": "gemini-z"}), ("gemini-z", *config.DEFAULT_LLM_CHAIN[1:]))
+        self.assertEqual(config.llm_chain({"LLM_CHAIN": "typo"}), config.DEFAULT_LLM_CHAIN)
+        self.assertGreaterEqual(sum(name.startswith("gemini-") for name in config.DEFAULT_LLM_CHAIN), 2)
+
+
+class TranslationTests(unittest.TestCase):
     def test_steps_and_tools_are_translated_both_ways(self):
         call = NS(id="c2", function=NS(name="undo_last", arguments='{"a": 1}'))
         reply = NS(choices=[NS(message=NS(content="Done.", tool_calls=[call]))],
                    usage=NS(prompt_tokens=7, completion_tokens=3))
         client = Mock()
         client.chat.completions_v2.return_value = reply
-        result = providers._ask_sarvam(PAYLOAD, client)
+        result = providers._ask_sarvam("sarvam-chat", PAYLOAD, client)
         sent = client.chat.completions_v2.call_args.kwargs
         self.assertEqual([m["role"] for m in sent["messages"]], ["system", "user", "assistant", "tool"])
         self.assertEqual(sent["tools"][0]["function"]["name"], "undo_last")
@@ -144,6 +203,14 @@ class CallFailureTests(_LiveTests):
         self.assertEqual(events[2]["kind"], "credits")
         self.assertIn("http=402 reason=insufficient_credits", logs.output[0])
         self.assertNotIn("private detail", str(logs.output))
+
+    def test_each_turn_names_the_model_that_answered(self):
+        self.agent.return_value = {**self.agent.return_value, "model": "sarvam-chat"}
+        with self.assertLogs("app.agent", logging.INFO) as logs:
+            events = self.stream(text="What should I do today?")
+        self.assertEqual(events[1]["answered_by"], "sarvam-chat")
+        self.assertIn("answered_by=sarvam-chat", "".join(logs.output))
+        self.assertIsNone(self.stream(opening="silence")[1]["answered_by"])
 
     def test_unreachable_speech_recognition_is_not_mistaken_for_silence(self):
         self.clients["stt"].speech_to_text.transcribe.side_effect = httpx.ConnectError("private detail")

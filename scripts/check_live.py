@@ -20,11 +20,11 @@ import urllib.request
 import wave
 from pathlib import Path
 
-NAMES = ("SARVAM_API_KEY", "GEMINI_API_KEY", "PHONE_HASH_KEY", "GEMINI_MODEL", "BRAIN", "ADVICE_PLANNER_ENABLED",
+NAMES = ("SARVAM_API_KEY", "GEMINI_API_KEY", "PHONE_HASH_KEY", "LLM_CHAIN", "GEMINI_MODEL", "BRAIN", "ADVICE_PLANNER_ENABLED",
          "GEMINI_TIMEOUT_SECONDS", "CHAT_FALLBACK_TIMEOUT_SECONDS", "SPEECH_TIMEOUT_SECONDS")
 _before = {name for name in NAMES if os.environ.get(name)}
 
-from app import config, failures, gemini, planner, stt, tts  # noqa: E402  (loads settings as the app does)
+from app import config, failures, gemini, stt, tts  # noqa: E402  (loads settings as the app does)
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 GEMINI_TIMEOUT = config.GEMINI_TIMEOUT_SECONDS
@@ -84,6 +84,8 @@ def hear(sample):
 
 
 def think(model):
+    if not model.startswith("gemini-"):
+        return think_sarvam(model)
     result = gemini.request_interaction(
         {"model": model, "input": "Reply with the word ok.", "store": False,
          "generation_config": gemini.generation_config(model, 256)}, timeout=GEMINI_TIMEOUT)
@@ -91,11 +93,11 @@ def think(model):
     return text or "-", "reply received" if text else f"no text, status={result.get('status')}"
 
 
-def think_sarvam():
+def think_sarvam(model):
     from sarvamai import SarvamAI
     client = SarvamAI(api_subscription_key=os.environ["SARVAM_API_KEY"])
     client.chat.completions_v2(
-        model=planner.MODEL, messages=[{"role": "user", "content": "Reply with the word ok."}], max_tokens=64,
+        model=model, messages=[{"role": "user", "content": "Reply with the word ok."}], max_tokens=64,
         request_options={"max_retries": 0, "timeout_in_seconds": config.CHAT_FALLBACK_TIMEOUT_SECONDS})
     return "ok", "reply received"
 
@@ -126,6 +128,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default="http://localhost:8000")
     parser.add_argument("--no-services", action="store_true", help="Only settings and server; no paid calls")
+    parser.add_argument("--models", default="", help="Comma-separated models to try instead of LLM_CHAIN")
+    parser.add_argument("--repeat", type=int, default=1, help="Calls per model")
     args = parser.parse_args()
     logging.disable(logging.CRITICAL)
     sys.stdout.reconfigure(encoding="utf-8")
@@ -139,11 +143,16 @@ def main():
     check_server(args.url.rstrip("/"))
     if args.no_services:
         return
+    models = [name.strip() for name in args.models.split(",") if name.strip()]
     print("\nServices")
+    if models:
+        for model in models * args.repeat:
+            check(model, lambda: think(model))
+        return
     sample = check(f"Sarvam TTS ({tts.MODEL})", speak)
     check("Sarvam STT (saaras:v4)", lambda: hear(sample or tone()))
-    check(f"Agent model 1 ({config.GEMINI_MODEL}, {GEMINI_TIMEOUT:g} s)", lambda: think(config.GEMINI_MODEL))
-    check(f"Agent model 2 ({planner.MODEL})", think_sarvam)
+    for position, model in enumerate(config.LLM_CHAIN, 1):
+        check(f"LLM_CHAIN {position} ({model})", lambda: think(model))
 
 
 if __name__ == "__main__":

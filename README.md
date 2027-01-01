@@ -49,7 +49,7 @@ If a call misbehaves, check every live service with one tiny call each. It print
 .\venv\Scripts\python.exe -m scripts.check_live
 ```
 
-The agent asks Gemini first. If Gemini fails or takes longer than `GEMINI_TIMEOUT_SECONDS` (8), the same turn goes to `sarvam-105b-conversations` and Gemini is skipped for a minute. `SPEECH_TIMEOUT_SECONDS` (15) and `CHAT_FALLBACK_TIMEOUT_SECONDS` (12) bound the rest.
+`LLM_CHAIN` lists the agent's models in order, separated by commas. The default is `gemini-3.5-flash-lite,gemini-3.1-flash-lite,sarvam-105b-conversations`; names must start with `gemini-` or `sarvam-`. A model that fails or takes longer than `GEMINI_TIMEOUT_SECONDS` (5) passes the turn to the next one. After two Gemini failures in a row, Gemini is skipped for 60 seconds. To see which models answer now, add `--models name1,name2 --repeat 3`. The server log and the latency overlay name the model that answered each turn. `SPEECH_TIMEOUT_SECONDS` (15) and `CHAT_FALLBACK_TIMEOUT_SECONDS` (12) bound the rest.
 
 The call is hands-free. `web/turn.js` decides whose turn it is and holds every threshold in `CONFIG`; `web/audio.js` runs the self-hosted Silero detector in `web/vendor/vad/`. Test the turn logic with `node --test tests/turn.test.js` (pytest runs it too when Node is installed).
 

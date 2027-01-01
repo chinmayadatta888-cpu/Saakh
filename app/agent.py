@@ -383,6 +383,7 @@ def run(founder_id, state, user_text, language, *, client=None, meter=None):
     path, reason, reply, rounds = "agent", None, "", 0
     provider_retries = 0
     failure_kind = None
+    models = []
     retry = False
     if client is None:
         def client(payload):
@@ -425,6 +426,7 @@ def run(founder_id, state, user_text, language, *, client=None, meter=None):
             reason, path, failure_kind = "provider_unavailable", "tool_summary", "unreachable"
             reply = _summary(results, language)
             break
+        models.append(response.get("model") or payload["model"])
         if response.get("status") == "incomplete":
             reason, path = "model_incomplete", "tool_summary"
             LOG.warning("Gemini response incomplete; ignoring partial tool calls.")
@@ -488,12 +490,15 @@ def run(founder_id, state, user_text, language, *, client=None, meter=None):
         break
     state["agent_number_basis"] = [str(n) for n in sorted(basis)][-512:]
     elapsed = round((time.perf_counter() - started) * 1000)
+    answered_by = "template" if path == "tool_summary" else models[-1]
     meta = {"path": path, "verifier_result": "verified" if path in {"agent", "retry"} else "fallback",
             "intent": "agent", "tools_called": calls, "tool_results": dict(results),
             "slots": {}, "reason": reason, "agent_rounds": rounds, "agent_ms": elapsed,
-            "provider": "gemini", "provider_retries": provider_retries,
+            # The cost estimate uses Gemini rates if any round was Gemini.
+            "provider": "gemini" if any(m.startswith("gemini") for m in models) or not models else "sarvam",
+            "answered_by": answered_by, "provider_retries": provider_retries,
             "failure_kind": failure_kind}
-    LOG.info("Agent turn path=%s rounds=%s elapsed_ms=%s", path, rounds, elapsed)
+    LOG.info("Agent turn answered_by=%s path=%s rounds=%s elapsed_ms=%s", answered_by, path, rounds, elapsed)
     if rounds > 2:
         LOG.warning("Agent turn exceeded two tool rounds: %s", rounds)
     extras.update(transcript=user_text, facts_pending=state.get("pending_facts"), turn_debug=meta)
