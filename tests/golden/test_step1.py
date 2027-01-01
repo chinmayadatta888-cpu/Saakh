@@ -9,9 +9,25 @@ from unittest.mock import patch
 
 from app import chain, store, verifier
 from scripts import run_bakeoff
-from scripts.run_golden_suite import evaluate_templates, load_scenarios
+from scripts.run_golden_suite import evaluate_templates, load_scenarios, percentile, run_live
+from test_agent import answer
+from test_support import fake_clients
 from tests.golden import oracle
 from tests.golden.seed_histories import AS_OF, build_seed_histories, canonical_seed_bytes
+
+
+class LiveSystemTests(unittest.TestCase):
+    def test_live_suite_measures_first_audio_with_fake_services(self):
+        with tempfile.TemporaryDirectory() as directory:
+            report = run_live(output_dir=directory, clients={
+                **fake_clients(), "agent": lambda _payload: answer("Well done. Shall we note the cost?")})
+        self.assertEqual(report["hard_gate_pass_count"], report["scenario_count"])
+        self.assertEqual(report["model_calls"], {1: report["scenario_count"]})
+        self.assertIsNotNone(report["first_audio_p90_ms"])
+
+    def test_percentile_is_a_measured_value(self):
+        self.assertEqual(percentile(range(1, 20), 0.9), 18)
+        self.assertEqual(percentile([7], 0.9), 7)
 
 
 class SeedHistoryTests(unittest.TestCase):

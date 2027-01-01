@@ -1,17 +1,25 @@
-"""Run the offline synthetic founder suite against an evaluation system."""
+"""Run the synthetic founder suite against an evaluation system.
+
+--system templates is offline. --system live runs the real agent, its LLM_CHAIN and real speech
+synthesis on the same synthetic histories, which costs a few rupees.
+"""
 
 from __future__ import annotations
 
 import argparse
 import csv
 import json
+import math
+import re
 import statistics
+import sys
 import time
-from collections import defaultdict
-from datetime import datetime, timezone
+from collections import Counter, defaultdict
+from datetime import date, datetime, timezone
 from pathlib import Path
+from unittest.mock import patch
 
-from app import insight, store, verifier
+from app import agent, config, context, insight, live, mentor, sarvam, store, verifier
 from tests.golden.oracle import run_oracle
 from tests.golden.seed_histories import build_seed_histories
 
@@ -86,6 +94,120 @@ def evaluate_templates(scenario, db_path):
         "oracle_fact_ids": oracle["fact_ids"],
         "tool_outputs": oracle["tool_outputs"],
     }
+
+
+class _FirstSentenceSpeech:
+    """Real speech for the sentence being timed, silence after it, to save time and credits."""
+
+    def __init__(self, client=None):
+        if client is None:
+            client = sarvam.client()
+        self._client, self._first = client, None
+        self.text_to_speech = self
+
+    def convert(self, **request):
+        if self._first is None:
+            self._first = self._client.text_to_speech.convert(**request)
+        return self._first
+
+
+def evaluate_live(scenario, db_path, *, clients=None):
+    """One ordinary turn of a call, after the greeting, timed until the first audio is sent."""
+    founder = store.get_founder_by_slug(f"seed-founder-{scenario['founder'].casefold()}")
+    oracle = run_oracle(scenario["oracle"], db_path, founder["id"], scenario)
+    language, question = scenario["language"], scenario["user_utterance"]
+    session_id = store.create_conversation_session(
+        founder["id"], language, "LISTEN", {**mentor._new_state(), "ai_introduced": True})
+    events = {}
+    turn = live.Turn(lambda event: events.setdefault(event["type"], time.perf_counter()))
+    with patch.object(context, "today", lambda: date.fromisoformat(scenario["as_of"])), live.finishing(turn):
+        records = context.build(founder["id"])
+        started = time.perf_counter()
+        result = mentor.converse(founder, session_id=session_id, language=language, text=question,
+                                 clients={"brain": "agent", **(clients or {}), "turn": turn,
+                                          "tts": _FirstSentenceSpeech((clients or {}).get("tts"))})
+    reply, debug = result["reply_text"], result["turn_debug"]
+    known = [*oracle.get("allowed_numbers", []), *agent.numbers(question), *agent._values(records),
+             *agent._values(debug["tool_results"])]
+    # Whole words only: "margin is known" in Telugu is also the start of "to know the margin".
+    forbidden = [claim for claim in scenario.get("forbidden_claims", []) if re.search(
+        r"(?<![\w\u0B80-\u0BFF\u0C00-\u0C7F])" + re.escape(claim) + r"(?![\w\u0B80-\u0BFF\u0C00-\u0C7F])", reply, re.I)]
+    gates = {
+        "numbers": verifier.check_numbers(reply, known),
+        "entities": verifier.check_entities(verifier.cited_known_entities(reply, db_path), db_path),
+        "false_absence": verifier.check_false_absence(
+            reply, scenario.get("allowed_missing_claims", []), oracle["data_has_records"]),
+        "polarity": verifier.check_polarity(reply, oracle),
+        "forbidden_claims": verifier.CheckResult("forbidden_claims", not forbidden, tuple(forbidden)),
+    }
+    return {
+        "scenario_id": scenario["id"], "input": question, "reply": reply,
+        "hard_gates": {name: gate.as_dict() for name, gate in gates.items()},
+        "hard_gate_pass": all(gate.passed for gate in gates.values()),
+        "first_audio_ms": round((events["audio"] - started) * 1000) if "audio" in events else None,
+        "first_text_ms": round((events["reply"] - started) * 1000),
+        "model_calls": debug["model_calls"], "answered_by": debug["answered_by"], "path": debug["path"],
+        "sentences": len(live.split_sentences(reply)), "reason": debug["reason"], "tools_called": debug["tools_called"],
+    }
+
+
+def percentile(values, share):
+    """Nearest-rank percentile, so the result is always a measured value."""
+    ordered = sorted(values)
+    return ordered[max(0, math.ceil(share * len(ordered)) - 1)] if ordered else None
+
+
+def run_live(*, run_id=None, output_dir=None, clients=None, progress=lambda row: None):
+    """Run every scenario once, one after another so that they do not slow each other down."""
+    scenarios = load_scenarios()
+    run_id = run_id or datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "_live"
+    run_dir = Path(output_dir) if output_dir else PROJECT / "runs" / run_id
+    run_dir.mkdir(parents=True, exist_ok=True)
+    db_paths = build_seed_histories(run_dir / "seed")
+    results = []
+    for scenario in scenarios:
+        with patch.object(store, "DB_PATH", db_paths[scenario["founder"]]):
+            row = evaluate_live(scenario, db_paths[scenario["founder"]], clients=clients)
+        results.append({**row, "category": scenario["category"], "language": scenario["language"]})
+        progress(row)
+    with (run_dir / "live.jsonl").open("w", encoding="utf-8") as stream:
+        for row in results:
+            stream.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
+    _write_rubric(run_dir / "rubric.csv", scenarios)
+    audio = [row["first_audio_ms"] for row in results if row["first_audio_ms"] is not None]
+    return {
+        "run_id": run_id, "results": results, "scenario_count": len(results), "chain": list(config.LLM_CHAIN),
+        "hard_gate_pass_count": sum(row["hard_gate_pass"] for row in results),
+        "first_audio_median_ms": round(statistics.median(audio)) if audio else None,
+        "first_audio_p90_ms": percentile(audio, 0.9),
+        "model_calls": dict(sorted(Counter(row["model_calls"] for row in results).items())),
+        "answered_by": dict(Counter(row["answered_by"] for row in results)),
+        "over_three_sentences": sum(row["sentences"] > 3 for row in results),
+        "log_path": str(run_dir / "live.jsonl"),
+    }
+
+
+def print_row(row):
+    failed = [f"{name}:{','.join(gate['violations'])}" for name, gate in row["hard_gates"].items()
+              if not gate["passed"]]
+    print(f"{'PASS' if row['hard_gate_pass'] else 'FAIL'}  {row['scenario_id']:<30} {row['first_audio_ms']} ms  "
+          f"calls={row['model_calls']} {row['path']} {row['reason'] or ''} {' '.join(failed)}", flush=True)
+
+
+def print_live(report, samples=0):
+    total = report["scenario_count"]
+    print()
+    print(f"Chain: {' -> '.join(report['chain'])} -> template")
+    print(f"Hard gates: {report['hard_gate_pass_count']}/{total} ({report['hard_gate_pass_count'] / total:.1%})")
+    print(f"Time to first audio: median {report['first_audio_median_ms']} ms, p90 {report['first_audio_p90_ms']} ms")
+    print(f"Model calls per turn: {report['model_calls']}   Answered by: {report['answered_by']}")
+    print(f"Replies longer than 3 sentences: {report['over_three_sentences']}/{total}")
+    # Telugu first, then the other languages in turn.
+    order = sorted(report["results"], key=lambda row: ("te-IN", "ta-IN", "en-IN").index(row["language"]))
+    for language in ("te-IN", "ta-IN", "en-IN"):
+        for row in [row for row in order if row["language"] == language][:samples // 3]:
+            print(f"\n[{row['scenario_id']}]\nOwner: {row['input']}\nSaakh: {row['reply']}")
+    print(f"\nJSONL: {report['log_path']}")
 
 
 def _write_rubric(path, scenarios):
@@ -200,9 +322,14 @@ judgment, concrete next step, and spoken fit.
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--system", choices=("templates",), default="templates")
+    parser.add_argument("--system", choices=("templates", "live"), default="templates")
+    parser.add_argument("--samples", type=int, default=6, help="Replies to print after a live run")
     parser.add_argument("--run-id")
     args = parser.parse_args(argv)
+    if args.system == "live":
+        sys.stdout.reconfigure(encoding="utf-8")
+        print_live(run_live(run_id=args.run_id, progress=print_row), args.samples)
+        return
     report = run_suite(system=args.system, run_id=args.run_id)
     write_baseline_doc(report)
     print(f"System: {args.system}")
