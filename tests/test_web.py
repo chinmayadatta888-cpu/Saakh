@@ -1,6 +1,8 @@
 import asyncio
 import json
 import re
+import shutil
+import subprocess
 import unittest
 from html.parser import HTMLParser
 from pathlib import Path
@@ -80,18 +82,38 @@ class WebServeTests(unittest.TestCase):
         # Only the brand in <title> is literal; it is replaced from i18n.json on load.
         self.assertEqual(parser.text, ["Saakh"])
 
+    def test_voice_detector_is_self_hosted_with_browser_safe_types(self):
+        for name, kind in (("ort.wasm.min.js", "text/javascript"), ("silero_vad_v5.onnx", ""),
+                           ("ort-wasm-simd-threaded.mjs", "text/javascript"),
+                           ("ort-wasm-simd-threaded.wasm", "application/wasm")):
+            with self.subTest(name=name):
+                response = self.get(f"/web/vendor/vad/{name}")
+                self.assertEqual(response.status_code, 200)
+                self.assertTrue(response.headers.get("content-type", "").startswith(kind))
+        for name in ("app.js", "audio.js", "turn.js", "mic-worklet.js"):
+            self.assertNotIn("https://", self.get(f"/web/{name}").text)
+
+    def test_turn_taking_state_machine(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("Node is not installed.")
+        result = subprocess.run([node, "--test", str(WEB.parent / "tests" / "turn.test.js")],
+                                capture_output=True, text=True, encoding="utf-8", timeout=60)
+        self.assertEqual(result.returncode, 0, result.stdout[-3000:])
+
     def test_assets_load_and_voice_modules_are_kept(self):
-        for path in ("/web/app.js", "/web/audio.js", "/web/styles.css", "/web/i18n.json",
+        for path in ("/web/app.js", "/web/audio.js", "/web/turn.js", "/web/mic-worklet.js", "/web/styles.css", "/web/i18n.json",
                      "/web/pushback_demo.json"):
             with self.subTest(path=path):
                 self.assertEqual(self.get(path).status_code, 200)
         audio = self.get("/web/audio.js").text
-        for required in ("class AudioQueue", "encodeMono16kWav", "startRecorder", "startVADCapture",
-                         "VAD_SILENCE_MS = 1350", "VAD_MIN_UTTERANCE_MS = 600",
-                         "VAD_MAX_UTTERANCE_MS = 30000"):
+        for required in ("encodeMono16kWav", "createVad", "openMicrophone", "createReplyPlayer"):
             self.assertIn(required, audio)
         script = self.get("/web/app.js").text
-        self.assertIn("/api/converse", script)
+        self.assertIn("/api/converse/stream", script)
+        self.assertIn("/api/transcribe", script)
+        for constraint in ("echoCancellation: true", "noiseSuppression: true", "autoGainControl: true"):
+            self.assertIn(constraint, script)
         self.assertIn('form.append("language", language)', script)
         self.assertIn("getUserMedia", script)
         self.assertEqual(self.get("/web/pushback_demo.json").json()["label"],

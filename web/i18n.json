@@ -13,8 +13,6 @@
     "call_on_hold": "காத்திருக்கிறது",
     "call_muted": "மைக் முடக்கப்பட்டுள்ளது",
     "call_controls_aria": "மாதிரி அழைப்பு கட்டுப்பாடுகள்",
-    "countdown": "பதிவு முடிவதற்கு {seconds} விநாடிகள்",
-    "replay_audio": "பதிலை மீண்டும் கேட்கவும்",
     "speaker_you": "நீங்கள்",
     "speaker_saakh": "சாக்",
     "chips_aria": "பதிலைத் தேர்ந்தெடுக்கவும்",
@@ -47,7 +45,6 @@
     "rewrite_native": "தமிழில் நேரடியாக உருவாக்கப்பட்டது; சரிபார்க்கப்பட்டது",
     "rewrite_fallback": "மொழி மாற்றம்: உள்ளூர் வார்ப்புரு",
     "mic_permission": "மைக்கை அனுமதிக்கவில்லை. உலாவி தள அமைப்புகளில் மைக்கை அனுமதித்து மீண்டும் முயற்சிக்கவும்.",
-    "empty_audio": "குரல் கேட்கவில்லை. விற்பனை அல்லது செலவைச் சொல்லி மீண்டும் முயற்சிக்கவும்.",
     "generic_error": "கோரிக்கையை முடிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
     "settings_heading": "தனியுரிமை அமைப்புகள்",
     "current_pin": "தற்போதைய PIN; ஏற்கனவே PIN வைத்திருந்தால் மட்டும்",
@@ -131,7 +128,9 @@
     "push_send_stop": "அனுப்பு",
     "privacy_title": "தனியுரிமை & சாக் அட்டை",
     "confirm_ok": "தொடர்",
-    "cancel": "ரத்து செய்"
+    "cancel": "ரத்து செய்",
+    "tap_to_talk_setting": "மாற்று முறை: பேச தட்டவும்",
+    "headphones_hint": "சாக்கின் குரல் மைக்கில் கேட்கிறது. ஹெட்ஃபோன் பயன்படுத்தினால் நன்றாக இருக்கும்."
   },
   "te-IN": {
     "ai_disclosure": "నేను సాఖ్, ఒక కృత్రిమ మేధస్సు సహాయకుడిని.",
@@ -147,8 +146,6 @@
     "call_on_hold": "హోల్డ్‌లో ఉంది",
     "call_muted": "మైక్ మ్యూట్‌లో ఉంది",
     "call_controls_aria": "నమూనా కాల్ నియంత్రణలు",
-    "countdown": "రికార్డింగ్ ముగియడానికి {seconds} సెకన్లు",
-    "replay_audio": "సమాధానాన్ని మళ్లీ వినండి",
     "speaker_you": "మీరు",
     "speaker_saakh": "సాఖ్",
     "chips_aria": "సమాధానాన్ని ఎంచుకోండి",
@@ -181,7 +178,6 @@
     "rewrite_native": "తెలుగులో నేరుగా రూపొందింది; తనిఖీ అయింది",
     "rewrite_fallback": "భాషా మార్పు: స్థానిక నమూనా",
     "mic_permission": "మైక్ అనుమతి లేదు. బ్రౌజర్ సైట్ సెట్టింగుల్లో మైక్‌ను అనుమతించి మళ్లీ ప్రయత్నించండి.",
-    "empty_audio": "మీ మాట వినిపించలేదు. అమ్మకం లేదా ఖర్చు చెప్పి మళ్లీ ప్రయత్నించండి.",
     "generic_error": "అభ్యర్థనను పూర్తి చేయలేకపోయాం. మళ్లీ ప్రయత్నించండి.",
     "settings_heading": "గోప్యతా సెట్టింగులు",
     "current_pin": "ప్రస్తుత PIN; ఇప్పటికే PIN ఉంటే మాత్రమే",
@@ -265,7 +261,9 @@
     "push_send_stop": "పంపండి",
     "privacy_title": "గోప్యత & సాఖ్ కార్డ్",
     "confirm_ok": "కొనసాగించు",
-    "cancel": "రద్దు చేయి"
+    "cancel": "రద్దు చేయి",
+    "tap_to_talk_setting": "ప్రత్యామ్నాయ పద్ధతి: నొక్కి మాట్లాడండి",
+    "headphones_hint": "సాఖ్ గొంతు మైక్‌లో వినిపిస్తోంది. హెడ్‌ఫోన్స్ వాడితే బాగుంటుంది."
   },
   "en-IN": {
     "ai_disclosure": "I am Saakh, an AI assistant.",
@@ -281,8 +279,6 @@
     "call_on_hold": "On Hold",
     "call_muted": "Muted",
     "call_controls_aria": "Simulated call controls",
-    "countdown": "Recording ends in {seconds} seconds",
-    "replay_audio": "Play the reply again",
     "speaker_you": "You",
     "speaker_saakh": "Saakh",
     "chips_aria": "Choose a reply",
@@ -315,7 +311,6 @@
     "rewrite_native": "Native reply verified",
     "rewrite_fallback": "Rewrite: offline template",
     "mic_permission": "Microphone access was denied. Allow the microphone in this site's browser settings, then try again.",
-    "empty_audio": "I could not hear speech. Say a sale or expense and try again.",
     "generic_error": "I could not complete that request. Please try again.",
     "settings_heading": "Privacy settings",
     "current_pin": "Current PIN; only if you already have one",
@@ -399,6 +394,8 @@
     "push_send_stop": "Send",
     "privacy_title": "Privacy & Saakh Card",
     "confirm_ok": "Continue",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "tap_to_talk_setting": "Fallback: tap to talk",
+    "headphones_hint": "The microphone is picking up Saakh's voice. Headphones will help."
   }
 }

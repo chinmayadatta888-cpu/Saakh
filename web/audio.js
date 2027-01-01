@@ -1,273 +1,210 @@
-// Recording, WAV encoding, playback and call tones. No DOM and no user-facing text,
-// so hands-free listening can reuse this file as it is.
+// Microphone frames, voice detection, WAV encoding, reply playback and call tones.
+// No DOM and no user-facing text.
 window.SaakhAudio = (() => {
   "use strict";
 
-  const VAD_RMS_THRESHOLD = 0.012;
-  const VAD_PEAK_THRESHOLD = 0.035;
-  const VAD_SILENCE_MS = 1350;
-  const VAD_MIN_UTTERANCE_MS = 600;
-  const VAD_MAX_UTTERANCE_MS = 30000;
-  const VAD_PREROLL_MS = 250;
+  const RATE = 16000;
+  const FRAME_MS = 32;
+  const KEEP_MS = 40000;
+  const VAD_PATH = "/web/vendor/vad/";
 
-  const AudioContextClass = () => window.AudioContext || window.webkitAudioContext;
-
-  class AudioQueue {
-    constructor() {
-      this.tail = Promise.resolve();
-      this.pending = 0;
-      this.generation = 0;
-      this.currentAudio = null;
-      this.currentFinish = null;
-    }
-
-    get busy() { return this.pending > 0; }
-
-    enqueue(chunks, { fallbackAudio = "", onStart = () => {} } = {}) {
-      const items = (Array.isArray(chunks) ? chunks : [chunks]).filter(
-        (item) => typeof item === "string" && item.length > 0,
-      );
-      if (!items.length) return Promise.resolve({ ok: true, chunksReturned: 0, chunksPlayed: 0 });
-      const generation = this.generation;
-      this.pending += 1;
-      const playAll = async () => {
-        let chunksPlayed = 0;
-        let fallbackPlayed = false;
-        let errors = 0;
-        for (const chunk of items) {
-          if (generation !== this.generation) break;
-          const played = await this.playOne(chunk, generation, onStart);
-          if (!played) {
-            errors += 1;
-            break;
-          }
-          chunksPlayed += 1;
-        }
-        if (errors && generation === this.generation && fallbackAudio) {
-          fallbackPlayed = await this.playOne(fallbackAudio, generation, onStart);
-          if (!fallbackPlayed) errors += 1;
-        }
-        const ok = generation === this.generation && ((!errors && chunksPlayed === items.length) || fallbackPlayed);
-        console.info(`[Saakh audio] chunks_returned=${items.length} chunks_played=${chunksPlayed} fallback_full_audio_played=${fallbackPlayed} errors=${errors}`);
-        return { ok, chunksReturned: items.length, chunksPlayed, fallbackPlayed, errors };
-      };
-      const next = this.tail.then(playAll, playAll);
-      this.tail = next.catch(() => {});
-      return next.finally(() => { this.pending = Math.max(0, this.pending - 1); });
-    }
-
-    async playOne(encoded, generation, onStart) {
-      if (generation !== this.generation) return false;
-      const raw = atob(encoded);
-      const bytes = new Uint8Array(raw.length);
-      for (let index = 0; index < raw.length; index += 1) bytes[index] = raw.charCodeAt(index);
-      const url = URL.createObjectURL(new Blob([bytes], { type: "audio/wav" }));
-      const player = new Audio(url);
-      player.preload = "auto";
-      this.currentAudio = player;
-      onStart();
-      return new Promise((resolve) => {
-        let finished = false;
-        const finish = (played) => {
-          if (finished) return;
-          finished = true;
-          URL.revokeObjectURL(url);
-          if (this.currentAudio === player) this.currentAudio = null;
-          if (this.currentFinish === finish) this.currentFinish = null;
-          resolve(played);
-        };
-        this.currentFinish = finish;
-        player.addEventListener("ended", () => finish(true), { once: true });
-        player.addEventListener("error", () => finish(false), { once: true });
-        player.play().catch(() => finish(false));
-      });
-    }
-
-    cancel() {
-      this.generation += 1;
-      this.currentAudio?.pause();
-      this.currentFinish?.(false);
-    }
+  // One output context for tones and replies, created on the tap that starts the call.
+  let outputContext = null;
+  function output() {
+    const Context = window.AudioContext || window.webkitAudioContext;
+    if (!Context) return null;
+    if (!outputContext) outputContext = new Context();
+    outputContext.resume().catch(() => {});
+    return outputContext;
   }
 
-  function resample(samples, sourceRate, targetRate = 16000) {
-    if (sourceRate === targetRate) return samples;
-    const ratio = sourceRate / targetRate;
-    const output = new Float32Array(Math.floor(samples.length / ratio));
-    for (let i = 0; i < output.length; i += 1) {
-      const start = Math.floor(i * ratio);
-      const end = Math.min(samples.length, Math.floor((i + 1) * ratio));
-      let sum = 0;
-      for (let j = start; j < end; j += 1) sum += samples[j];
-      output[i] = sum / Math.max(1, end - start);
-    }
-    return output;
-  }
-
-  function encodeMono16kWav(buffers, sourceRate) {
+  function encodeMono16kWav(buffers) {
     const count = buffers.reduce((sum, part) => sum + part.length, 0);
-    const joined = new Float32Array(count);
-    let offset = 0;
-    for (const part of buffers) { joined.set(part, offset); offset += part.length; }
-    const samples = resample(joined, sourceRate, 16000);
-    const bytes = new ArrayBuffer(44 + samples.length * 2);
+    const bytes = new ArrayBuffer(44 + count * 2);
     const view = new DataView(bytes);
     const put = (at, value) => { for (let i = 0; i < value.length; i += 1) view.setUint8(at + i, value.charCodeAt(i)); };
-    put(0, "RIFF"); view.setUint32(4, 36 + samples.length * 2, true); put(8, "WAVE");
+    put(0, "RIFF"); view.setUint32(4, 36 + count * 2, true); put(8, "WAVE");
     put(12, "fmt "); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
-    view.setUint16(22, 1, true); view.setUint32(24, 16000, true); view.setUint32(28, 32000, true);
+    view.setUint16(22, 1, true); view.setUint32(24, RATE, true); view.setUint32(28, RATE * 2, true);
     view.setUint16(32, 2, true); view.setUint16(34, 16, true); put(36, "data");
-    view.setUint32(40, samples.length * 2, true);
-    for (let i = 0; i < samples.length; i += 1) {
-      const sample = Math.max(-1, Math.min(1, samples[i]));
-      view.setInt16(44 + i * 2, sample < 0 ? sample * 32768 : sample * 32767, true);
+    view.setUint32(40, count * 2, true);
+    let at = 44;
+    for (const part of buffers) {
+      for (const value of part) {
+        const sample = Math.max(-1, Math.min(1, value));
+        view.setInt16(at, sample < 0 ? sample * 32768 : sample * 32767, true);
+        at += 2;
+      }
     }
     return new Blob([bytes], { type: "audio/wav" });
   }
 
-  async function hasSpeech(blob) {
-    if (blob.size <= 44) return false;
-    const bytes = new DataView(await blob.arrayBuffer());
-    const sampleCount = Math.floor((bytes.byteLength - 44) / 2);
-    const durationMs = sampleCount / 16000 * 1000;
-    if (durationMs < VAD_MIN_UTTERANCE_MS) return false;
-    const frameSamples = 1600;
-    let hasSpeechEnergy = false;
-    for (let start = 0; start < sampleCount && !hasSpeechEnergy; start += frameSamples) {
-      let energy = 0;
-      let peak = 0;
-      const end = Math.min(sampleCount, start + frameSamples);
-      for (let index = start; index < end; index += 1) {
-        const sample = bytes.getInt16(44 + index * 2, true) / 32768;
-        peak = Math.max(peak, Math.abs(sample));
-        energy += sample * sample;
-      }
-      const rms = Math.sqrt(energy / Math.max(1, end - start));
-      hasSpeechEnergy = rms >= 0.008 || peak >= 0.04;
-    }
-    return hasSpeechEnergy;
+  function rmsOf(samples) {
+    let energy = 0;
+    for (const sample of samples) energy += sample * sample;
+    return Math.sqrt(energy / Math.max(1, samples.length));
   }
 
-  // Connects a microphone stream to a frame callback and returns a disconnect function.
-  function tapStream(stream, onFrame) {
-    const Context = AudioContextClass();
-    const context = new Context();
-    const source = context.createMediaStreamSource(stream);
-    const processor = context.createScriptProcessor(2048, 1, 1);
-    const silent = context.createGain();
-    silent.gain.value = 0;
-    processor.onaudioprocess = (event) => onFrame(new Float32Array(event.inputBuffer.getChannelData(0)), context.sampleRate);
-    source.connect(processor);
-    processor.connect(silent);
-    silent.connect(context.destination);
-    context.resume().catch(() => {});
+  // Silero v5. Each frame is preceded by the last 64 samples of the previous one.
+  let sileroSession = null;
+  function loadSilero() {
+    sileroSession ||= (async () => {
+      await new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = `${VAD_PATH}ort.wasm.min.js`;
+        script.onload = resolve;
+        script.onerror = () => reject(new Error("vad_runtime_unavailable"));
+        document.head.append(script);
+      });
+      window.ort.env.wasm.numThreads = 1;
+      window.ort.env.wasm.wasmPaths = new URL(VAD_PATH, window.location.href).href;
+      return window.ort.InferenceSession.create(`${VAD_PATH}silero_vad_v5.onnx`, { executionProviders: ["wasm"] });
+    })();
+    sileroSession.catch(() => { sileroSession = null; });  // A later call may try again.
+    return sileroSession;
+  }
+
+  async function createSilero() {
+    const session = await loadSilero();
+    const { Tensor } = window.ort;
+    const sr = new Tensor("int64", BigInt64Array.from([BigInt(RATE)]), []);
+    let state = new Tensor("float32", new Float32Array(2 * 128), [2, 1, 128]);
+    const input = new Float32Array(64 + 512);
+    return async (frame) => {
+      input.copyWithin(0, 512);
+      input.set(frame, 64);
+      const result = await session.run({ input: new Tensor("float32", input.slice(), [1, 576]), state, sr });
+      state = result.stateN;
+      return result.output.data[0];
+    };
+  }
+
+  // Used only if Silero cannot load: loudness against an adaptive noise floor.
+  function createEnergyVad() {
+    let floor = 0.003;
+    return async (_frame, rms) => {
+      floor += (rms - floor) * (rms < floor ? 0.2 : 0.005);
+      return rms > Math.max(0.008, floor * 3) ? 0.9 : 0.05;
+    };
+  }
+
+  async function createVad() {
+    try {
+      return { name: "silero", detect: await createSilero() };
+    } catch (error) {
+      console.warn("[Saakh vad] Silero did not load; using the energy detector.", error?.message);
+      return { name: "energy", detect: createEnergyVad() };
+    }
+  }
+
+  // Opens the microphone stream as frames and keeps recent audio for slicing.
+  async function openMicrophone(stream, vad, onFrame) {
+    const Context = window.AudioContext || window.webkitAudioContext;
+    let context;
+    let source;
+    try {
+      context = new Context({ sampleRate: RATE });
+      source = context.createMediaStreamSource(stream);
+    } catch (_) {
+      // Some browsers refuse a stream at another rate; the worklet then converts it.
+      context?.close().catch(() => {});
+      context = new Context();
+      source = context.createMediaStreamSource(stream);
+    }
+    await context.audioWorklet.addModule("/web/mic-worklet.js");
+    const node = new AudioWorkletNode(context, "mic-frames", { numberOfOutputs: 1 });
+    source.connect(node);
+    node.connect(context.destination);  // Silent output; keeps the node running.
+    await context.resume();
+    let kept = [];
+    let queue = Promise.resolve();
     let closed = false;
-    return {
-      sampleRate: context.sampleRate,
-      close() {
+    let t = 0;
+    node.port.onmessage = ({ data: samples }) => {
+      // Frames can arrive in bursts, so time advances by frame length unless it has drifted.
+      const arrived = performance.now();
+      const at = Math.abs(arrived - t - FRAME_MS) > 200 ? arrived : t + FRAME_MS;
+      t = at;
+      queue = queue.then(async () => {
         if (closed) return;
+        const rms = rmsOf(samples);
+        const prob = await vad.detect(samples, rms);
+        if (closed) return;
+        kept.push({ t: at, samples });
+        if (at - kept[0].t > KEEP_MS) kept = kept.filter((item) => at - item.t <= KEEP_MS);
+        onFrame(at, { prob, rms });
+      }).catch((error) => console.error("[Saakh mic]", error));
+    };
+    return {
+      slice: (from, to) => encodeMono16kWav(
+        kept.filter((item) => item.t > from && item.t <= to).map((item) => item.samples),
+      ),
+      close() {
         closed = true;
-        processor.onaudioprocess = null;
-        try { processor.disconnect(); source.disconnect(); silent.disconnect(); } catch (_) {}
+        node.port.onmessage = null;
+        source.disconnect();
+        node.disconnect();
         context.close().catch(() => {});
       },
     };
   }
 
-  // Push-to-talk recorder. `done` resolves with a WAV blob, or null if cancelled.
-  function startRecorder(stream, { onCountdown = () => {} } = {}) {
-    const buffers = [];
-    const tap = tapStream(stream, (frame) => buffers.push(frame));
-    let resolve;
-    let finished = false;
-    const done = new Promise((value) => { resolve = value; });
-    let seconds = VAD_MAX_UTTERANCE_MS / 1000;
-    const end = (keep) => {
-      if (finished) return;
-      finished = true;
-      window.clearInterval(timer);
-      tap.close();
-      onCountdown(null);
-      resolve(keep ? encodeMono16kWav(buffers, tap.sampleRate) : null);
-    };
-    const timer = window.setInterval(() => {
-      seconds -= 1;
-      if (seconds <= 0) end(true);
-      else onCountdown(seconds);
-    }, 1000);
-    onCountdown(seconds);
-    return { done, stop: () => end(true), cancel: () => end(false) };
-  }
+  // Plays one reply as its sentences arrive, without gaps, and can fade out at once.
+  function createReplyPlayer({ onStart, onEnd }) {
+    const context = output();
+    const gain = context.createGain();
+    gain.connect(context.destination);
+    const sources = new Set();
+    let chain = Promise.resolve();
+    let nextAt = 0;
+    let started = false;
+    let complete = false;
+    let stopped = false;
 
-  // Waits for speech, then delivers one utterance after a pause.
-  function startVADCapture(stream, { canListen, onSpeech, onCountdown, onUtterance }) {
-    let preRoll = [];
-    let preRollSamples = 0;
-    let buffers = [];
-    let sampleCount = 0;
-    let speechStartedAt = 0;
-    let lastVoiceAt = 0;
-    let finished = false;
-    let tap = null;
-    const cancel = () => {
-      if (finished) return;
-      finished = true;
-      tap?.close();
-      onCountdown(null);
+    const maybeEnd = () => {
+      if (!stopped && complete && !sources.size) { stopped = true; onEnd(); }
     };
-    tap = tapStream(stream, (frame, sampleRate) => {
-      if (finished) return;
-      if (!canListen()) { cancel(); return; }
-      let energy = 0;
-      let peak = 0;
-      for (const sample of frame) {
-        energy += sample * sample;
-        peak = Math.max(peak, Math.abs(sample));
-      }
-      const rms = Math.sqrt(energy / Math.max(1, frame.length));
-      const voiceDetected = rms >= VAD_RMS_THRESHOLD || peak >= VAD_PEAK_THRESHOLD;
-      const now = performance.now();
-      if (!speechStartedAt) {
-        preRoll.push(frame);
-        preRollSamples += frame.length;
-        while (preRollSamples / sampleRate * 1000 > VAD_PREROLL_MS && preRoll.length > 1) {
-          preRollSamples -= preRoll.shift().length;
-        }
-        if (!voiceDetected) return;
-        speechStartedAt = now;
-        lastVoiceAt = now;
-        buffers = preRoll.slice(0, -1);
-        sampleCount = preRollSamples - frame.length;
-        preRoll = [];
-        onSpeech();
-      }
-      if (voiceDetected) lastVoiceAt = now;
-      buffers.push(frame);
-      sampleCount += frame.length;
-      const elapsed = sampleCount / sampleRate * 1000;
-      onCountdown(Math.max(0, Math.ceil((VAD_MAX_UTTERANCE_MS - elapsed) / 1000)));
-      if (now - lastVoiceAt >= VAD_SILENCE_MS || elapsed >= VAD_MAX_UTTERANCE_MS) {
-        const blob = encodeMono16kWav(buffers, sampleRate);
-        cancel();
-        onUtterance(blob);
-      }
-    });
-    return { cancel, get active() { return !finished; } };
+
+    return {
+      push(encoded) {
+        const raw = atob(encoded);
+        const bytes = new Uint8Array(raw.length);
+        for (let index = 0; index < raw.length; index += 1) bytes[index] = raw.charCodeAt(index);
+        chain = chain.then(async () => {
+          const buffer = await context.decodeAudioData(bytes.buffer);
+          if (stopped) return;
+          const source = context.createBufferSource();
+          source.buffer = buffer;
+          source.connect(gain);
+          nextAt = Math.max(nextAt, context.currentTime + 0.01);
+          source.start(nextAt);
+          nextAt += buffer.duration;
+          sources.add(source);
+          source.onended = () => { sources.delete(source); maybeEnd(); };
+          if (!started) { started = true; onStart(context.outputLatency || context.baseLatency || 0); }
+        }).catch((error) => console.error("[Saakh playback]", error));
+      },
+      // No more sentences will come.
+      finish() { chain = chain.then(() => { complete = true; maybeEnd(); }); },
+      stop(fadeMs = 0) {
+        if (stopped) return;
+        stopped = true;
+        const end = context.currentTime + fadeMs / 1000;
+        gain.gain.setValueAtTime(1, context.currentTime);
+        gain.gain.linearRampToValueAtTime(0, end);
+        for (const source of sources) { source.onended = null; source.stop(end); }
+        sources.clear();
+      },
+    };
   }
 
   // Generated call tones (Web Audio, no audio files).
   const tones = (() => {
-    let context = null;
     let ringTimer = null;
     let ringNodes = [];
 
-    function ready() {
-      const Context = AudioContextClass();
-      if (!Context) return null;
-      if (!context) context = new Context();
-      context.resume().catch(() => {});
-      return context;
-    }
+    let context = null;
+    const ready = () => { context = output(); return context; };
 
     function beep(frequencies, start, duration, volume) {
       const gain = context.createGain();
@@ -322,5 +259,8 @@ window.SaakhAudio = (() => {
     };
   })();
 
-  return { AudioQueue, encodeMono16kWav, hasSpeech, startRecorder, startVADCapture, tones };
+  // Starts the 17 MB download before the call, so it does not lengthen the ringing.
+  const warmUp = () => { loadSilero().catch(() => {}); };
+
+  return { warmUp, createVad, encodeMono16kWav, openMicrophone, createReplyPlayer, output, tones };
 })();

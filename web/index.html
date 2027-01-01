@@ -108,6 +108,7 @@
             <p id="contact-status" class="status-line" role="status"></p>
             <div class="group group-actions">
               <button type="button" class="list-row" data-go="privacy"><span data-i18n="privacy_title"></span><span class="chevron" aria-hidden="true"></span></button>
+              <button type="button" class="list-row" id="tap-to-talk" role="switch" aria-checked="false"><span data-i18n="tap_to_talk_setting"></span><span class="switch" aria-hidden="true"></span></button>
               <button type="button" class="list-row" id="talk-person"><span data-i18n="talk_person"></span></button>
               <button type="button" class="list-row" id="offline-demo-button" data-demo-only hidden><span data-i18n="offline_demo_button"></span></button>
             </div>
@@ -135,7 +136,10 @@
             <p class="simulated" data-i18n="simulated_call"></p>
             <h1 id="call-name" data-i18n="contact_name"></h1>
             <p id="call-timer" class="call-timer"></p>
-            <p id="call-state" class="call-state" role="status"></p>
+            <div class="call-status">
+              <span id="call-activity" class="call-activity" data-state="idle" aria-hidden="true"><i></i><i></i><i></i></span>
+              <p id="call-state" class="call-state" role="status"></p>
+            </div>
             <p class="call-disclosure" data-i18n="ai_disclosure"></p>
           </header>
 
@@ -152,17 +156,15 @@
             </div>
           </div>
 
-          <!-- TEMPORARY (UI step 1): tap-to-talk, reply chips, undo and replay. Step 2 replaces
-               these with hands-free listening. -->
-          <div class="call-temporary">
+          <div class="call-extras">
+            <p id="headphones-hint" class="headphones-hint" role="status" data-i18n="headphones_hint" hidden></p>
             <div id="conversation-chips" class="chips" role="group" data-i18n-aria="chips_aria"></div>
             <p id="verifier-badge" class="verifier" hidden></p>
             <div class="talk-row">
               <button type="button" id="undo-button" class="chip" data-i18n="undo_button" hidden></button>
-              <button type="button" id="replay-audio" class="chip" data-i18n="replay_audio" hidden></button>
-              <button type="button" id="talk-button" class="talk-button" aria-pressed="false"></button>
+              <!-- Shown only when the tap-to-talk fallback is switched on. -->
+              <button type="button" id="talk-button" class="talk-button" aria-pressed="false" hidden></button>
             </div>
-            <p id="countdown" class="countdown"></p>
           </div>
 
           <div class="call-grid" role="group" data-i18n-aria="call_controls_aria">
@@ -263,6 +265,8 @@
       </div>
     </div>
   </main>
+  <pre id="latency-overlay" class="latency-overlay" hidden></pre>
+  <script src="/web/turn.js" defer></script>
   <script src="/web/audio.js" defer></script>
   <script src="/web/app.js" defer></script>
 </body>

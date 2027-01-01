@@ -8,7 +8,9 @@
   const DEMO_CACHE_KEY = "saakh_pushback_demo_cache";
   const PUSHBACK_DEMO_REQUESTED = new URLSearchParams(window.location.search).get("demo") === "pushback";
   const LANGUAGE_CODES = ["ta-IN", "te-IN", "en-IN"];
+  const TAP_KEY = "saakh_tap_to_talk";
   const MIN_RING_MS = 1800;
+  const MAX_RING_MS = 4000;
   const FRAME = { width: 399, height: 836, narrow: 520 };
   const $ = (id) => document.getElementById(id);
 
@@ -30,14 +32,12 @@
     ["messages", "#62d9f5", "#1677e6", '<path d="M28 12c-11 0-19 7-19 15 0 5 3 9 7 11l-2 8 9-5c2 .4 3 .6 5 .6 11 0 19-6.600 19-14.600S39 12 28 12z"/>'],
   ];
 
-  const audioQueue = new Audio16k.AudioQueue();
   let dictionary = {};
   let strings = {};
   let language = null;
   let sessionId = null;
   let call = null;
-  let callGeneration = 0;
-  let lastReplyAudio = "";
+  const latencyRows = [];
   let pushbackDemo = null;
   let demoReason = "manual";
   let toastTimer = null;
@@ -78,6 +78,7 @@
       heading.focus({ preventScroll: true });
     }
     if (name === "privacy") void refreshCard();
+    if (name === "contact") Audio16k.warmUp();
   }
 
   function selectTab(name) {
@@ -173,6 +174,7 @@
       $(id).textContent = "";
     }
     renderCallControls();
+    renderFallbackSetting();
     if ($("phone").dataset.screen === "demo") void showOfflineDemo(demoReason);
     if ($("phone").dataset.screen === "privacy") void refreshCard();
   }
@@ -217,25 +219,7 @@
     return data;
   }
 
-  async function postConversation(payload, audioBlob = null, signal = undefined) {
-    let response;
-    const headers = { "X-Saakh-Language": language };
-    if (audioBlob) {
-      const form = new FormData();
-      form.append("audio", audioBlob, "saakh-note.wav");
-      form.append("browser_token", token() || "");
-      form.append("language", language);
-      form.append("mode", language === "en-IN" ? "transcribe" : "codemix");
-      if (sessionId) form.append("session_id", sessionId);
-      response = await fetch("/api/converse", { method: "POST", headers, body: form, signal });
-    } else {
-      response = await fetch("/api/converse", {
-        method: "POST",
-        headers: { ...headers, "Content-Type": "application/json" },
-        body: JSON.stringify({ ...payload, browser_token: token() || "", language, session_id: sessionId }),
-        signal,
-      });
-    }
+  async function readReply(response) {
     const data = await response.json().catch(() => ({}));
     if (response.status === 428 || data.needs_consent) {
       const error = new Error(localError(data, "needs_consent"));
@@ -310,13 +294,16 @@
   /* ---------- call ---------- */
 
   const isCurrent = (active) => Boolean(active) && call === active;
+  const now = () => performance.now();
+  const tapToTalk = () => localStorage.getItem(TAP_KEY) === "1";
 
   function callStatusKey() {
-    if (!call) return "";
+    if (!call?.connected) return "";
+    if (call.turn.state === "thinking") return "call_thinking";
+    if (call.turn.state === "saakh_speaking") return "call_speaking";
     if (call.held) return "call_on_hold";
     if (call.muted) return "call_muted";
-    if (!call.connected) return "";
-    return { listening: "call_listening", thinking: "call_thinking", speaking: "call_speaking" }[call.activity] || "call_connected";
+    return call.turn.state === "idle" ? "call_connected" : "call_listening";
   }
 
   function renderTimer() {
@@ -337,75 +324,210 @@
       $(id).setAttribute("aria-pressed", String(pressed));
       $(id).querySelector(".control-label").textContent = say(key);
     }
-    const recording = Boolean(call?.recorder);
+    const state = call?.connected ? call.turn.state : "idle";
+    const recording = state === "user_speaking" || state === "interrupted";
+    $("talk-button").hidden = !tapToTalk();
     $("talk-button").textContent = say(recording ? "push_send_stop" : "push_send_button");
     $("talk-button").setAttribute("aria-pressed", String(recording));
-    $("talk-button").disabled = !call?.connected || muted || held;
+    $("talk-button").disabled = !call?.connected || muted || held || state === "finalising";
+    $("call-activity").dataset.state = state;
     const key = callStatusKey();
-    $("call-state").textContent = key ? say(key) : "";
+    const text = key ? say(key) : "";
+    // Only on a change, so screen readers are not told the same thing for every state.
+    if ($("call-state").textContent !== text) $("call-state").textContent = text;
     renderTimer();
   }
 
-  function setActivity(activity) {
-    if (!call) return;
-    call.activity = activity;
-    renderCallControls();
-  }
-
-  function showCountdown(seconds) {
-    $("countdown").textContent = seconds === null || seconds > 10 ? "" : say("countdown", { seconds });
+  function renderFallbackSetting() {
+    $("tap-to-talk").setAttribute("aria-checked", String(tapToTalk()));
   }
 
   function clearConversation() {
     $("conversation-log").replaceChildren();
     $("conversation-chips").replaceChildren();
-    for (const id of ["facts-card", "draft-card", "verifier-badge", "undo-button", "replay-audio"]) $(id).hidden = true;
-    lastReplyAudio = "";
+    for (const id of ["facts-card", "draft-card", "verifier-badge", "undo-button", "headphones-hint"]) $(id).hidden = true;
   }
 
-  function canListen(active) {
-    return isCurrent(active) && active.connected && !active.muted && !active.held
-      && !active.processing && !active.recorder && !audioQueue.busy && !active.playbackBlocked;
+  // Carries out what web/turn.js decided.
+  function perform(active, actions) {
+    if (!isCurrent(active)) return;
+    for (const action of actions) {
+      if (action.type === "transcribe") void transcribe(active, action);
+      else if (action.type === "discard") active.hearing.get(action.id)?.abort();
+      else if (action.type === "commit") {
+        if (!action.again) addBubble("you", action.text);
+        active.greeting?.controller.abort();
+        active.greeting = null;
+        startReply(active, { text: action.text, opening: action.opening }, action);
+      } else if (action.type === "greet") {
+        const reply = active.greeting || startReply(active, { text: "", opening: "silence" });
+        active.greeting = null;
+        active.reply = reply;
+        reply.timing = { speechEnd: now() };
+        release(active, reply);
+      } else if (action.type === "stop_playback") active.reply?.player.stop(action.fadeMs);
+      else if (action.type === "cancel_turn") {
+        active.reply?.controller.abort();
+        active.reply?.player.stop();
+        active.reply = null;
+      } else if (action.type === "headphones_hint") $("headphones-hint").hidden = false;
+      if (action.type === "drop_echo" || action.type === "empty") console.info(`[Saakh turn] ${action.type}`);
+    }
+    if (active.turn.state !== active.shownState) {
+      active.shownState = active.turn.state;
+      renderCallControls();
+    }
   }
 
-  function stopListening() {
-    call?.vad?.cancel();
-    if (call) call.vad = null;
+  async function transcribe(active, { id, from, to }) {
+    const controller = new AbortController();
+    active.hearing.set(id, controller);
+    const timing = { sttSent: now() };
+    active.timings.set(id, timing);
+    let text = "";
+    try {
+      const form = new FormData();
+      form.append("audio", active.mic.slice(from, to), "saakh-turn.wav");
+      form.append("browser_token", token() || "");
+      form.append("language", language);
+      const response = await fetch("/api/transcribe", {
+        method: "POST", headers: { "X-Saakh-Language": language }, body: form, signal: controller.signal,
+      });
+      const data = await readReply(response);
+      text = data.transcript;
+      timing.sttDone = now();
+      active.heard.ms = data.stt_ms;
+      active.heard.seconds += data.audio_seconds;
+    } catch (error) {
+      if (error.name === "AbortError" || !isCurrent(active)) return;
+      await handleFailure(error);
+    } finally {
+      active.hearing.delete(id);
+    }
+    perform(active, active.turn.transcript(now(), id, text));
   }
 
-  function scheduleListening(active, delay = 300) {
-    window.setTimeout(() => {
-      if (!canListen(active) || active.vad?.active) return;
-      setActivity("idle");
+  // Requests one reply. With `held`, its events wait until release() is called.
+  function startReply(active, payload, commit = null, held = false) {
+    const last = commit?.ids.at(-1);
+    const reply = {
+      controller: new AbortController(), events: [], held, text: "", failed: null,
+      timing: { speechEnd: commit?.speechEnd, ...active.timings.get(last), sent: now() },
+    };
+    reply.player = Audio16k.createReplyPlayer({
+      onStart: (latency) => {
+        reply.timing.playback = now() + latency * 1000;
+        if (active.reply !== reply) return;
+        perform(active, active.turn.playbackStarted(now(), reply.text));
+        logTiming(reply.timing);
+      },
+      onEnd: () => {
+        if (active.reply !== reply) return;
+        active.reply = null;
+        perform(active, active.turn.replyEnded(now()));
+      },
+    });
+    if (!held) active.reply = reply;
+    active.timings.clear();
+    const heard = active.heard;
+    active.heard = { ms: 0, seconds: 0 };
+    reply.first = new Promise((resolve) => { reply.answered = resolve; });
+    void (async () => {
       try {
-        active.vad = Audio16k.startVADCapture(active.stream, {
-          canListen: () => canListen(active),
-          onSpeech: () => { setActivity("listening"); },
-          onCountdown: showCountdown,
-          onUtterance: (blob) => { void sendAudio(active, blob); },
+        const response = await fetch("/api/converse/stream", {
+          method: "POST", headers: { "Content-Type": "application/json", "X-Saakh-Language": language },
+          body: JSON.stringify({
+            ...payload, browser_token: token() || "", language, session_id: sessionId,
+            stt_ms: heard.ms, stt_audio_seconds: heard.seconds,
+          }),
+          signal: reply.controller.signal,
         });
-        setActivity("listening");
+        if (!response.ok) await readReply(response);
+        await readLines(response, (event) => {
+          if (event.type === "session") { if (isCurrent(active)) sessionId = event.session_id; reply.answered(); return; }
+          if (event.type === "audio") reply.timing.firstAudio ??= now();
+          if (event.type === "error") throw new Error(event.text);
+          if (reply.held) reply.events.push(event);
+          else showEvent(active, reply, event);
+        });
       } catch (error) {
-        addError(friendlyError(error, "mic_permission"));
+        if (error.name !== "AbortError") {
+          reply.failed = error;
+          if (!reply.held) await failReply(active, reply);
+        }
+      } finally {
+        reply.answered();
       }
-    }, delay);
+    })();
+    return reply;
   }
 
-  function applyTracks() {
+  async function failReply(active, reply) {
+    if (!isCurrent(active) || active.reply !== reply) return;
+    await handleFailure(reply.failed);
+    reply.player.finish();
+  }
+
+  function release(active, reply) {
+    reply.held = false;
+    for (const event of reply.events) showEvent(active, reply, event);
+    reply.events = [];
+    if (reply.failed) void failReply(active, reply);
+  }
+
+  function showEvent(active, reply, event) {
+    if (!isCurrent(active) || active.reply !== reply) return;
+    if (event.type === "reply") {
+      reply.text = event.reply_text;
+      addBubble("saakh", event.reply_text);
+    } else if (event.type === "audio") reply.player.push(event.audio_b64);
+    else if (event.type === "done") {
+      renderTurn(event);
+      reply.player.finish();
+    }
+  }
+
+  async function readLines(response, onEvent) {
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let pending = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) return;
+      const lines = (pending + value).split("\n");
+      pending = lines.pop();
+      for (const line of lines) if (line) onEvent(JSON.parse(line));
+    }
+  }
+
+  // Milliseconds from the end of the user's speech. Shown in the console and the dev overlay.
+  function logTiming(timing) {
+    const since = (value) => (value === undefined ? null : Math.round(value - timing.speechEnd));
+    const row = {
+      stt_sent: since(timing.sttSent), stt_done: since(timing.sttDone), request_sent: since(timing.sent),
+      first_audio: since(timing.firstAudio), playback: since(timing.playback),
+    };
+    console.info(`[Saakh latency] ${JSON.stringify(row)}`);
+    latencyRows.push(row);
+    renderLatency();
+  }
+
+  function renderLatency() {
+    const columns = ["stt_sent", "stt_done", "request_sent", "first_audio", "playback"];
+    const line = (cells) => cells.map((cell) => String(cell ?? "-").padStart(13)).join("");
+    $("latency-overlay").textContent = [`vad=${call?.vadName || "-"}  ms`, line(columns),
+      ...latencyRows.slice(-8).map((row) => line(columns.map((key) => row[key])))].join("\n");
+  }
+
+  function applySilence() {
     const enabled = !call.muted && !call.held;
     for (const track of call.stream?.getAudioTracks() || []) track.enabled = enabled;
+    perform(call, call.turn.setPaused(now(), !enabled));
   }
 
   function toggleSilence(field) {
     if (!call) return;
     call[field] = !call[field];
-    applyTracks();
-    if (call.muted || call.held) {
-      stopListening();
-      call.recorder?.cancel();
-    } else {
-      scheduleListening(call, 150);
-    }
+    applySilence();
     renderCallControls();
   }
 
@@ -413,17 +535,18 @@
     if (call) return;
     $("contact-status").textContent = "";
     if (!token()) { showConsent(); return; }
-    callGeneration += 1;
     const active = {
-      generation: callGeneration, connected: false, activity: "idle", startedAt: 0, timer: null,
-      muted: false, held: false, processing: false, playbackBlocked: false,
-      stream: null, vad: null, recorder: null, controller: new AbortController(),
+      connected: false, startedAt: 0, timer: null, muted: false, held: false, stream: null, mic: null,
+      turn: window.SaakhTurn.createTurn(), shownState: "", vadName: "", hearing: new Map(), timings: new Map(),
+      heard: { ms: 0, seconds: 0 }, reply: null, greeting: null,
     };
+    active.turn.setManual(tapToTalk());
     call = active;
+    $("headphones-hint").hidden = true;
     showScreen("call");
     renderCallControls();
     Audio16k.tones.ring();
-    const ringingSince = Date.now();
+    const ringingSince = now();
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error(say("mic_permission"));
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -431,7 +554,13 @@
       });
       if (!isCurrent(active)) { stream.getTracks().forEach((track) => track.stop()); return; }
       active.stream = stream;
-      applyTracks();
+      const vad = await Audio16k.createVad();
+      if (!isCurrent(active)) return;
+      active.vadName = vad.name;
+      const mic = await Audio16k.openMicrophone(stream, vad, (t, frame) => perform(active, active.turn.frame(t, frame)));
+      if (!isCurrent(active)) { mic.close(); return; }
+      active.mic = mic;
+      applySilence();
     } catch (error) {
       if (!isCurrent(active)) return;
       endCall();
@@ -439,39 +568,39 @@
       return;
     }
 
-    let greeting = null;
-    let failure = null;
-    if (!sessionId) {
-      clearConversation();
-      try { greeting = await postConversation({ text: "" }, null, active.controller.signal); }
-      catch (error) { failure = error; }
-    }
-    await new Promise((resolve) => window.setTimeout(resolve, Math.max(0, MIN_RING_MS - (Date.now() - ringingSince))));
+    // Prepared while it rings, and played only if the caller stays silent.
+    if (!sessionId) clearConversation();
+    active.greeting = startReply(active, { text: "", opening: "silence" }, null, true);
+    await Promise.race([active.greeting.first, pause(MAX_RING_MS)]);
+    await pause(Math.max(0, MIN_RING_MS - (now() - ringingSince)));
     if (!isCurrent(active)) return;
+    const failure = active.greeting.failed;
     if (failure && (failure.needsConsent || PUSHBACK_DEMO_REQUESTED)) { await handleFailure(failure); return; }
 
     active.connected = true;
     active.startedAt = Date.now();
     active.timer = window.setInterval(renderTimer, 500);
     Audio16k.tones.connected();
+    active.turn.connect(now());
     renderCallControls();
-    if (failure) addError(friendlyError(failure));
-    if (greeting) await handleConversation(active, greeting);
-    scheduleListening(active, 300);
     void refreshCard();
   }
+
+  const pause = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
 
   function endCall() {
     if (!call) return;
     const active = call;
     call = null;
-    active.controller.abort();
-    active.vad?.cancel();
-    active.recorder?.cancel();
-    audioQueue.cancel();
+    active.turn.disconnect();
+    for (const controller of active.hearing.values()) controller.abort();
+    for (const reply of [active.reply, active.greeting]) {
+      reply?.controller.abort();
+      reply?.player.stop(60);
+    }
+    active.mic?.close();
     active.stream?.getTracks().forEach((track) => track.stop());
     window.clearInterval(active.timer);
-    showCountdown(null);
     Audio16k.tones.ended();
     renderCallControls();
     showScreen("contact");
@@ -489,92 +618,18 @@
       await showOfflineDemo("fallback");
       return;
     }
-    setActivity("idle");
     addError(friendlyError(error));
   }
 
-  // Runs one request to the conversation endpoint for the current call.
-  async function runTurn(active, payload, audioBlob = null) {
-    if (!isCurrent(active) || active.processing) return;
-    stopListening();
-    active.processing = true;
-    setActivity("thinking");
-    try {
-      const data = await postConversation(payload, audioBlob, active.controller.signal);
-      if (isCurrent(active)) await handleConversation(active, data);
-    } catch (error) {
-      if (isCurrent(active)) await handleFailure(error);
-    } finally {
-      active.processing = false;
-      if (isCurrent(active)) scheduleListening(active, 300);
-    }
-  }
-
-  async function sendAudio(active, blob) {
-    if (!isCurrent(active)) return;
-    if (!await Audio16k.hasSpeech(blob)) {
-      setActivity("idle");
-      scheduleListening(active, 120);
-      return;
-    }
-    await runTurn(active, {}, blob);
-  }
-
   function sendText(text) {
-    const active = call;
-    if (!active?.connected || !text || active.processing || active.recorder) return;
-    audioQueue.cancel();
-    active.playbackBlocked = false;
-    addBubble("you", text);
-    void runTurn(active, { text });
+    if (call?.connected && text) perform(call, call.turn.submit(now(), text));
   }
 
-  async function toggleTalk() {
-    const active = call;
-    if (!active?.connected) return;
-    if (active.recorder) { active.recorder.stop(); return; }
-    if (active.processing && !audioQueue.busy) return;
-    audioQueue.cancel();
-    active.playbackBlocked = false;
-    stopListening();
-    $("replay-audio").hidden = true;
-    let blob = null;
-    try {
-      active.recorder = Audio16k.startRecorder(active.stream, { onCountdown: showCountdown });
-      setActivity("listening");
-      blob = await active.recorder.done;
-    } catch (error) {
-      addError(friendlyError(error, "mic_permission"));
-    }
-    active.recorder = null;
-    if (!isCurrent(active)) return;
-    setActivity("idle");
-    if (blob && !await Audio16k.hasSpeech(blob)) addError(say("empty_audio"));
-    else if (blob) { await runTurn(active, {}, blob); return; }
-    scheduleListening(active, 300);
-  }
-
-  async function playReply(active, chunks, fallbackAudio = "") {
-    if (!isCurrent(active) || !chunks.some((item) => typeof item === "string" && item.length)) {
-      if (isCurrent(active)) setActivity("idle");
-      return;
-    }
-    stopListening();
-    const result = await audioQueue.enqueue(chunks, { fallbackAudio, onStart: () => setActivity("speaking") });
-    if (!isCurrent(active)) return;
-    // A reply cut off on purpose (tap to talk) is not a playback failure.
-    if (!result.ok && result.errors) {
-      active.playbackBlocked = true;
-      $("replay-audio").hidden = false;
-    } else {
-      active.playbackBlocked = false;
-      $("replay-audio").hidden = true;
-    }
-    if (audioQueue.busy) return;
-    if (!active.recorder && !active.processing) {
-      setActivity("idle");
-      scheduleListening(active, 300);
-    }
+  // Fallback mode only: first tap starts, second tap sends.
+  function toggleTalk() {
+    if (!call?.connected) return;
+    const stop = call.turn.state === "user_speaking";
+    perform(call, stop ? call.turn.manualStop(now()) : call.turn.manualStart(now()));
   }
 
   /* ---------- conversation on screen ---------- */
@@ -648,10 +703,7 @@
     badge.hidden = false;
   }
 
-  async function handleConversation(active, data) {
-    if (data.session_id) sessionId = data.session_id;
-    if (data.transcript) addBubble("you", data.transcript);
-    addBubble("saakh", data.reply_text || say("generic_error"));
+  function renderTurn(data) {
     renderChips(data.chips);
     renderVerifier(data);
     if (data.saved_entry_count > 0) $("undo-button").hidden = false;
@@ -664,10 +716,6 @@
     scrollCaptions();
     // Diagnostics stay in the browser console; the call screen has no details panel.
     console.info("[Saakh turn]", { timings_ms: data.timings_ms, cost: data.cost_estimate, debug: data.turn_debug });
-    const chunks = data.audio_chunks_b64?.length ? data.audio_chunks_b64 : [data.audio_b64].filter(Boolean);
-    lastReplyAudio = chunks;
-    // Not awaited: tap-to-talk and chips must be able to interrupt the reply.
-    void playReply(active, chunks, data.audio_b64 || "");
   }
 
   /* ---------- privacy, card, undo ---------- */
@@ -851,11 +899,10 @@
       "call-keypad": () => toast(say("demo_app_toast")),
       "call-speaker": () => toast(say("demo_app_toast")),
       "call-end": endCall,
-      "talk-button": () => { void toggleTalk(); },
-      "replay-audio": () => {
-        if (!call) return;
-        call.playbackBlocked = false;
-        void playReply(call, lastReplyAudio || []);
+      "talk-button": toggleTalk,
+      "tap-to-talk": () => {
+        localStorage.setItem(TAP_KEY, tapToTalk() ? "0" : "1");
+        renderFallbackSetting();
       },
       "undo-button": () => { void undoLastTurn(); },
       "card-share-enable": () => { void setCardSharing(true); },
@@ -865,6 +912,14 @@
     $("pin-form").addEventListener("submit", submitPin);
     $("delete-form").addEventListener("submit", submitDelete);
     window.addEventListener("resize", fitDevice);
+    // Developer overlay with the latency of each turn: the ` key, on localhost or with ?dev=1.
+    if (["localhost", "127.0.0.1"].includes(window.location.hostname) || new URLSearchParams(window.location.search).has("dev")) {
+      window.addEventListener("keydown", (event) => {
+        if (event.key !== "`" || event.target instanceof HTMLInputElement) return;
+        renderLatency();
+        $("latency-overlay").hidden = !$("latency-overlay").hidden;
+      });
+    }
   }
 
   async function init() {
