@@ -105,6 +105,29 @@ def split_sentences(text):
     return parts
 
 
+class SentenceSplitter:
+    """Finds complete sentences in text that is still arriving, by the same rules as split_sentences."""
+
+    def __init__(self):
+        self._text = ""
+
+    def feed(self, text):
+        self._text += text
+        sentences = []
+        start = 0
+        for boundary in _BOUNDARY.finditer(self._text):
+            head = self._text[start:boundary.start()].strip()
+            if len(head) >= MIN_SENTENCE_CHARACTERS and not _ABBREVIATION.search(head):
+                sentences.append(head)
+                start = boundary.end()
+        self._text = self._text[start:]
+        return sentences
+
+    def rest(self):
+        text, self._text = self._text.strip(), ""
+        return [text] if text else []
+
+
 # Speech recognition may return either script in any session language.
 _GREETINGS = {
     "hello", "hi", "hey", "hai", "namaste", "namaskar", "namaskaram", "namasthe", "vanakkam",

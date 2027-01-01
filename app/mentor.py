@@ -3,7 +3,9 @@
 import hashlib
 import json
 import logging
+import queue
 import re
+import threading
 import time
 from datetime import date, timedelta
 from math import isfinite
@@ -371,32 +373,93 @@ def _response(session_id, stage, text, language, timings, *, audio="", chips=Non
     return result
 
 
-def _speak(text, language, clients, timings):
+class _Voice:
+    """Speaks sentences in order on its own thread, while later ones are still being written."""
+
+    def __init__(self, turn, session_id, language, clients, timings, started, *, disclose=None):
+        self._turn, self._session_id, self._language = turn, session_id, language
+        self._clients, self._timings, self._started = clients, timings, started
+        self._disclose = disclose  # True: introduce Saakh. False: never repeat it. None: text is final.
+        self._queue, self._done = queue.Queue(), threading.Event()
+        self.sentences = []
+        self.speech = {"characters": 0, "audio_seconds": 0.0, "audio_chunks_returned": 0}
+        threading.Thread(target=self._work, daemon=True).start()
+
+    @property
+    def text(self):
+        return " ".join(self.sentences)
+
+    def say_all(self, model, sentences):
+        """Show a reply that is already complete as one event, and queue its sentences."""
+        self._turn.check()
+        self.sentences.extend(sentences)
+        self._show(model)
+        for sentence in sentences:
+            self._queue.put(sentence)
+
+    def _show(self, model):
+        # Each event carries the whole reply so far, so the page only has to replace its text.
+        self._turn.send({"type": "reply", "reply_text": self.text, "session_id": self._session_id,
+                         "answered_by": model})
+
+    def say(self, model, sentence):
+        """Show a checked sentence and queue it for speech."""
+        self._turn.check()
+        if self._disclose is not None:
+            disclosure = planner._has_disclosure(sentence, self._language)
+            if self._disclose and not disclosure:
+                self.sentences.append(rewriter.DISCLOSURE_TEXT[self._language])
+                self._queue.put(self.sentences[-1])
+            elif disclosure and not self._disclose:
+                return
+            self._disclose = False
+        self.sentences.append(sentence)
+        self._show(model)
+        self._queue.put(sentence)
+
+    def _work(self):
+        try:
+            index = 0
+            while (sentence := self._queue.get()) is not None:
+                self._turn.check()
+                part = tts.synthesize(sentence, language_code=self._language, client=self._clients.get("tts"))
+                self._turn.check()
+                self._turn.send({"type": "audio", "index": index, "audio_b64": part["audio_b64"]})
+                if not index:
+                    self._timings["first_audio"] = round((time.perf_counter() - self._started) * 1000)
+                index += 1
+                for key in self.speech:
+                    self.speech[key] += part[key]
+        except live.TurnCancelled:
+            pass
+        except Exception as exc:
+            # The caller still gets the text, and is told why there is no voice.
+            kind, status, reason = failures.classify(exc)
+            kind = "service" if kind == "internal" else kind
+            LOG.error("Speech synthesis failed kind=%s http=%s reason=%s", kind, status, reason)
+            self._turn.send({"type": "speech_error", "kind": kind})
+        finally:
+            self._done.set()
+
+    def close(self):
+        """No more sentences will come. Safe to call twice."""
+        self._queue.put(None)
+
+    def finish(self):
+        """Wait until everything has been spoken, unless the caller interrupts."""
+        self.close()
+        while not self._done.wait(0.05):
+            self._turn.check()
+        self._turn.check()
+        return self.speech
+
+
+def _speak(text, language, clients, timings, voice=None):
     started = time.perf_counter()
-    turn = clients.get("turn")
-    if turn is None:
+    if voice is None:
         speech = tts.synthesize(text, language_code=language, client=clients.get("tts"))
     else:
-        # The verified reply is spoken sentence by sentence; each part is sent when ready.
-        speech = {"characters": 0, "audio_seconds": 0.0, "audio_chunks_returned": 0}
-        for index, sentence in enumerate(live.split_sentences(text)):
-            try:
-                part = turn.run(lambda: tts.synthesize(
-                    sentence, language_code=language, client=clients.get("tts")))
-            except live.TurnCancelled:
-                raise
-            except Exception as exc:
-                # The caller still gets the text, and is told why there is no voice.
-                kind, status, reason = failures.classify(exc)
-                kind = "service" if kind == "internal" else kind
-                LOG.error("Speech synthesis failed kind=%s http=%s reason=%s", kind, status, reason)
-                turn.send({"type": "speech_error", "kind": kind})
-                break
-            turn.send({"type": "audio", "index": index, "audio_b64": part["audio_b64"]})
-            if not index:
-                timings["first_audio"] = round((time.perf_counter() - started) * 1000)
-            for key in speech:
-                speech[key] += part[key]
+        speech = voice.finish()
     timings["tts"] = round((time.perf_counter() - started) * 1000)
     LOG.info("Mentor stage=tts language=%s elapsed_ms=%s", language, timings["tts"])
     return speech
@@ -526,9 +589,18 @@ def _is_social_smalltalk(text, language):
     return value in phrases.get(language, set())
 
 
+def _introduced(state, language):
+    """True once this session has said that Saakh is an AI."""
+    if "ai_introduced" in state:
+        return bool(state["ai_introduced"])
+    return state.get("turn_index", 0) > 0 or any(
+        item.get("role") == "assistant" and planner._has_disclosure(item.get("content", ""), language)
+        for item in state.get("conversation_history", []) if isinstance(item, dict))
+
+
 def _finish_reply(session_id, founder_id, language, stage, state, text, clients, timings,
                   *, response_stage=None, facts_pending=None, extra=None, use_planner=True,
-                  engine_meta=None):
+                  engine_meta=None, voice=None):
     extra = dict(extra or {})
     turn_started = state.get("_turn_started_perf", time.perf_counter())
     turn_usage = dict(state.get("_turn_usage", {}))
@@ -536,11 +608,7 @@ def _finish_reply(session_id, founder_id, language, stage, state, text, clients,
     user_message = extra.get("transcript") if isinstance(extra.get("transcript"), str) else ""
     history_limit = 24 if clients.get("brain") == "agent" else planner.HISTORY_MESSAGE_LIMIT
     prior_history = list(state.get("conversation_history", []))[-history_limit:]
-    if "ai_introduced" not in state:
-        state["ai_introduced"] = previous_turn_index > 0 or any(
-            item.get("role") == "assistant" and planner._has_disclosure(item.get("content", ""), language)
-            for item in prior_history if isinstance(item, dict)
-        )
+    state["ai_introduced"] = _introduced(state, language)
     first_turn_intro = not bool(state["ai_introduced"])
     require_disclosure = first_turn_intro or planner.user_asks_about_ai(user_message, language)
     planner_result = None
@@ -647,7 +715,13 @@ def _finish_reply(session_id, founder_id, language, stage, state, text, clients,
         state["planner_status"] = verifier_status
         state["planner_failure_reason"] = planner_result.get("failure_reason")
 
-    if require_disclosure:
+    if voice is not None:
+        # Already checked, shown and being spoken, so the record must be exactly those sentences.
+        if not voice.sentences:
+            voice.say(None, TEMPLATES[language]["safe_fallback"][0])
+        text = voice.text
+        state["ai_introduced"] = True
+    elif require_disclosure:
         text = rewriter.ensure_ai_disclosure(text, language, required=True)
         state["ai_introduced"] = True
     else:
@@ -672,9 +746,10 @@ def _finish_reply(session_id, founder_id, language, stage, state, text, clients,
     store.update_conversation_session(session_id, founder_id, language, stage, state)
     if clients.get("turn"):
         clients["turn"].check()
-        clients["turn"].send({"type": "reply", "reply_text": text, "session_id": session_id,
-                              "answered_by": (engine_meta or {}).get("answered_by")})
-    speech = _speak(text, language, clients, timings)
+        if voice is None:
+            voice = _Voice(clients["turn"], session_id, language, clients, timings, turn_started)
+            voice.say_all((engine_meta or {}).get("answered_by"), live.split_sentences(text))
+    speech = _speak(text, language, clients, timings, voice)
     session_timings["tts"] = session_timings.get("tts", 0) + timings.get("tts", 0)
     session_timings["total"] = round(sum(value for key, value in session_timings.items() if key != "total"))
     state["timings_ms"] = session_timings
@@ -872,32 +947,42 @@ def converse(founder, *, session_id=None, language=None, text=None, audio_path=N
         from app import agent, providers
         t0 = time.perf_counter()
         agent_client = clients.get("agent")
+        voice = None
         if turn:
-            request = agent_client or providers.Chain().request
+            injected = agent_client
+            request = (lambda payload, on_text: injected(payload)) if injected else providers.Chain().request
 
-            def agent_client(payload):
-                return turn.run(lambda: request(payload))
+            def agent_client(payload, on_text=None):
+                return turn.run(lambda: request(payload, on_text))
+            voice = _Voice(turn, session_id, language, clients, timings, started,
+                           disclose=not _introduced(state, language) or planner.user_asks_about_ai(transcript, language))
         try:
             reply, next_stage, meta, extra = agent.run(
                 founder_id, state, transcript, language, client=agent_client,
-                meter=state["_turn_usage"],
+                meter=state["_turn_usage"], emit=voice and voice.say,
             )
             if turn:
                 turn.check()
         except live.TurnCancelled:
+            voice.close()
             # Keep what the caller said, and any tool effect already in state, for the next turn.
             state.pop("_turn_usage", None)
             state.pop("_turn_started_perf", None)
             state["conversation_history"] = [
-                *state.get("conversation_history", []), {"role": "user", "content": transcript}][-24:]
+                *state.get("conversation_history", []), {"role": "user", "content": transcript},
+                *([{"role": "assistant", "content": voice.text}] if voice.sentences else [])][-24:]
             store.update_conversation_session(session_id, founder_id, language, "LISTEN", state)
+            raise
+        except Exception:
+            if voice:
+                voice.close()
             raise
         timings["planner"] = round((time.perf_counter() - t0) * 1000)
         timings["agent"] = timings["planner"]
         pending = extra.pop("facts_pending", None)
         return _finish_reply(session_id, founder_id, language, next_stage, state, reply,
                              clients, timings, use_planner=False, engine_meta=meta,
-                             facts_pending=pending, extra=extra)
+                             facts_pending=pending, extra=extra, voice=voice)
     if clients.get("brain") == "agent" and not transcript:
         clients = {**clients, "planner_enabled": False}
         # Empty call starts use the existing local greeting without a provider request.

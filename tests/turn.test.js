@@ -71,6 +71,21 @@ test("a 900 ms pause never ends the turn, even with the transcript ready; 1300 m
   assert.equal(commit.text, "I sold ten plates and two teas.");
 });
 
+test("echo is recognised against text that arrived after playback began", () => {
+  const call = new Call();
+  call.say("should I take it");
+  call.speakReply("Better not take it.");
+  const whole = "Better not take it. Ask the customer for an advance before you buy the rice";
+  call.turn.replyGrew(whole);
+  call.feed(SILENCE, 600);
+  call.feed({ prob: 0.95, rms: 0.5 }, 800);
+  call.feed(SILENCE, 860);
+  call.hear("ask the customer for an advance before you buy the rice");
+  call.feed(SILENCE, 500);
+  assert.equal(call.all("drop_echo").length, 1);
+  assert.equal(call.all("commit").length, 1);
+});
+
 test("a fast transcript still waits for the full end-of-speech silence", () => {
   const call = new Call();
   call.feed(SPEECH, 1000);

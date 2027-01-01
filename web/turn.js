@@ -367,6 +367,9 @@
         return [];
       },
 
+      // Saakh is still writing, so echo checks need the longer text.
+      replyGrew(text) { if (state === "saakh_speaking") reply = text; },
+
       // All audio has played, or the turn ended without any.
       replyEnded(t) {
         if (state !== "saakh_speaking" && state !== "thinking") return [];

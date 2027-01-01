@@ -145,13 +145,34 @@ class ChainTests(unittest.TestCase):
 
 
 class TranslationTests(unittest.TestCase):
-    def test_steps_and_tools_are_translated_both_ways(self):
-        call = NS(id="c2", function=NS(name="undo_last", arguments='{"a": 1}'))
-        reply = NS(choices=[NS(message=NS(content="Done.", tool_calls=[call]))],
-                   usage=NS(prompt_tokens=7, completion_tokens=3))
+    @staticmethod
+    def chunk(text=None, calls=None, finish=None):
+        return NS(choices=[NS(delta=NS(content=text, tool_calls=calls), finish_reason=finish)], usage=None)
+
+    @staticmethod
+    def streaming(*chunks):
         client = Mock()
-        client.chat.completions_v2.return_value = reply
-        result = providers._ask_sarvam("sarvam-chat", PAYLOAD, client)
+        client.chat.completions_v2.return_value = iter(chunks)
+        return client
+
+    def test_a_stream_that_stops_early_is_a_failure_and_a_cut_reply_is_incomplete(self):
+        with self.assertRaises(gemini.GeminiError):
+            providers._ask_sarvam("sarvam-chat", PAYLOAD, self.streaming(self.chunk("Do")))
+        result = providers._ask_sarvam("sarvam-chat", PAYLOAD, self.streaming(self.chunk("Do", finish="length")))
+        self.assertEqual(result["status"], "incomplete")
+
+    def test_steps_and_tools_are_translated_both_ways(self):
+        client = self.streaming(
+            self.chunk("Do"), self.chunk("ne."),
+            self.chunk(calls=[NS(index=0, id="c2", function=NS(name="undo_last", arguments=""))]),
+            self.chunk(calls=[NS(index=1, id="c3", function=NS(name="get_overdue_dues", arguments="{}"))]),
+            self.chunk(calls=[NS(index=0, id=None, function=NS(name=None, arguments='{"a": 1}'))], finish="tool_calls"),
+            NS(choices=[], usage=NS(prompt_tokens=7, completion_tokens=3)))
+        heard = []
+        result = providers._ask_sarvam("sarvam-chat", PAYLOAD, client, lambda *piece: heard.append(piece))
+        self.assertEqual(heard, [("sarvam-chat", "Do"), ("sarvam-chat", "ne.")])
+        self.assertEqual([(s["id"], s["name"]) for s in result["steps"][1:]],
+                         [("c2", "undo_last"), ("c3", "get_overdue_dues")])
         sent = client.chat.completions_v2.call_args.kwargs
         self.assertEqual([m["role"] for m in sent["messages"]], ["system", "user", "assistant", "tool"])
         self.assertEqual(sent["tools"][0]["function"]["name"], "undo_last")

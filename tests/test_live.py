@@ -11,7 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from app import live, main, mentor, planner, store, stt
+from app import live, main, mentor, planner, providers, store, stt
 from app.i18n import LANGUAGES
 from test_agent import answer
 from test_api import ApiHarness
@@ -61,7 +61,56 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(done["timings_ms"]["stt_ms"], 400)
         self.assertIn("first_audio", done["timings_ms"])
         spoken = [c.kwargs["text"] for c in self.clients["tts"].text_to_speech.convert.call_args_list]
-        self.assertEqual(" ".join(spoken), events[1]["reply_text"])
+        replies = [event["reply_text"] for event in events if event["type"] == "reply"]
+        self.assertEqual(" ".join(spoken), replies[-1])
+        self.assertEqual(done["reply_text"], replies[-1])
+        self.assertTrue(replies[-1].startswith(replies[0]), "the shown text only grows")
+
+    def streamed(self, *rounds, **payload):
+        """Run a turn whose model writes the given pieces; a callable piece runs between two of them."""
+        script = iter(rounds)
+
+        class FakeChain:
+            def request(self, _payload, on_text):
+                text = ""
+                for piece in next(script):
+                    if callable(piece):
+                        piece()
+                    elif isinstance(piece, dict):
+                        return piece
+                    else:
+                        text += piece
+                        on_text("sarvam-test", piece)
+                return {**answer(text), "model": "sarvam-test"}
+
+        del self.clients["agent"]
+        with patch.object(providers, "Chain", FakeChain):
+            return self.stream(**payload)
+
+    def test_the_first_sentence_is_spoken_before_the_model_finishes(self):
+        session_id = self.stream(opening="silence")[0]["session_id"]
+        convert = self.clients["tts"].text_to_speech.convert
+        convert.reset_mock()
+        spoken = threading.Event()
+        convert.side_effect = lambda **_: (spoken.set(), convert.return_value)[1]
+        waited = []
+        events = self.streamed(
+            ["Good day for ", "the shop! Shall", lambda: waited.append(spoken.wait(5)), " we look at tomorrow?"],
+            session_id=session_id, text="Sales were good.")
+        self.assertEqual(waited, [True], "speech starts while the model is still writing")
+        self.assertEqual([e["reply_text"] for e in events if e["type"] == "reply"],
+                         ["Good day for the shop!", "Good day for the shop! Shall we look at tomorrow?"])
+        self.assertEqual(events[-1]["turn_debug"]["model_calls"], 1)
+
+    def test_a_wrong_number_is_never_spoken_and_the_reply_continues(self):
+        session_id = self.stream(opening="silence")[0]["session_id"]
+        events = self.streamed(
+            ["You did well today. ", "You made ₹999 in profit. ", "Keep it up!"],
+            ["Shall we record the costs too?"], session_id=session_id, text="I sold for ₹500 today.")
+        shown = json.dumps(events, ensure_ascii=False)
+        self.assertNotIn("₹999", shown)
+        self.assertEqual(events[-1]["reply_text"], "You did well today. Shall we record the costs too?")
+        self.assertEqual(events[-1]["turn_debug"]["path"], "retry")
 
     def test_silent_opening_greets_without_a_model_call(self):
         events = self.stream(opening="silence")
@@ -131,6 +180,23 @@ class LiveTests(unittest.TestCase):
         finish.set()
         return outcome, events
 
+    def test_interrupting_a_half_spoken_reply_remembers_what_was_said(self):
+        session_id = self.stream(opening="silence")[0]["session_id"]
+        turn = live.Turn(lambda event: None)
+
+        class FakeChain:
+            def request(self, _payload, on_text):
+                on_text("sarvam-test", "Ask for an advance first. Then we")
+                turn.cancel.set()
+                on_text("sarvam-test", " can talk.")
+
+        clients = {key: value for key, value in self.clients.items() if key != "agent"}
+        with patch.object(providers, "Chain", FakeChain), self.assertRaises(live.TurnCancelled), live.finishing(turn):
+            mentor.converse(self.founder, session_id=session_id, language="en-IN", text="What now?",
+                            clients={**clients, "turn": turn})
+        self.assertEqual(self.state(session_id)["conversation_history"][-1],
+                         {"role": "assistant", "content": "Ask for an advance first."})
+
     def test_interrupting_the_agent_returns_quickly_and_keeps_what_was_said(self):
         session_id = self.stream(opening="silence")[0]["session_id"]
         outcome, events = self.run_cancelled(session_id, "My supplier wants payment today")
@@ -179,6 +245,14 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(self.transcribe().json()["transcript"], "")
         with patch.object(stt, "transcribe_file", side_effect=stt.TranscriptionError("x", status_code=402)):
             self.assertEqual(self.transcribe().status_code, 402)
+
+    def test_sentences_are_found_while_text_arrives(self):
+        text = "Hi. That is good news! You need Rs. 500 by Monday. The gap is ₹6,800.50 today. Ok?"
+        for size in (1, 3, 7, 200):
+            splitter = live.SentenceSplitter()
+            found = [s for i in range(0, len(text), size) for s in splitter.feed(text[i:i + size])]
+            self.assertEqual(found + splitter.rest(), [
+                "Hi. That is good news!", "You need Rs. 500 by Monday.", "The gap is ₹6,800.50 today.", "Ok?"])
 
     def test_sentence_splitting(self):
         self.assertEqual(live.split_sentences("Do not accept it. The gap is ₹6,800.50 today. Ask for an advance?"),

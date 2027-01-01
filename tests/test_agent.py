@@ -1,5 +1,6 @@
 """Offline tests for the Gemini agent and founder-scoped tool dispatch."""
 
+from datetime import timedelta
 from decimal import Decimal
 from io import BytesIO
 import json
@@ -11,7 +12,7 @@ from unittest import TestCase
 from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 
-from app import agent, chain, gemini, mentor, store, verifier
+from app import agent, chain, context, gemini, mentor, store, verifier
 from test_support import fake_clients
 
 
@@ -87,6 +88,44 @@ class AgentTests(TestCase):
                 client = Scripted(call("simulate_decision", SLOTS), answer(wording))
                 reply, _, meta, _ = self.run_turn({}, question + " Should I take it?", client, language)
                 self.assertEqual((reply, meta["path"], meta["reason"]), (wording, "agent", None))
+
+    def test_recorded_figures_are_in_context_so_one_call_is_enough(self):
+        day = context.today()
+        for back, price, cost in ((8, 50, 400), (1, 60, 500)):
+            facts = {
+                "sold": [{"item": "meals", "quantity": 10, "unit_price": price}],
+                "spent": [{"item": "rice", "quantity": 10, "unit": "kg", "amount": cost}],
+                "owed_to_me": [{"person": "Kavya", "amount": 300}] if back == 8 else [], "dues_paid": []}
+            turn = store.save_turn(self.founder, "browser", "Synthetic notes", "text", facts)
+            store.save_entries(self.founder, turn, facts, (day - timedelta(days=back)).isoformat())
+        client = Scripted(answer("Sales went up by ₹100. Rice costs ₹10 more per kg, and Kavya still owes ₹300."))
+        _, _, meta, _ = self.run_turn({}, "How was my week?", client)
+        self.assertEqual((meta["path"], meta["model_calls"], meta["agent_rounds"]), ("agent", 1, 0))
+        records = context.build(self.founder)
+        self.assertEqual(records["change_from_week_before"], {
+            "sales": 100, "recorded_costs": 100, "cost_per_unit": {"rice": 10}, "sales_percent": 20})
+        self.assertEqual(records["money_owed_to_owner"], [{"person": "Kavya", "amount": 300, "days_overdue": 5}])
+        self.assertEqual(records["owner"], {"name": "Synthetic demo"})
+        self.assertIn('"change_from_week_before"', client.requests[0]["input"][0]["content"][0]["text"])
+
+    def test_an_empty_shop_sends_no_invented_figures(self):
+        self.assertEqual(context.build(store.get_or_create_founder("empty", context.UNNAMED)),
+                         {"records": "nothing recorded yet"})
+
+    def test_several_tools_can_be_called_in_one_round(self):
+        both = {"steps": [*call("simulate_decision", SLOTS, "one")["steps"],
+                          *call("get_overdue_dues", {}, "two")["steps"]]}
+        client = Scripted(both, answer("Short by ₹6,800, and nobody is late in paying."))
+        _, _, meta, _ = self.run_turn({}, "₹10,000 ₹500 ₹1,000 ₹4,300 ₹3,000; should I take it?", client)
+        self.assertEqual((meta["agent_rounds"], meta["model_calls"]), (1, 2))
+        self.assertEqual([s["call_id"] for s in client.requests[1]["input"] if s["type"] == "function_result"],
+                         ["one", "two"])
+
+    def test_zero_is_allowed_only_where_it_means_nothing_else_is_due(self):
+        gap = {"cash_on_hand": 500, "order_upfront_cost": 3000, "committed_outflows": [0], "expected_inflows": []}
+        kw = dict(founder_id=self.founder, state={}, user_text="", basis={Decimal(500), Decimal(3000)}, extras={})
+        self.assertEqual(agent.dispatch("calculate_cash_gap", gap, **kw)["cash_gap"], 2500)
+        self.assertEqual(agent.dispatch("calculate_cash_gap", {**gap, "cash_on_hand": 0}, **kw)["status"], "invalid")
 
     def test_wrong_facts_are_rejected_in_every_language(self):
         question = "I have ₹500 and ₹3,000 is due."

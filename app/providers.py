@@ -10,7 +10,7 @@ import os
 import threading
 import time
 
-from app import config, failures, gemini
+from app import config, failures, gemini, live
 
 LOG = logging.getLogger(__name__)
 FAILURES_TO_OPEN = 2
@@ -77,36 +77,52 @@ def _chat_messages(payload):
     return messages
 
 
-def _ask_sarvam(model, payload, client=None):
+def _ask_sarvam(model, payload, client=None, on_text=None):
+    """Ask Sarvam and collect its stream. `on_text(model, text)` gets each piece as it arrives."""
     if client is None:
         from sarvamai import SarvamAI
         client = SarvamAI(api_subscription_key=os.environ["SARVAM_API_KEY"])
-    response = client.chat.completions_v2(
+    stream = client.chat.completions_v2(
         model=model, messages=_chat_messages(payload), tool_choice="auto", reasoning_effort="none",
         tools=[{"type": "function", "function": {k: v for k, v in tool.items() if k != "type"}}
                for tool in payload["tools"]],
+        parallel_tool_calls=True, stream=True, stream_options={"include_usage": True},
         max_tokens=payload["generation_config"]["max_output_tokens"],
         request_options={"max_retries": 0, "timeout_in_seconds": config.CHAT_FALLBACK_TIMEOUT_SECONDS},
     )
-    message = response.choices[0].message
-    steps = []
-    if message.content:
-        steps.append(gemini.text_step("model_output", message.content))
-    for call in message.tool_calls or []:
+    text, calls, usage, finished = "", {}, None, None
+    for chunk in stream:
+        usage = getattr(chunk, "usage", None) or usage
+        for choice in chunk.choices or []:
+            finished = choice.finish_reason or finished
+            if choice.delta.content:
+                text += choice.delta.content
+                if on_text:
+                    on_text(model, choice.delta.content)
+            for part in choice.delta.tool_calls or []:
+                call = calls.setdefault(part.index, {"id": None, "name": "", "arguments": ""})
+                call["id"] = part.id or call["id"]
+                call["name"] += (part.function and part.function.name) or ""
+                call["arguments"] += (part.function and part.function.arguments) or ""
+    if finished is None:
+        raise gemini.GeminiError(0, "The reply stream ended early.", category="stream_ended")
+    steps = [gemini.text_step("model_output", text)] if text else []
+    for index in sorted(calls):
+        call = calls[index]
         try:
-            arguments = json.loads(call.function.arguments or "{}")
+            arguments = json.loads(call["arguments"] or "{}")
         except ValueError:
             arguments = {}  # The tool rejects missing fields and tells the model which.
-        steps.append({"type": "function_call", "id": call.id, "name": call.function.name, "arguments": arguments})
-    usage = getattr(response, "usage", None)
-    return {"steps": steps, "usage": {
+        steps.append({"type": "function_call", "id": call["id"], "name": call["name"], "arguments": arguments})
+    return {"steps": steps, "status": "incomplete" if finished == "length" else "completed", "usage": {
         "total_input_tokens": getattr(usage, "prompt_tokens", None),
         "total_output_tokens": getattr(usage, "completion_tokens", None)}}
 
 
-def _ask(model, payload):
+def _ask(model, payload, on_text=None):
+    """Gemini answers in one piece; only Sarvam reports its text while writing."""
     if not model.startswith("gemini-"):
-        return _ask_sarvam(model, payload)
+        return _ask_sarvam(model, payload, on_text=on_text)
     limit = payload["generation_config"]["max_output_tokens"]
     try:
         result = gemini.request_interaction(
@@ -126,19 +142,29 @@ class Chain:
     def __init__(self):
         self._start = 0
 
-    def request(self, payload):
+    def request(self, payload, on_text=None):
         """One model round. Raises GeminiError only when no model in the chain could answer."""
         kind = "busy"
+        heard = []
+
+        def hear(model, text):
+            heard.append(model)
+            on_text(model, text)
+
         for index, model in enumerate(config.LLM_CHAIN):
             if index < self._start or (model.startswith("gemini-") and not breaker.allows(model)):
                 continue
             started = time.perf_counter()
             try:
-                result = _ask(model, payload)
+                result = _ask(model, payload, hear if on_text else None)
+            except live.TurnCancelled:
+                raise
             except Exception as exc:
                 kind, status, reason = failures.classify(exc)
                 LOG.warning("Model %s failed in %s ms kind=%s http=%s reason=%s", model,
                             round((time.perf_counter() - started) * 1000), kind, status, reason)
+                if heard:
+                    break  # Part of the answer may have been spoken, so nobody else can start it again.
                 continue
             LOG.info("Model %s answered in %s ms", model, round((time.perf_counter() - started) * 1000))
             self._start = index
