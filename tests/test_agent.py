@@ -4,6 +4,7 @@ from datetime import timedelta
 from decimal import Decimal
 from io import BytesIO
 import json
+import re
 import socket
 import ssl
 from pathlib import Path
@@ -12,7 +13,7 @@ from unittest import TestCase
 from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 
-from app import agent, chain, context, gemini, mentor, store, verifier
+from app import agent, chain, context, gemini, live, mentor, store, verifier
 from test_support import fake_clients
 
 
@@ -102,15 +103,21 @@ class AgentTests(TestCase):
         _, _, meta, _ = self.run_turn({}, "How was my week?", client)
         self.assertEqual((meta["path"], meta["model_calls"], meta["agent_rounds"]), ("agent", 1, 0))
         records = context.build(self.founder)
-        self.assertEqual(records["change_from_week_before"], {
-            "sales": 100, "recorded_costs": 100, "cost_per_unit": {"rice": 10}, "sales_percent": 20})
-        self.assertEqual(records["money_owed_to_owner"], [{"person": "Kavya", "amount": 300, "days_overdue": 5}])
+        self.assertEqual(records["this_week_against_last_week"], {
+            "sales": {"went": "up", "by": 100, "percent": 20}, "recorded_costs": {"went": "up", "by": 100, "percent": 25},
+            "purchase_cost_per_unit": {"rice": {"went": "up", "by": 10, "percent": 25}}})
+        self.assertEqual(context._moved(80, 100), {"went": "down", "by": 20, "percent": 20})
+        self.assertEqual(records["customers_who_owe_us"],
+                         [{"customer": "Kavya", "must_pay_us": 300, "days_overdue": 5}])
+        self.assertIn("is not cash in hand", records["not_recorded"][0])
         self.assertEqual(records["owner"], {"name": "Synthetic demo"})
-        self.assertIn('"change_from_week_before"', client.requests[0]["input"][0]["content"][0]["text"])
+        self.assertIn('"this_week_against_last_week"', client.requests[0]["input"][0]["content"][0]["text"])
 
     def test_an_empty_shop_sends_no_invented_figures(self):
-        self.assertEqual(context.build(store.get_or_create_founder("empty", context.UNNAMED)),
-                         {"records": "nothing recorded yet"})
+        founder = store.get_or_create_founder("empty", context.UNNAMED)
+        self.assertEqual(agent._values(context.build(founder)), set())
+        store.record_cash_position(founder, 500)
+        self.assertEqual(context.build(founder), {"cash_in_hand_recorded": 500})
 
     def test_several_tools_can_be_called_in_one_round(self):
         both = {"steps": [*call("simulate_decision", SLOTS, "one")["steps"],
@@ -127,6 +134,21 @@ class AgentTests(TestCase):
         self.assertEqual(agent.dispatch("calculate_cash_gap", gap, **kw)["cash_gap"], 2500)
         self.assertEqual(agent.dispatch("calculate_cash_gap", {**gap, "cash_on_hand": 0}, **kw)["status"], "invalid")
 
+    def test_style_examples_cover_every_language_and_hold_no_facts(self):
+        owners = re.findall(r"^Owner: (.+)$", agent.STYLE_EXAMPLES, re.M)
+        replies = re.findall(r"^Saakh: (.+)$", agent.STYLE_EXAMPLES, re.M)
+        self.assertEqual(len(owners), len(replies))
+        self.assertTrue(6 <= len(replies) <= 8)
+        for script in ("[a-z]{3}", "[\u0B80-\u0BFF]", "[\u0C00-\u0C7F]"):
+            self.assertGreaterEqual(sum(bool(re.match(rf"\W*{script}", r, re.I)) for r in replies), 2)
+        for reply in replies:
+            self.assertFalse(agent.numbers(reply), reply)
+            self.assertIsNone(agent._problem(reply, set(), ""), reply)
+            self.assertLessEqual(len(live.split_sentences(reply)), 3)
+        client = Scripted(answer("Hello."))
+        self.run_turn({}, "Hi", client)
+        self.assertIn(replies[0], client.requests[0]["system_instruction"])
+
     def test_wrong_facts_are_rejected_in_every_language(self):
         question = "I have ₹500 and ₹3,000 is due."
         for language, wording, reason in (
@@ -135,6 +157,7 @@ class AgentTests(TestCase):
             ("en-IN", "Please ask Suresh for an advance.", "unknown_name:Suresh"),
             ("te-IN", "₹2,700 తక్కువ పడుతుంది.", "unsupported_number:2700"),
             ("te-IN", "సురేష్ గారిని అడ్వాన్స్ అడగండి.", "unknown_name:సురేష్"),
+            ("en-IN", "ఇప్పుడు వద్దు అండి.", "wrong_language:write in English"),
             ("ta-IN", "₹2,700 குறைகிறது.", "unsupported_number:2700"),
             ("ta-IN", "Suresh கிட்ட, Ramesh கிட்ட கேளுங்க.", "unknown_name:Ramesh"),
         ):

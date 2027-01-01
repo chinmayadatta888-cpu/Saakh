@@ -23,22 +23,33 @@ def _rounded(value):
 
 def _week(rows):
     totals = compute.window_totals(rows)
+    prices = {(row.get("item") or "").strip().casefold(): _rounded(row["unit_price"]) for row in rows
+              if row["entry_type"] == "sold" and row.get("unit_price") is not None}
     week = {"sales": _rounded(totals["revenue"]), "recorded_costs": _rounded(totals["costs"]),
             "sales_minus_recorded_costs": _rounded(totals["margin"]),
-            "cost_per_unit": {item: _rounded(cost) for item, (_, _, cost) in compute.unit_costs(rows).items()}}
+            "selling_price": prices,
+            "purchase_cost_per_unit": {item: _rounded(cost) for item, (_, _, cost) in compute.unit_costs(rows).items()}}
     if totals["incomplete"]:
         week["entries_missing_an_amount"] = totals["incomplete"]
     return week
 
 
-def _change(now, before):
-    change = {"sales": _rounded(now["sales"] - before["sales"]),
-              "recorded_costs": _rounded(now["recorded_costs"] - before["recorded_costs"]),
-              "cost_per_unit": {item: _rounded(cost - before["cost_per_unit"][item])
-                                for item, cost in now["cost_per_unit"].items() if item in before["cost_per_unit"]}}
-    if before["sales"]:
-        change["sales_percent"] = _rounded(round((now["sales"] - before["sales"]) / before["sales"] * 100))
-    return change
+def _moved(now, before):
+    """The direction in words and the size without a sign, so that neither can be misread."""
+    change = _rounded(now - before)
+    if not change:
+        return "unchanged"
+    moved = {"went": "up" if change > 0 else "down", "by": abs(change)}
+    if before > 0:
+        moved["percent"] = round(abs(change) / before * 100)
+    return moved
+
+
+def _changes(now, before):
+    costs, old = now["purchase_cost_per_unit"], before["purchase_cost_per_unit"]
+    return {"sales": _moved(now["sales"], before["sales"]),
+            "recorded_costs": _moved(now["recorded_costs"], before["recorded_costs"]),
+            "purchase_cost_per_unit": {item: _moved(cost, old[item]) for item, cost in costs.items() if item in old}}
 
 
 def _dues(rows, day):
@@ -51,7 +62,7 @@ def _dues(rows, day):
             debt["amount"] += row["amount"] if owed else -row["amount"]
             if owed:
                 debt["since"] = row["entry_date"]
-    return [{"person": debt["person"], "amount": _rounded(debt["amount"]), "days_overdue": max(
+    return [{"customer": debt["person"], "must_pay_us": _rounded(debt["amount"]), "days_overdue": max(
                 0, (day - date.fromisoformat(debt["since"])).days - DUES_TERM_DAYS)}
             for debt in people.values() if debt["amount"] > 0 and debt["since"]]
 
@@ -73,7 +84,10 @@ def build(founder_id):
     result = {
         "owner": {"name": name} if name and name != UNNAMED else None,
         "cash_in_hand_recorded": _rounded(cash["amount"]) if cash else None,
-        "money_owed_to_owner": _dues(rows, day),
+        "not_recorded": None if cash else [
+            "cash in hand. It is needed only to judge an order or a purchase, not for sales, costs or profit. "
+            "sales_minus_recorded_costs is not cash in hand."],
+        "customers_who_owe_us": _dues(rows, day),
         "payments_planned": [_commitment(row, day) for row in store.list_business_commitments(founder_id)[-10:]],
     }
     if rows:
@@ -82,11 +96,14 @@ def build(founder_id):
             first, last = ((day - timedelta(days=back + n)).isoformat() for n in (6, 0))
             weeks.append([row for row in rows if first <= row["entry_date"] <= last])
         summaries = [_week(week) for week in weeks]
-        for label, week, summary in zip(("last_7_days", "week_before", "two_weeks_before"), weeks, summaries):
-            result[label] = summary if week else None
+        result["weeks"] = [{"week": label, "days": 7, **summary} for label, week, summary in zip(
+            ("this week", "last week", "the week before last"), weeks, summaries) if week]
+        result["weeks_shown"] = len(result["weeks"])
         if weeks[0] and weeks[1]:
-            result["change_from_week_before"] = _change(*summaries[:2])
+            result["this_week_against_last_week"] = _changes(*summaries[:2])
+        if weeks[1] and weeks[2]:
+            result["last_week_against_the_week_before"] = _changes(*summaries[1:])
         result["recent_entries"] = [
             {key: row[key] for key in ("entry_type", "item", "person", "quantity", "unit", "unit_price", "amount")
              if row.get(key) is not None} for row in rows[-8:]]
-    return {key: value for key, value in result.items() if value} or {"records": "nothing recorded yet"}
+    return {key: value for key, value in result.items() if value}
