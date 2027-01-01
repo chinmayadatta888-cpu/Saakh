@@ -2,7 +2,7 @@
 
 Saakh is a voice helper for small business owners in Tamil, Telugu, and English. Its mentor mode guides a short business conversation, reads facts back for confirmation, and explains only what the confirmed business records support.
 
-The browser keypad and ringing animation are clearly marked **SIMULATED**. They do not place a real phone call. Saakh always discloses that it is an AI assistant and does not advise on household savings.
+The website is one on-screen phone, and its call screen is clearly marked **SIMULATED**. They do not place a real phone call. Saakh always discloses that it is an AI assistant and does not advise on household savings.
 
 ## Windows setup
 
@@ -27,7 +27,7 @@ Set-Location D:\saakh
 
 - **Synthetic demo data · DEMO ONLY:** demo founders, business records, cash figures, replies, and WhatsApp drafts are fictional.
 - The pushback preflight uses a temporary SQLite database. The cached browser replay makes no provider call, creates no profile, saves no business data, and does not send a WhatsApp message.
-- **SIMULATED:** the keypad-phone picture and ringing animation do not make a telephone call.
+- **SIMULATED:** the on-screen phone, its apps and the call do not make a telephone call.
 - Automated tests use synthetic inputs and fake service responses. Pytest keeps the planner disabled and makes no paid calls. Optional live checks can contact paid providers.
 - Mock corroboration is not implemented; it remains a planned demonstration feature.
 - Laptop microphone access works on `localhost`. A phone browser needs HTTPS.
@@ -41,7 +41,7 @@ Set-Location D:\saakh
 .\venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-The API runs at `http://127.0.0.1:8000`; interactive endpoint details are at `/docs`. Open `http://localhost:8000` for the browser call page. See `docs/phase7_checklist.md` for microphone and browser checks.
+The API runs at `http://127.0.0.1:8000`; interactive endpoint details are at `/docs`. Open `http://localhost:8000` for the on-screen phone: Phone → Saakh → Call. See `docs/phase7_checklist.md` for microphone and browser checks.
 
 ## Show the synthetic Saakh Card
 
@@ -78,8 +78,8 @@ Set-Location D:\saakh
 Use `--language en-IN` or `--language te-IN` to preview the other languages. For the browser recording, start the API in one PowerShell window, then:
 
 1. Open `http://localhost:8000/?demo=pushback` on the laptop.
-2. Select Tamil, Telugu, or English.
-3. On the consent screen, choose **Open offline demo · DEMO ONLY**. This displays the prepared pushback story without creating a profile or saving anything.
+2. Select Tamil, Telugu, or English at the top right.
+3. Open Phone → Saakh and choose **Open offline demo · DEMO ONLY**. This displays the prepared pushback story without creating a profile or saving anything.
 4. To check automatic fallback, first load this demo page, then use the normal consent and recording path. If a request fails, the demo URL shows the cached synthetic story and labels it as a fallback. A request may have reached the server before the connection failed, so check the live record before retrying. The regular URL never substitutes synthetic results for a founder’s conversation.
 
 The cached fallback covers Wi-Fi or provider hiccups while the page is open. It cannot load the page if the local FastAPI server is stopped.
