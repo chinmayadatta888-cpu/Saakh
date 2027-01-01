@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import card_urls, identity, live, mentor, pipeline, store, stt
+from app import card_urls, failures, identity, live, mentor, pipeline, store, stt
 from app.config import ADVICE_PLANNER_ENABLED, BRAIN, MAX_AUDIO_BYTES, configure_logging
 from app.extract import ExtractionError
 from app.i18n import UnsupportedLanguage, get_language, get_string
@@ -44,9 +44,18 @@ def _request_language(request):
         return "en-IN"
 
 
-def _error_response(status_code, key, language="ta-IN"):
-    return JSONResponse(status_code=status_code,
-                        content={"ok": False, **_message(key, language)})
+def _error_response(status_code, key, language="ta-IN", *, kind=None):
+    """`kind` names the failure class, which the web page turns into a short message."""
+    content = {"ok": False, **_message(key, language)}
+    if kind:
+        content["kind"] = kind
+    return JSONResponse(status_code=status_code, content=content)
+
+
+def _safe_traceback(exc):
+    # Error messages can contain request data, so only code locations are logged.
+    return " <- ".join(f"{Path(frame.filename).name}:{frame.lineno}:{frame.name}"
+                       for frame in traceback.extract_tb(exc.__traceback__))
 
 
 def _unsupported_language_response(request):
@@ -73,7 +82,19 @@ WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 # Windows can map these to text/plain, which browsers refuse for modules and WebAssembly.
 for _type, _suffix in (("text/javascript", ".js"), ("text/javascript", ".mjs"), ("application/wasm", ".wasm")):
     mimetypes.add_type(_type, _suffix)
-app.mount("/web", StaticFiles(directory=WEB_DIR), name="web")
+
+
+class WebFiles(StaticFiles):
+    """Always revalidated, so the page never mixes scripts from before and after an update."""
+
+    def file_response(self, full_path, *args, **kwargs):
+        response = super().file_response(full_path, *args, **kwargs)
+        if "vendor" not in Path(full_path).parts:
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
+app.mount("/web", WebFiles(directory=WEB_DIR), name="web")
 app.state.mentor_clients = {"brain": BRAIN, "planner_enabled": ADVICE_PLANNER_ENABLED}
 
 
@@ -163,7 +184,8 @@ async def identity_configuration_error_handler(
 async def transcription_error_handler(request: Request, exc: stt.TranscriptionError):
     status = exc.status_code if exc.status_code in (400, 402, 403) else 502
     key = {400: "stt_400", 402: "stt_402", 403: "stt_403"}.get(status, "stt_error")
-    return _error_response(status, key, _request_language(request))
+    kind = exc.kind or {402: "credits", 403: "key"}.get(status, "service")
+    return _error_response(status, key, _request_language(request), kind=kind)
 
 
 @app.exception_handler(ExtractionError)
@@ -191,13 +213,10 @@ async def http_error_handler(request: Request, exc: StarletteHTTPException):
 async def unexpected_error_handler(request: Request, exc: Exception):
     # Keep error messages and request content out of logs because provider errors
     # can contain request data. The exception class identifies the failure type.
-    safe_traceback = " <- ".join(
-        f"{Path(frame.filename).name}:{frame.lineno}:{frame.name}"
-        for frame in traceback.extract_tb(exc.__traceback__)
-    )
-    LOG.error("Unhandled request failure exception_type=%s traceback=%s",
-              type(exc).__name__, safe_traceback)
-    return _error_response(500, "generic_error", _request_language(request))
+    kind, status, reason = failures.classify(exc)
+    LOG.error("Unhandled request failure exception_type=%s kind=%s http=%s reason=%s traceback=%s",
+              type(exc).__name__, kind, status, reason, _safe_traceback(exc))
+    return _error_response(500, "generic_error", _request_language(request), kind=kind)
 
 
 @app.get("/health")
@@ -207,7 +226,8 @@ def health():
 
 @app.get("/", include_in_schema=False)
 def call_page():
-    return FileResponse(WEB_DIR / "index.html", media_type="text/html; charset=utf-8")
+    return FileResponse(WEB_DIR / "index.html", media_type="text/html; charset=utf-8",
+                        headers={"Cache-Control": "no-cache"})
 
 
 @app.post("/api/consent")
@@ -417,7 +437,7 @@ def transcribe(
             client=http_request.app.state.mentor_clients.get("stt"),
         )
     except stt.TranscriptionError as exc:
-        if exc.status_code is not None:
+        if exc.kind or exc.status_code is not None:
             raise
         result = {"transcript": "", "audio_seconds": stt.audio_duration_seconds(temp_path)}
     finally:
@@ -463,8 +483,10 @@ async def converse_stream(request: StreamTurnRequest, http_request: Request):
         except live.TurnCancelled:
             LOG.info("Streamed turn cancelled by the caller.")
         except Exception as exc:
-            LOG.error("Streamed turn failed exception_type=%s", type(exc).__name__)
-            turn.send({"type": "error", "ok": False, **_message("generic_error", language)})
+            kind, status, reason = failures.classify(exc)
+            LOG.error("Streamed turn failed exception_type=%s kind=%s http=%s reason=%s traceback=%s",
+                      type(exc).__name__, kind, status, reason, _safe_traceback(exc))
+            turn.send({"type": "error", "ok": False, "kind": kind, **_message("generic_error", language)})
 
     async def lines():
         threading.Thread(target=work, daemon=True).start()

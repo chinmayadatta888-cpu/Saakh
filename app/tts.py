@@ -140,7 +140,7 @@ def synthesize(text, *, language_code="ta-IN", speaker=None, pace=None, client=N
             text=chunk, language_code=language_code, model=MODEL, speaker=speaker,
             pace=pace, output_audio_codec="wav", speech_sample_rate=22050,
             enable_preprocessing=True,
-            request_options={"max_retries": 0, "timeout_in_seconds": 45},
+            request_options={"max_retries": 0, "timeout_in_seconds": config.SPEECH_TIMEOUT_SECONDS},
         )
         if not response.audios:
             raise ValueError("The speech service returned no audio for a chunk.")

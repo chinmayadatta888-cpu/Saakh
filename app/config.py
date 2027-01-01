@@ -74,6 +74,23 @@ def _tts_pace(name, default=0.9):
 TTS_PACE_TA = _tts_pace("TTS_PACE_TA")
 TTS_PACE_TE = _tts_pace("TTS_PACE_TE")
 TTS_PACE_EN = _tts_pace("TTS_PACE_EN")
+
+
+def _seconds(name, default):
+    try:
+        value = float(os.environ.get(name, "") or default)
+    except ValueError:
+        value = 0
+    if 1 <= value <= 120:
+        return value
+    logging.getLogger(__name__).warning("Ignoring invalid %s; using %s seconds.", name, default)
+    return default
+
+
+# A caller is waiting on the line, so a stalled provider must fail while an answer is still useful.
+GEMINI_TIMEOUT_SECONDS = _seconds("GEMINI_TIMEOUT_SECONDS", 8)
+CHAT_FALLBACK_TIMEOUT_SECONDS = _seconds("CHAT_FALLBACK_TIMEOUT_SECONDS", 12)
+SPEECH_TIMEOUT_SECONDS = _seconds("SPEECH_TIMEOUT_SECONDS", 15)
 MAX_AUDIO_SECONDS = 30
 MAX_AUDIO_BYTES = 15 * 1024 * 1024
 

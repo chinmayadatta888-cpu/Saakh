@@ -8,7 +8,7 @@ import time
 from datetime import date, timedelta
 from math import isfinite
 
-from app import compute, extract, insight, live, planner, rewriter, store, stt, tts, usage as usage_meter
+from app import compute, extract, failures, insight, live, planner, rewriter, store, stt, tts, usage as usage_meter
 from app.i18n import get_language
 
 LOG = logging.getLogger(__name__)
@@ -380,8 +380,18 @@ def _speak(text, language, clients, timings):
         # The verified reply is spoken sentence by sentence; each part is sent when ready.
         speech = {"characters": 0, "audio_seconds": 0.0, "audio_chunks_returned": 0}
         for index, sentence in enumerate(live.split_sentences(text)):
-            part = turn.run(lambda: tts.synthesize(
-                sentence, language_code=language, client=clients.get("tts")))
+            try:
+                part = turn.run(lambda: tts.synthesize(
+                    sentence, language_code=language, client=clients.get("tts")))
+            except live.TurnCancelled:
+                raise
+            except Exception as exc:
+                # The caller still gets the text, and is told why there is no voice.
+                kind, status, reason = failures.classify(exc)
+                kind = "service" if kind == "internal" else kind
+                LOG.error("Speech synthesis failed kind=%s http=%s reason=%s", kind, status, reason)
+                turn.send({"type": "speech_error", "kind": kind})
+                break
             turn.send({"type": "audio", "index": index, "audio_b64": part["audio_b64"]})
             if not index:
                 timings["first_audio"] = round((time.perf_counter() - started) * 1000)
@@ -858,11 +868,11 @@ def converse(founder, *, session_id=None, language=None, text=None, audio_path=N
                              facts_pending=state.get("pending_facts"),
                              extra={"transcript": transcript})
     if clients.get("brain") == "agent" and transcript:
-        from app import agent, gemini
+        from app import agent, providers
         t0 = time.perf_counter()
         agent_client = clients.get("agent")
         if turn:
-            request = agent_client or gemini.request_interaction
+            request = agent_client or providers.request
 
             def agent_client(payload):
                 return turn.run(lambda: request(payload))

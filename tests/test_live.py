@@ -158,9 +158,10 @@ class LiveTests(unittest.TestCase):
     def test_stream_requires_consent_and_reports_failures_in_the_stream(self):
         missing = self.http.post("/api/converse/stream", json={"text": "", "language": "en-IN"})
         self.assertEqual(missing.status_code, 428)
-        self.clients["tts"].text_to_speech.convert.side_effect = ValueError("no audio")
-        events = self.stream(opening="silence")
-        self.assertEqual(events[-1]["type"], "error")
+        with patch.object(mentor, "converse", side_effect=RuntimeError("private detail")):
+            events = self.stream(opening="silence")
+        self.assertEqual((events[-1]["type"], events[-1]["kind"]), ("error", "internal"))
+        self.assertNotIn("private detail", json.dumps(events))
         self.assertTrue(events[-1]["text"])
 
     def transcribe(self):

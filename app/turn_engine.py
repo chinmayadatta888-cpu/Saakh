@@ -125,8 +125,32 @@ def _hypothetical(text):
     ))
 
 
+# "after 30 days", "in two weeks", "next month", "30 రోజుల తర్వాత", "30 நாட்களுக்குப் பிறகு".
+_DELAYED = re.compile(
+    r"\b(?:after|in|within)\s+(?:\w+\s+){1,2}(?:days?|weeks?|months?)\b|\b(?:days?|weeks?|months?)\s+(?:later|after)\b"
+    r"|\bnext\s+(?:week|month)\b"
+    r"|(?:రోజుల|రోజులు|రోజు|వారాల|వారం|నెలల|నెల)\s*(?:తర్వాత|తరువాత|తరవాత)|వచ్చే\s+(?:వారం|నెల)"
+    r"|(?:நாட்களுக்கு|நாளைக்கு|நாட்கள்|நாள்|வாரத்துக்கு|வாரத்திற்கு|வாரம்|மாதத்துக்கு|மாதத்திற்கு|மாதம்)ப?்?\s*(?:பிறகு|பின்|அப்புறம்|கழித்து)"
+    r"|அடுத்த\s+(?:வாரம்|மாதம்)", re.IGNORECASE)
+_IMMEDIATE = r"(?:today|now|advance|upfront|immediately|ఇప్పుడు|ఈరోజు|ఈ రోజు|ఇవాళ|అడ్వాన్స్|இப்போது|இப்போ|இன்று|முன்பணம்)"
+
+
+def _paid_at_once(amount, text):
+    """True when the words right beside this amount say it is paid now."""
+    number = re.escape(f"{float(amount):g}" if float(amount) < 1e6 else str(int(float(amount))))
+    after, before = r"[^\d.,?!]{0,20}", r"[^\d.,?!]{0,4}"
+    return bool(re.search(rf"(?<!\d){number}(?!\d){after}{_IMMEDIATE}|{_IMMEDIATE}{before}(?<!\d){number}(?!\d)",
+                          text, re.IGNORECASE))
+
+
 def _conservative_timing(slots, text):
     """A clearly delayed inflow cannot fund the upfront window."""
+    plain = re.sub(r"(?<=\d),(?=\d)", "", text)
+    if slots.get("expected_inflows") and _DELAYED.search(plain):
+        slots = {**slots, "expected_inflows": [
+            row if not isinstance(row, dict) or not isinstance(row.get("amount"), (int, float))
+            or _paid_at_once(row["amount"], plain) else {**row, "within_window": False}
+            for row in slots["expected_inflows"]]}
     late = ("take time", "takes time", "will take time", "arrive later", "comes later",
             "రావడానికి సమయం", "సమయం పడుతుంది", "ఆలస్యంగా", "நேரம் ஆகும்", "தாமதமாக")
     rows = slots.get("expected_inflows")

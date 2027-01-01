@@ -9,7 +9,7 @@ import random
 import re
 import time
 
-from app import compute, config, decision_tools, extract, gemini, planner, store, verifier
+from app import compute, config, decision_tools, extract, failures, gemini, planner, store, verifier
 
 LOG = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parent.parent
@@ -32,10 +32,14 @@ def _tool(name, description, properties=None, required=()):
 
 NUMBER = {"type": "number", "minimum": 0}
 STRING = {"type": "string"}
-INFLOW = _schema({"amount": NUMBER, "within_window": {"type": "boolean"}}, ("amount", "within_window"))
+INFLOW = _schema({"amount": NUMBER, "within_window": {"type": "boolean", "description":
+    "True only if this money arrives on or before the day the upfront cost must be paid. "
+    "Money paid after some days, when the cost is due now, is false."}}, ("amount", "within_window"))
 ENTRY = _schema({"entry_type": {"type": "string", "enum": ["sold", "spent", "owed_to_me", "dues_paid"]},
                  "item": STRING, "person": STRING, "quantity": NUMBER, "unit": STRING,
                  "unit_price": NUMBER, "amount": NUMBER}, ("entry_type",))
+OUTFLOWS = {"type": "array", "items": NUMBER, "description":
+            "Other payments already due. Never repeat the order's own upfront cost here."}
 TOOLS = [
     _tool("get_business_snapshot", "Read recorded business totals for the last days.", {"days": {"type": "integer"}}, ("days",)),
     _tool("propose_entries", "Stage explicitly reported completed business entries for user confirmation.",
@@ -44,12 +48,12 @@ TOOLS = [
     _tool("undo_last", "Undo the last confirmed turn only when the owner requests undo."),
     _tool("calculate_cash_gap", "Calculate the upfront business cash gap using timed inflows.",
           {"cash_on_hand": NUMBER, "expected_inflows": {"type": "array", "items": INFLOW},
-           "committed_outflows": {"type": "array", "items": NUMBER}, "order_upfront_cost": NUMBER},
+           "committed_outflows": OUTFLOWS, "order_upfront_cost": NUMBER},
           ("cash_on_hand", "expected_inflows", "committed_outflows", "order_upfront_cost")),
     _tool("simulate_decision", "Evaluate a proposed credit order with explicit timing.",
           {"order_value": NUMBER, "upfront_cost": NUMBER, "cash_on_hand": NUMBER,
            "expected_inflows": {"type": "array", "items": INFLOW},
-           "committed_outflows": {"type": "array", "items": NUMBER}},
+           "committed_outflows": OUTFLOWS},
           ("order_value", "upfront_cost", "cash_on_hand", "expected_inflows", "committed_outflows")),
     _tool("get_overdue_dues", "Read recorded open overdue business dues."),
     _tool("get_product_margin", "Use a recorded unit cost and stated selling price and unit.",
@@ -172,6 +176,20 @@ def _cash_gap(args):
                    stance="do_not_accept_as_is" if gap else "review_payment_terms")
 
 
+def _count_cost_once(args, text):
+    """Drop the order's own cost from the other payments when the owner named that amount once."""
+    cost = args.get("order_upfront_cost", args.get("upfront_cost"))
+    others = args.get("committed_outflows")
+    if not isinstance(cost, (int, float)) or not isinstance(others, list) or cost not in others:
+        return args
+    named = re.findall(r"\d+(?:\.\d+)?", re.sub(r"(?<=\d),(?=\d)", "", text))
+    if sum(Decimal(value) == Decimal(str(cost)) for value in named) != 1:
+        return args
+    others = list(others)
+    others.remove(cost)
+    return {**args, "committed_outflows": others}
+
+
 def _explicit(text, cues):
     folded = text.casefold().strip()
     for cue in cues:
@@ -204,7 +222,7 @@ def dispatch(name, args, *, founder_id, state, user_text, basis, extras, timing_
     if name in {"calculate_cash_gap", "simulate_decision"}:
         from app.turn_engine import _conservative_timing
         timing = (timing_text or user_text).casefold().replace("coming later", "comes later")
-        args = _conservative_timing(args, timing)
+        args = _count_cost_once(_conservative_timing(args, timing), timing)
     try:
         if name == "get_business_snapshot":
             return _snapshot(founder_id, args.get("days"))
@@ -364,6 +382,7 @@ def run(founder_id, state, user_text, language, *, client=None, meter=None):
     initial_actions = list(results)
     path, reason, reply, rounds = "agent", None, "", 0
     provider_retries = 0
+    failure_kind = None
     retry = False
     if client is None:
         def client(payload):
@@ -399,10 +418,11 @@ def run(founder_id, state, user_text, language, *, client=None, meter=None):
                       f"provider_{exc.category}" if exc.category else "provider_local_error")
             LOG.warning("Gemini request failed reason=%s", reason)
             path = "tool_summary"
+            failure_kind = failures.classify(exc)[0]
             reply = _summary(results, language)
             break
         except (TimeoutError, OSError):
-            reason, path = "provider_unavailable", "tool_summary"
+            reason, path, failure_kind = "provider_unavailable", "tool_summary", "unreachable"
             reply = _summary(results, language)
             break
         if response.get("status") == "incomplete":
@@ -471,7 +491,8 @@ def run(founder_id, state, user_text, language, *, client=None, meter=None):
     meta = {"path": path, "verifier_result": "verified" if path in {"agent", "retry"} else "fallback",
             "intent": "agent", "tools_called": calls, "tool_results": dict(results),
             "slots": {}, "reason": reason, "agent_rounds": rounds, "agent_ms": elapsed,
-            "provider": "gemini", "provider_retries": provider_retries}
+            "provider": "gemini", "provider_retries": provider_retries,
+            "failure_kind": failure_kind}
     LOG.info("Agent turn path=%s rounds=%s elapsed_ms=%s", path, rounds, elapsed)
     if rounds > 2:
         LOG.warning("Agent turn exceeded two tool rounds: %s", rounds)

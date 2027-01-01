@@ -7,9 +7,11 @@ import time
 import wave
 from pathlib import Path
 
+import httpx
 from sarvamai import SarvamAI
 from sarvamai.core.api_error import ApiError
 
+from app import config, failures
 from app.i18n import get_language
 
 LOG = logging.getLogger(__name__)
@@ -22,7 +24,7 @@ def audio_duration_seconds(path):
             duration = audio.getnframes() / audio.getframerate()
             if math.isfinite(duration) and duration > 0:
                 return duration
-    except (OSError, wave.Error, ZeroDivisionError):
+    except (OSError, EOFError, wave.Error, ZeroDivisionError):
         pass
     try:
         from mutagen import File as AudioFile
@@ -39,9 +41,11 @@ def audio_duration_seconds(path):
 class TranscriptionError(RuntimeError):
     """The speech service could not transcribe the file."""
 
-    def __init__(self, message, *, status_code=None):
+    def __init__(self, message, *, status_code=None, kind=None, reason=""):
         super().__init__(message)
         self.status_code = status_code
+        self.kind = kind  # None means the service worked but heard no words.
+        self.reason = reason
 
 
 def transcribe_file(path, mode="codemix", *, language_code="ta-IN", client=None,
@@ -58,7 +62,7 @@ def transcribe_file(path, mode="codemix", *, language_code="ta-IN", client=None,
         with Path(path).open("rb") as audio:
             response = client.speech_to_text.transcribe(
                 file=audio, model="saaras:v4", mode=mode, language_code=language_code,
-                request_options={"max_retries": 0, "timeout_in_seconds": 45},
+                request_options={"max_retries": 0, "timeout_in_seconds": config.SPEECH_TIMEOUT_SECONDS},
             )
         if not isinstance(response.transcript, str) or not response.transcript.strip():
             raise TranscriptionError("The speech service returned an empty transcript.")
@@ -67,7 +71,13 @@ def transcribe_file(path, mode="codemix", *, language_code="ta-IN", client=None,
         result = {"transcript": response.transcript, "language_code": detected_language,
                   "audio_seconds": audio_seconds}
         return result if return_metadata else response.transcript
+    except httpx.HTTPError as exc:
+        kind, _status, reason = failures.classify(exc)
+        LOG.error("Speech transcription failed kind=%s http=None reason=%s", kind, reason)
+        raise TranscriptionError("The speech service did not answer.", kind=kind, reason=reason) from None
     except ApiError as exc:
+        kind, _status, reason = failures.classify(exc)
+        LOG.error("Speech transcription failed kind=%s http=%s reason=%s", kind, exc.status_code, reason)
         messages = {
             402: "Speech transcription needs service credits. Check the service balance.",
             403: "The speech service refused this request. Check service access.",
@@ -75,7 +85,7 @@ def transcribe_file(path, mode="codemix", *, language_code="ta-IN", client=None,
         }
         raise TranscriptionError(
             messages.get(exc.status_code, "Speech transcription failed. Please try again."),
-            status_code=exc.status_code,
+            status_code=exc.status_code, kind=kind, reason=reason,
         ) from None
     finally:
         elapsed = round((time.perf_counter() - started) * 1000)
