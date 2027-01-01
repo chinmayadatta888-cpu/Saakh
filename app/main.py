@@ -1,10 +1,15 @@
 """FastAPI endpoints for one Saakh voice or text turn."""
 
+import asyncio
+import json
 import logging
 import html
 import io
 import os
+import mimetypes
 import tempfile
+import threading
+import time
 import traceback
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -12,12 +17,12 @@ from typing import Literal
 
 from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import card_urls, identity, mentor, pipeline, store, stt
+from app import card_urls, identity, live, mentor, pipeline, store, stt
 from app.config import ADVICE_PLANNER_ENABLED, BRAIN, MAX_AUDIO_BYTES, configure_logging
 from app.extract import ExtractionError
 from app.i18n import UnsupportedLanguage, get_language, get_string
@@ -65,6 +70,9 @@ async def lifespan(_app):
 
 app = FastAPI(title="Saakh API", version="0.1.0", lifespan=lifespan)
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+# Windows can map these to text/plain, which browsers refuse for modules and WebAssembly.
+for _type, _suffix in (("text/javascript", ".js"), ("text/javascript", ".mjs"), ("application/wasm", ".wasm")):
+    mimetypes.add_type(_type, _suffix)
 app.mount("/web", StaticFiles(directory=WEB_DIR), name="web")
 app.state.mentor_clients = {"brain": BRAIN, "planner_enabled": ADVICE_PLANNER_ENABLED}
 
@@ -100,6 +108,17 @@ class CardShareRequest(BaseModel):
     browser_token: str = Field(min_length=24, max_length=200)
     pin: str = Field(min_length=4, max_length=4, pattern=r"^\d{4}$")
     shared: bool
+
+
+class StreamTurnRequest(BaseModel):
+    browser_token: str | None = None
+    language: str | None = None
+    session_id: str | None = Field(default=None, max_length=64)
+    text: str = Field(default="", max_length=5000)
+    opening: Literal["silence", "speech"] | None = None
+    # Measured by /api/transcribe and passed back for this turn's timing and cost estimate.
+    stt_ms: int = Field(default=0, ge=0, le=120_000)
+    stt_audio_seconds: float = Field(default=0, ge=0, le=600)
 
 
 class TextTurnRequest(BaseModel):
@@ -365,6 +384,107 @@ async def converse(http_request: Request):
             audio.file.close()
         if temp_path is not None:
             temp_path.unlink(missing_ok=True)
+
+
+@app.post("/api/transcribe")
+def transcribe(
+    http_request: Request,
+    audio: UploadFile = File(...),
+    browser_token: str | None = Form(None),
+    language: str | None = Form(None),
+):
+    """Turn one utterance into text. It changes no session, so the caller may discard it."""
+    if not browser_token:
+        return _error_response(428, "consent_required", language or _request_language(http_request))
+    founder = _existing_founder("browser", browser_token=browser_token)
+    language = language or founder.get("language") or "ta-IN"
+    try:
+        mode = get_language(language).default_stt_mode
+    except UnsupportedLanguage:
+        return _unsupported_language_response(http_request)
+    data = audio.file.read(MAX_AUDIO_BYTES + 1)
+    if len(data) > MAX_AUDIO_BYTES:
+        raise StarletteHTTPException(status_code=413)
+    if not data:
+        raise StarletteHTTPException(status_code=400)
+    started = time.perf_counter()
+    with tempfile.NamedTemporaryFile(prefix="saakh-hear-", suffix=".wav", delete=False) as temp_file:
+        temp_path = Path(temp_file.name)
+        temp_file.write(data)
+    try:
+        result = stt.transcribe_file(
+            temp_path, mode=mode, language_code=language, return_metadata=True,
+            client=http_request.app.state.mentor_clients.get("stt"),
+        )
+    except stt.TranscriptionError as exc:
+        if exc.status_code is not None:
+            raise
+        result = {"transcript": "", "audio_seconds": stt.audio_duration_seconds(temp_path)}
+    finally:
+        temp_path.unlink(missing_ok=True)
+    return {"ok": True, "transcript": result["transcript"].strip(),
+            "audio_seconds": result["audio_seconds"] or 0,
+            "stt_ms": round((time.perf_counter() - started) * 1000)}
+
+
+@app.post("/api/converse/stream")
+async def converse_stream(request: StreamTurnRequest, http_request: Request):
+    """Stream one turn as JSON lines: session, reply, audio (per sentence), then done."""
+    if request.language is not None:
+        try:
+            get_language(request.language)
+        except UnsupportedLanguage:
+            return _unsupported_language_response(http_request)
+    if not request.browser_token:
+        return _error_response(428, "consent_required", request.language or _request_language(http_request))
+    founder = _existing_founder("browser", browser_token=request.browser_token)
+    language = request.language or founder.get("language") or "ta-IN"
+    if language != founder.get("language"):
+        store.set_founder_language(founder["id"], language)
+        founder["language"] = language
+
+    loop = asyncio.get_running_loop()
+    events = asyncio.Queue()
+    turn = live.Turn(lambda event: loop.call_soon_threadsafe(events.put_nowait, event))
+    clients = {**http_request.app.state.mentor_clients, "turn": turn}
+
+    def work():
+        try:
+            with live.finishing(turn):
+                result = mentor.converse(
+                    founder, session_id=request.session_id, language=language, text=request.text,
+                    channel="browser", clients=clients, opening=request.opening,
+                    stt_meta={"stt_ms": request.stt_ms, "audio_seconds": request.stt_audio_seconds}
+                    if request.stt_audio_seconds else None,
+                )
+            result.pop("audio_b64", None)
+            result.pop("audio_chunks_b64", None)
+            turn.send({"type": "done", "ok": True, **result})
+        except live.TurnCancelled:
+            LOG.info("Streamed turn cancelled by the caller.")
+        except Exception as exc:
+            LOG.error("Streamed turn failed exception_type=%s", type(exc).__name__)
+            turn.send({"type": "error", "ok": False, **_message("generic_error", language)})
+
+    async def lines():
+        threading.Thread(target=work, daemon=True).start()
+        try:
+            while True:
+                try:
+                    event = await asyncio.wait_for(events.get(), 0.1)
+                except asyncio.TimeoutError:
+                    # While the agent thinks nothing is sent, so a hang-up must be polled.
+                    if await http_request.is_disconnected():
+                        return
+                    continue
+                yield json.dumps(event, ensure_ascii=False) + "\n"
+                if event["type"] in ("done", "error"):
+                    return
+        finally:
+            turn.cancel.set()
+
+    return StreamingResponse(lines(), media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
 
 def _identity_for_request(channel, caller_number, browser_token):

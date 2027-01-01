@@ -8,7 +8,7 @@ import time
 from datetime import date, timedelta
 from math import isfinite
 
-from app import compute, extract, insight, planner, rewriter, store, stt, tts, usage as usage_meter
+from app import compute, extract, insight, live, planner, rewriter, store, stt, tts, usage as usage_meter
 from app.i18n import get_language
 
 LOG = logging.getLogger(__name__)
@@ -373,7 +373,20 @@ def _response(session_id, stage, text, language, timings, *, audio="", chips=Non
 
 def _speak(text, language, clients, timings):
     started = time.perf_counter()
-    speech = tts.synthesize(text, language_code=language, client=clients.get("tts"))
+    turn = clients.get("turn")
+    if turn is None:
+        speech = tts.synthesize(text, language_code=language, client=clients.get("tts"))
+    else:
+        # The verified reply is spoken sentence by sentence; each part is sent when ready.
+        speech = {"characters": 0, "audio_seconds": 0.0, "audio_chunks_returned": 0}
+        for index, sentence in enumerate(live.split_sentences(text)):
+            part = turn.run(lambda: tts.synthesize(
+                sentence, language_code=language, client=clients.get("tts")))
+            turn.send({"type": "audio", "index": index, "audio_b64": part["audio_b64"]})
+            if not index:
+                timings["first_audio"] = round((time.perf_counter() - started) * 1000)
+            for key in speech:
+                speech[key] += part[key]
     timings["tts"] = round((time.perf_counter() - started) * 1000)
     LOG.info("Mentor stage=tts language=%s elapsed_ms=%s", language, timings["tts"])
     return speech
@@ -647,6 +660,9 @@ def _finish_reply(session_id, founder_id, language, stage, state, text, clients,
     state.pop("_turn_usage", None)
     state.pop("_turn_started_perf", None)
     store.update_conversation_session(session_id, founder_id, language, stage, state)
+    if clients.get("turn"):
+        clients["turn"].check()
+        clients["turn"].send({"type": "reply", "reply_text": text, "session_id": session_id})
     speech = _speak(text, language, clients, timings)
     session_timings["tts"] = session_timings.get("tts", 0) + timings.get("tts", 0)
     session_timings["total"] = round(sum(value for key, value in session_timings.items() if key != "total"))
@@ -765,9 +781,15 @@ def _new_state():
 
 def converse(founder, *, session_id=None, language=None, text=None, audio_path=None,
              channel="browser", mode=None, clients=None, slot_filler=None,
-             intent_classifier=None):
-    """Advance one session step. No record is written until the founder confirms."""
+             intent_classifier=None, opening=None, stt_meta=None):
+    """Advance one session step. No record is written until the founder confirms.
+
+    opening is "silence" when the caller has not spoken since the call connected, and
+    "speech" when they spoke before hearing the greeting. stt_meta carries the timing of
+    a transcription that was made by an earlier request.
+    """
     clients = clients or {}
+    turn = clients.get("turn")
     founder_id = founder["id"]
     language = language or founder.get("language") or "ta-IN"
     get_language(language)
@@ -786,7 +808,12 @@ def converse(founder, *, session_id=None, language=None, text=None, audio_path=N
         if not transcript.strip():
             raise stt.TranscriptionError("No speech was detected.")
         transcript = transcript.strip()
+    elif stt_meta:
+        timings["stt"] = stt_meta["stt_ms"]
+        stt_audio_seconds = stt_meta["audio_seconds"]
 
+    if turn and session_id:
+        turn.hold(session_id)
     session = store.get_conversation_session(session_id, founder_id) if session_id else None
     if session is None or session["stage"] == "CLOSE":
         state = _new_state()
@@ -799,6 +826,14 @@ def converse(founder, *, session_id=None, language=None, text=None, audio_path=N
             # Every reply and every continuation follows the newly selected language.
             session["language"] = language
 
+    if turn:
+        turn.hold(session_id)
+        turn.send({"type": "session", "session_id": session_id})
+    if opening == "speech":
+        live.undo_opening(state)
+    else:
+        state.pop("opening", None)
+
     state["_turn_started_perf"] = started
     state["_turn_usage"] = {
         **usage_meter.empty_token_usage(),
@@ -807,13 +842,45 @@ def converse(founder, *, session_id=None, language=None, text=None, audio_path=N
     }
 
     stage = session["stage"]
+    if opening == "silence" and not transcript:
+        live.begin_opening(state)
+        if stage != "OPEN":
+            # A later call in the same session: greet briefly and keep pending work.
+            return _finish_reply(session_id, founder_id, language, stage, state,
+                                 live.RETURNING_GREETING[language], clients, timings,
+                                 use_planner=False, facts_pending=state.get("pending_facts"))
+    if opening == "speech" and live.is_plain_greeting(transcript):
+        # Force the one-line introduction even if an earlier call already had it.
+        state["ai_introduced"] = False
+        return _finish_reply(session_id, founder_id, language,
+                             "LISTEN" if stage == "OPEN" else stage, state,
+                             live.GREETING_REPLY[language], clients, timings, use_planner=False,
+                             facts_pending=state.get("pending_facts"),
+                             extra={"transcript": transcript})
     if clients.get("brain") == "agent" and transcript:
-        from app import agent
+        from app import agent, gemini
         t0 = time.perf_counter()
-        reply, next_stage, meta, extra = agent.run(
-            founder_id, state, transcript, language, client=clients.get("agent"),
-            meter=state["_turn_usage"],
-        )
+        agent_client = clients.get("agent")
+        if turn:
+            request = agent_client or gemini.request_interaction
+
+            def agent_client(payload):
+                return turn.run(lambda: request(payload))
+        try:
+            reply, next_stage, meta, extra = agent.run(
+                founder_id, state, transcript, language, client=agent_client,
+                meter=state["_turn_usage"],
+            )
+            if turn:
+                turn.check()
+        except live.TurnCancelled:
+            # Keep what the caller said, and any tool effect already in state, for the next turn.
+            state.pop("_turn_usage", None)
+            state.pop("_turn_started_perf", None)
+            state["conversation_history"] = [
+                *state.get("conversation_history", []), {"role": "user", "content": transcript}][-24:]
+            store.update_conversation_session(session_id, founder_id, language, "LISTEN", state)
+            raise
         timings["planner"] = round((time.perf_counter() - t0) * 1000)
         timings["agent"] = timings["planner"]
         pending = extra.pop("facts_pending", None)
