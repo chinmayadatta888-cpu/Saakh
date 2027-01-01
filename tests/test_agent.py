@@ -135,8 +135,9 @@ class AgentTests(TestCase):
         self.assertEqual(agent.dispatch("calculate_cash_gap", {**gap, "cash_on_hand": 0}, **kw)["status"], "invalid")
 
     def test_style_examples_cover_every_language_and_hold_no_facts(self):
-        owners = re.findall(r"^Owner: (.+)$", agent.STYLE_EXAMPLES, re.M)
-        replies = re.findall(r"^Saakh: (.+)$", agent.STYLE_EXAMPLES, re.M)
+        tone, _, _ = agent.STYLE_EXAMPLES.partition("## Advice")
+        owners = re.findall(r"^Owner: (.+)$", tone, re.M)
+        replies = re.findall(r"^Saakh: (.+)$", tone, re.M)
         self.assertEqual(len(owners), len(replies))
         self.assertTrue(6 <= len(replies) <= 8)
         for script in ("[a-z]{3}", "[\u0B80-\u0BFF]", "[\u0C00-\u0C7F]"):
@@ -149,6 +150,18 @@ class AgentTests(TestCase):
         client = Scripted(answer("Hello."))
         self.run_turn({}, "Hi", client)
         self.assertIn(replies[0], client.requests[0]["system_instruction"])
+
+    def test_advice_examples_only_say_numbers_that_were_checked(self):
+        _, _, advice = agent.STYLE_EXAMPLES.partition("## Advice")
+        examples = re.findall(r"^Owner: (.+)\n\[(.+)\]\nSaakh: (.+)$", advice, re.M)
+        self.assertTrue(8 <= len(examples) <= 10)
+        for script in ("[a-z]{3}", "[\u0B80-\u0BFF]", "[\u0C00-\u0C7F]"):
+            self.assertGreaterEqual(sum(bool(re.match(rf"\W*{script}", r, re.I)) for _, _, r in examples), 2)
+        for owner, checked, reply in examples:
+            with self.subTest(reply=reply):
+                self.assertLessEqual(agent.amounts(reply), agent.amounts(owner) | agent.amounts(checked))
+                self.assertLessEqual(live.count_sentences(reply), 3)
+                self.assertFalse(live.is_question(reply))
 
     def test_replies_are_cut_to_three_sentences_and_one_question(self):
         for text, expected in (
@@ -178,7 +191,7 @@ class AgentTests(TestCase):
                 client = Scripted(answer(wording), answer(wording))
                 _, _, meta, _ = self.run_turn({}, question, client, language)
                 self.assertEqual((meta["path"], meta["reason"]), ("tool_summary", reason))
-                self.assertIn(reason.split(":")[0], json.dumps(client.requests[1]))
+                self.assertIn(reason.partition(":")[2], json.dumps(client.requests[-1], ensure_ascii=False))
 
     def test_names_match_across_scripts(self):
         known = "Lakshmi owes money. Anand Rice Traders"
@@ -204,7 +217,7 @@ class AgentTests(TestCase):
         self.assertIn("Do not accept", reply)
         self.assertIn("₹6,800", reply)
         self.assertIn("₹6,800", reply)
-        self.assertIn("unsupported_number:9999", json.dumps(client.requests[-1]))
+        self.assertIn("These numbers came from nobody: 9999", json.dumps(client.requests[-1]))
 
     def test_numeric_normalization_and_unverified_tool_arguments(self):
         self.assertEqual(agent.numbers("₹1500-లకు ₹1,00,000 ₹౨౫ ₹௬௦"),

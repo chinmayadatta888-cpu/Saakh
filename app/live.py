@@ -1,6 +1,7 @@
 """Helpers for hands-free calls: cancellable turns, sentence audio and call openings."""
 
 from contextlib import contextmanager
+from difflib import SequenceMatcher
 import re
 import threading
 import unicodedata
@@ -113,6 +114,13 @@ def is_question(text):
 def count_sentences(text):
     """Sentences as a listener counts them: a message in quotes is one."""
     return len(split_sentences(re.sub('["“][^"”]*["”]?', "quoted message", text)))
+
+
+def similar(first, second):
+    """How alike two texts sound, from 0 to 1, ignoring case and punctuation."""
+    first, second = (" ".join(re.sub(r"[^\w\s\u0B80-\u0BFF\u0C00-\u0C7F]", " ", text.casefold()).split())
+                     for text in (first, second))
+    return SequenceMatcher(None, first, second, autojunk=False).ratio()
 
 
 _CLAUSE = re.compile(r"(?<=[,;:])\s+")

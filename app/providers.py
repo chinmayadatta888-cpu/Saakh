@@ -86,7 +86,7 @@ def _ask_sarvam(model, payload, client=None, on_text=None):
         client = sarvam.client()
     stream = client.chat.completions_v2(
         model=model, messages=_chat_messages(payload), reasoning_effort="none",
-        tool_choice={"type": "function", "function": {"name": payload["must_call"]}} if payload.get("must_call") else "auto",
+        tool_choice="none" if payload.get("answer_now") else "required" if payload.get("must_use_a_tool") else "auto",
         tools=[{"type": "function", "function": {k: v for k, v in tool.items() if k != "type"}}
                for tool in payload["tools"]],
         parallel_tool_calls=True, stream=True, stream_options={"include_usage": True},
@@ -128,7 +128,7 @@ def _ask(model, payload, on_text=None):
         return _ask_sarvam(model, payload, on_text=on_text)
     limit = payload["generation_config"]["max_output_tokens"]
     return gemini.request_interaction(
-        {**{key: value for key, value in payload.items() if key != "must_call"}, "model": model, "generation_config": gemini.generation_config(model, limit)},
+        {**{key: value for key, value in payload.items() if key not in {"must_use_a_tool", "answer_now"}}, "model": model, "generation_config": gemini.generation_config(model, limit)},
         timeout=config.GEMINI_TIMEOUT_SECONDS)
 
 

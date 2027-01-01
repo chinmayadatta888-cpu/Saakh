@@ -270,7 +270,7 @@ class PriceTests(TestCase):
         client = Scripted(answer("A machine costs about ₹15,000."), call("estimate_price", {"item": "buffalo", "unit": "animal"}),
                           answer("Roughly ₹60,000 to ₹1,50,000."))
         reply, _, meta, _ = agent.run(self.founder, {}, "Help me begin.", "en-IN", client=client, book=Fakes().book())
-        self.assertEqual([request.get("must_call") for request in client.requests], [None, "estimate_price", None])
+        self.assertEqual([request.get("must_use_a_tool") for request in client.requests], [None, True, None])
         self.assertTrue(reply.startswith("Roughly ₹60,000"))
 
     def test_a_budget_for_growing_something_is_not_turned_into_a_count(self):
