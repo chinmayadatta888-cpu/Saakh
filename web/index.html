@@ -1,209 +1,269 @@
 <!doctype html>
-<html lang="en">
+<html lang="ta-IN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0B0F14">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#e9ebef">
   <title>Saakh</title>
+  <link rel="icon" href="data:,">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Tamil:wght@400;500;600;700&family=Noto+Sans+Telugu:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/web/styles.css">
 </head>
 <body>
-  <main class="page">
-    <div class="brand-bar">
-      <div class="brand-lockup">
-        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M4 16h5l3-8 5 16 4-12 3 4h4" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-        <div><span class="brand-name">Saakh</span><span id="workspace-label" class="brand-caption">Business workspace</span></div>
+  <nav id="language-picker" class="language-picker" data-i18n-aria="picker_title">
+    <button type="button" data-language="ta-IN" lang="ta"></button>
+    <button type="button" data-language="te-IN" lang="te"></button>
+    <button type="button" data-language="en-IN" lang="en"></button>
+  </nav>
+
+  <main class="stage">
+    <div id="device" class="device">
+      <div class="notch" aria-hidden="true"></div>
+      <div id="phone" class="screen-area" data-screen="home">
+
+        <div class="status-bar">
+          <span id="clock" class="clock"></span>
+          <span class="status-icons" aria-hidden="true">
+            <svg width="17" height="11" viewBox="0 0 17 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="1"/><rect x="4.5" y="5" width="3" height="6" rx="1"/><rect x="9" y="2.5" width="3" height="8.5" rx="1"/><rect x="13.5" y="0" width="3" height="11" rx="1"/></svg>
+            <svg width="25" height="12" viewBox="0 0 25 12" fill="none"><rect x=".5" y=".5" width="21" height="11" rx="3" stroke="currentColor" opacity=".45"/><rect x="2" y="2" width="15" height="8" rx="1.5" fill="currentColor"/><path d="M23 4v4c1-.3 1.6-1 1.6-2S24 4.3 23 4Z" fill="currentColor" opacity=".5"/></svg>
+          </span>
+        </div>
+
+        <section class="screen screen-home" data-name="home" aria-labelledby="home-title">
+          <h1 id="home-title" class="sr-only" data-i18n="app_title"></h1>
+          <p class="home-badge" data-i18n="demo_only_badge"></p>
+          <ul id="app-grid" class="app-grid"></ul>
+          <div id="dock" class="dock"></div>
+        </section>
+
+        <section class="screen screen-light" data-name="messages" aria-labelledby="messages-title">
+          <header class="nav-header">
+            <button type="button" class="back-button" data-go="home"><span data-i18n="back"></span></button>
+          </header>
+          <h1 id="messages-title" class="large-title" data-i18n="messages_title"></h1>
+          <div class="empty-state">
+            <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 8C13.5 8 5 14.7 5 23c0 4.7 2.8 9 7.100 11.700L10 42l9-4.500c1.600.3 3.300.5 5 .500 10.500 0 19-6.700 19-15S34.500 8 24 8Z" fill="none" stroke="currentColor" stroke-width="2.500"/></svg>
+            <p data-i18n="messages_empty"></p>
+          </div>
+        </section>
+
+        <section class="screen screen-light" data-name="phone" aria-labelledby="phone-title">
+          <h1 id="phone-title" class="large-title phone-title"></h1>
+          <div class="tab-panels">
+            <div id="panel-favourites" class="tab-panel" role="tabpanel" aria-labelledby="tab-favourites" hidden>
+              <p class="empty-state" data-i18n="favourites_empty"></p>
+            </div>
+            <div id="panel-recents" class="tab-panel" role="tabpanel" aria-labelledby="tab-recents" hidden>
+              <p class="empty-state" data-i18n="recents_empty"></p>
+            </div>
+            <div id="panel-contacts" class="tab-panel" role="tabpanel" aria-labelledby="tab-contacts">
+              <ul class="contact-list">
+                <li>
+                  <button type="button" class="contact-row" data-go="contact">
+                    <span class="avatar" aria-hidden="true"></span>
+                    <span class="contact-text">
+                      <strong data-i18n="contact_name"></strong>
+                      <small data-i18n="contact_subtitle"></small>
+                    </span>
+                    <span class="chevron" aria-hidden="true"></span>
+                  </button>
+                </li>
+              </ul>
+            </div>
+            <div id="panel-keypad" class="tab-panel keypad-panel" role="tabpanel" aria-labelledby="tab-keypad" hidden>
+              <output id="dial-number" class="dial-number"></output>
+              <div id="keypad" class="keypad"></div>
+              <div class="keypad-actions">
+                <button type="button" id="keypad-call" class="round-call" data-i18n-aria="keypad_call"></button>
+                <button type="button" id="keypad-delete" class="keypad-delete" data-i18n-aria="keypad_delete">⌫</button>
+              </div>
+            </div>
+          </div>
+          <div class="tab-bar" role="tablist">
+            <button type="button" role="tab" id="tab-favourites" data-tab="favourites" aria-controls="panel-favourites"><span class="tab-icon" aria-hidden="true">★</span><span data-i18n="tab_favourites"></span></button>
+            <button type="button" role="tab" id="tab-recents" data-tab="recents" aria-controls="panel-recents"><span class="tab-icon" aria-hidden="true">◷</span><span data-i18n="tab_recents"></span></button>
+            <button type="button" role="tab" id="tab-contacts" data-tab="contacts" aria-controls="panel-contacts"><span class="tab-icon" aria-hidden="true">☻</span><span data-i18n="tab_contacts"></span></button>
+            <button type="button" role="tab" id="tab-keypad" data-tab="keypad" aria-controls="panel-keypad"><span class="tab-icon" aria-hidden="true">⠿</span><span data-i18n="tab_keypad"></span></button>
+          </div>
+        </section>
+
+        <section class="screen screen-light" data-name="contact" aria-labelledby="contact-title">
+          <header class="nav-header">
+            <button type="button" class="back-button" data-go="phone"><span data-i18n="tab_contacts"></span></button>
+          </header>
+          <div class="scroll-body">
+            <div class="contact-hero">
+              <span class="avatar avatar-large" aria-hidden="true"></span>
+              <h1 id="contact-title" data-i18n="contact_name"></h1>
+              <p data-i18n="ai_disclosure"></p>
+            </div>
+            <div class="group">
+              <p class="group-label" data-i18n="contact_number_label"></p>
+              <p class="group-value" data-i18n="phone_number"></p>
+              <p class="simulated" data-i18n="simulated_call"></p>
+            </div>
+            <button type="button" id="call-button" class="call-button"><span class="handset" aria-hidden="true"></span><span data-i18n="call_action"></span></button>
+            <p id="contact-status" class="status-line" role="status"></p>
+            <div class="group group-actions">
+              <button type="button" class="list-row" data-go="privacy"><span data-i18n="privacy_title"></span><span class="chevron" aria-hidden="true"></span></button>
+              <button type="button" class="list-row" id="talk-person"><span data-i18n="talk_person"></span></button>
+              <button type="button" class="list-row" id="offline-demo-button" data-demo-only hidden><span data-i18n="offline_demo_button"></span></button>
+            </div>
+          </div>
+        </section>
+
+        <section class="screen screen-light" data-name="consent" aria-labelledby="consent-title">
+          <header class="nav-header">
+            <button type="button" class="back-button" data-go="contact"><span data-i18n="back"></span></button>
+          </header>
+          <div class="scroll-body">
+            <h1 id="consent-title" class="sheet-title" data-i18n="consent_heading"></h1>
+            <p class="consent-copy" data-i18n="consent"></p>
+            <button type="button" id="hear-consent" class="button" data-i18n="hear_consent"></button>
+            <button type="button" id="agree-consent" class="button button-primary" data-i18n="agree"></button>
+            <button type="button" id="decline-consent" class="button" data-i18n="decline"></button>
+            <button type="button" id="consent-demo-button" class="button" data-demo-only data-i18n="offline_demo_button" hidden></button>
+            <p class="hint" data-demo-only data-i18n="offline_demo_note" hidden></p>
+            <p id="consent-status" class="status-line" role="status"></p>
+          </div>
+        </section>
+
+        <section class="screen screen-call" data-name="call" aria-labelledby="call-name">
+          <header class="call-header">
+            <p class="simulated" data-i18n="simulated_call"></p>
+            <h1 id="call-name" data-i18n="contact_name"></h1>
+            <p id="call-timer" class="call-timer"></p>
+            <p id="call-state" class="call-state" role="status"></p>
+            <p class="call-disclosure" data-i18n="ai_disclosure"></p>
+          </header>
+
+          <div id="call-captions" class="call-captions">
+            <div id="conversation-log" class="conversation-log" role="log" aria-live="polite" data-i18n-aria="conversation_heading"></div>
+            <div id="facts-card" class="call-card" hidden>
+              <h2 data-i18n="readback_heading"></h2>
+              <ul id="fact-list"></ul>
+              <p data-i18n="readback_question"></p>
+            </div>
+            <div id="draft-card" class="call-card" hidden>
+              <h2 data-i18n="draft_preview"></h2>
+              <blockquote id="draft-text"></blockquote>
+            </div>
+          </div>
+
+          <!-- TEMPORARY (UI step 1): tap-to-talk, reply chips, undo and replay. Step 2 replaces
+               these with hands-free listening. -->
+          <div class="call-temporary">
+            <div id="conversation-chips" class="chips" role="group" data-i18n-aria="chips_aria"></div>
+            <p id="verifier-badge" class="verifier" hidden></p>
+            <div class="talk-row">
+              <button type="button" id="undo-button" class="chip" data-i18n="undo_button" hidden></button>
+              <button type="button" id="replay-audio" class="chip" data-i18n="replay_audio" hidden></button>
+              <button type="button" id="talk-button" class="talk-button" aria-pressed="false"></button>
+            </div>
+            <p id="countdown" class="countdown"></p>
+          </div>
+
+          <div class="call-grid" role="group" data-i18n-aria="call_controls_aria">
+            <button type="button" id="call-mute" class="call-control" aria-pressed="false">
+              <span class="control-circle" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM6 11a6 6 0 0 0 12 0M12 17v4M4 4l16 16"/></svg></span>
+              <span class="control-label"></span>
+            </button>
+            <button type="button" id="call-keypad" class="call-control">
+              <span class="control-circle" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 5h.01M12 5h.01M18 5h.01M6 11h.01M12 11h.01M18 11h.01M6 17h.01M12 17h.01M18 17h.01" stroke-width="3.200"/></svg></span>
+              <span class="control-label" data-i18n="call_keypad"></span>
+            </button>
+            <button type="button" id="call-speaker" class="call-control">
+              <span class="control-circle" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4ZM16.500 8.500a5 5 0 0 1 0 7M19 6a8.500 8.500 0 0 1 0 12"/></svg></span>
+              <span class="control-label" data-i18n="call_speaker"></span>
+            </button>
+            <button type="button" id="call-hold" class="call-control" aria-pressed="false">
+              <span class="control-circle" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg></span>
+              <span class="control-label"></span>
+            </button>
+          </div>
+          <button type="button" id="call-end" class="round-end" data-i18n-aria="call_end"><span class="handset" aria-hidden="true"></span></button>
+        </section>
+
+        <section class="screen screen-light" data-name="privacy" aria-labelledby="privacy-title">
+          <header class="nav-header">
+            <button type="button" class="back-button" data-go="contact"><span data-i18n="back"></span></button>
+          </header>
+          <div class="scroll-body">
+            <h1 id="privacy-title" class="sheet-title" data-i18n="privacy_title"></h1>
+
+            <div class="group">
+              <h2 data-i18n="card_heading"></h2>
+              <p class="hint" data-i18n="card_explanation"></p>
+              <label><span data-i18n="card_pin"></span><input id="card-pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="4"></label>
+              <button type="button" id="card-share-enable" class="button button-primary" data-i18n="card_share_on"></button>
+              <button type="button" id="card-share-disable" class="button" data-i18n="card_share_off" hidden></button>
+              <p id="card-status" class="status-line" role="status"></p>
+              <div id="card-preview" class="card-preview" hidden>
+                <img id="card-qr" data-i18n-alt="card_heading" alt="">
+                <a id="card-link" target="_blank" rel="noopener noreferrer"></a>
+                <p id="card-demo-badge" class="simulated" hidden></p>
+              </div>
+            </div>
+
+            <form id="pin-form" class="group">
+              <h2 data-i18n="settings_heading"></h2>
+              <p class="hint" data-i18n="pin_tip"></p>
+              <label><span data-i18n="current_pin"></span><input id="current-pin" type="password" inputmode="numeric" autocomplete="current-password" pattern="[0-9]{4}" maxlength="4"></label>
+              <label><span data-i18n="new_pin"></span><input id="new-pin" type="password" required inputmode="numeric" autocomplete="new-password" pattern="[0-9]{4}" maxlength="4"></label>
+              <button type="submit" class="button button-primary" data-i18n="save_pin"></button>
+              <p id="pin-status" class="status-line" role="status"></p>
+            </form>
+
+            <form id="delete-form" class="group">
+              <h2 data-i18n="delete_heading"></h2>
+              <p class="hint" data-i18n="delete_warning"></p>
+              <label><span data-i18n="delete_pin"></span><input id="delete-pin" type="password" required inputmode="numeric" autocomplete="current-password" pattern="[0-9]{4}" maxlength="4"></label>
+              <button type="submit" class="button button-danger" data-i18n="delete_button"></button>
+              <p id="delete-status" class="status-line" role="status"></p>
+            </form>
+          </div>
+        </section>
+
+        <section class="screen screen-light" data-name="demo" aria-labelledby="demo-title">
+          <header class="nav-header">
+            <button type="button" class="back-button" data-go="contact"><span data-i18n="back"></span></button>
+          </header>
+          <div class="scroll-body">
+            <h1 id="demo-title" class="sheet-title"></h1>
+            <p id="demo-badge" class="simulated"></p>
+            <p id="demo-status" class="hint" role="status"></p>
+            <p class="hint" data-i18n="demo_no_save"></p>
+            <div class="group">
+              <p class="group-label" data-i18n="speaker_you"></p>
+              <p id="demo-prompt"></p>
+              <p class="group-label" data-i18n="speaker_saakh"></p>
+              <p id="demo-reply"></p>
+            </div>
+            <dl id="demo-facts" class="group facts-table"></dl>
+            <div class="group">
+              <h2 data-i18n="demo_draft_heading"></h2>
+              <blockquote id="demo-draft"></blockquote>
+            </div>
+          </div>
+        </section>
+
+        <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+        <div id="confirm-sheet" class="sheet-backdrop" hidden>
+          <div class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="confirm-text">
+            <p id="confirm-text"></p>
+            <button type="button" id="confirm-ok" class="button button-primary" data-i18n="confirm_ok"></button>
+            <button type="button" id="confirm-cancel" class="button" data-i18n="cancel"></button>
+          </div>
+        </div>
+
+        <button type="button" id="home-indicator" class="home-indicator" data-i18n-aria="home_label"></button>
       </div>
-      <span class="brand-status"><span aria-hidden="true"></span> DEMO ONLY</span>
     </div>
-    <section id="language-picker" class="panel" aria-labelledby="picker-title">
-      <h1 id="picker-title"></h1>
-      <p id="picker-help"></p>
-      <div class="language-options">
-        <button type="button" class="language-option" data-language="ta-IN" lang="ta">தமிழ்</button>
-        <button type="button" class="language-option" data-language="te-IN" lang="te">తెలుగు</button>
-        <button type="button" class="language-option" data-language="en-IN" lang="en">English</button>
-      </div>
-    </section>
-
-    <section id="consent-panel" class="panel" hidden aria-labelledby="consent-heading">
-      <h1 id="consent-heading"></h1>
-      <p id="consent-text" class="large-copy"></p>
-      <div class="button-row">
-        <button id="hear-consent" type="button" class="secondary-button"></button>
-        <button id="agree-consent" type="button" class="primary-button"></button>
-        <button id="decline-consent" type="button" class="secondary-button"></button>
-      </div>
-      <button id="offline-demo-button" type="button" class="secondary-button" hidden></button>
-      <p id="offline-demo-note" class="status" hidden></p>
-      <p id="consent-status" class="status" role="status" aria-live="polite"></p>
-    </section>
-
-    <section id="call-panel" class="workspace" hidden aria-labelledby="ai-disclosure">
-      <header class="top-row">
-        <p id="ai-disclosure" class="ai-line"></p>
-        <button id="change-language" type="button" class="secondary-button"></button>
-      </header>
-      <p id="offline-demo-status" class="demo-badge" role="status" aria-live="polite" hidden></p>
-
-      <div class="studio-column">
-      <section id="call-studio" class="simulator bento-card" aria-labelledby="simulated-call-label">
-        <div class="studio-heading">
-          <h1 id="studio-heading">Live Call Studio</h1>
-          <span class="studio-indicator" aria-hidden="true"></span>
-        </div>
-        <p id="simulated-call-label" class="simulator-label">SIMULATED CALL · DEMO ONLY</p>
-        <div class="audio-orbit" aria-hidden="true">
-        <div class="orbit-ring orbit-ring-outer"></div><div class="orbit-ring orbit-ring-inner"></div>
-        <div id="phone-mock" class="phone-mock" aria-hidden="true">
-          <div class="phone-screen"><span class="phone-speaker"></span><span class="phone-dot"></span></div>
-          <div class="phone-keypad"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-          <div class="phone-home"></div>
-        </div>
-        </div>
-        <p id="simulator-description"></p>
-        <div id="call-display" class="call-display" aria-label="">
-          <strong id="phone-number">+91 00000 00000 · SIMULATED CALL</strong>
-          <span id="call-timer" class="call-timer" aria-label="">00:00</span>
-          <p id="call-state" class="call-state" role="status" aria-live="polite"></p>
-          <p id="cost-counter" class="cost-counter" role="status" aria-live="polite" hidden></p>
-        </div>
-        <div id="call-controls" class="call-controls" aria-label="">
-          <button id="call-start" type="button" class="primary-button">Call Saakh</button>
-          <button id="call-mute" type="button" class="secondary-button" disabled>Mute</button>
-          <button id="call-hold" type="button" class="secondary-button" disabled>Hold</button>
-          <button id="call-end" type="button" class="danger-button" disabled>End Call</button>
-        </div>
-        <div class="studio-language">
-          <span id="studio-language-label">Session language</span>
-          <div class="language-pills" role="group" aria-labelledby="studio-language-label">
-            <button type="button" data-session-language="ta-IN" lang="ta">தமிழ்</button>
-            <button type="button" data-session-language="te-IN" lang="te">తెలుగు</button>
-            <button type="button" data-session-language="en-IN" lang="en">English</button>
-          </div>
-        </div>
-        <p id="state" class="status" role="status" aria-live="polite"></p>
-        <p id="countdown" class="countdown" aria-live="polite"></p>
-        <button id="mic-button" class="push-send-button secondary-button" type="button">
-          <span class="mic-icon" aria-hidden="true">🎙</span>
-          <span id="mic-label">Push-to-Send / Interrupt</span>
-        </button>
-        <button id="stop-button" class="secondary-button stop-button" type="button" hidden></button>
-      </section>
-
-      <section class="example-box" aria-labelledby="guided-heading">
-        <h2 id="guided-heading"></h2>
-        <p id="guided-example"></p>
-      </section>
-      </div>
-
-      <div class="bento-column">
-      <section class="conversation-box" aria-labelledby="conversation-heading">
-        <h2 id="conversation-heading"></h2>
-        <div id="conversation-log" class="conversation-log" role="log" aria-live="polite" aria-relevant="additions"></div>
-        <p id="chips-label" class="chips-label"></p>
-        <div id="conversation-chips" class="conversation-chips" role="group" aria-label=""></div>
-      </section>
-
-      <section id="offline-demo-result" class="result-block" aria-labelledby="offline-demo-heading" hidden>
-        <h2 id="offline-demo-heading"></h2>
-        <p id="offline-demo-badge" class="demo-badge"></p>
-        <p id="offline-demo-no-save" class="status"></p>
-        <dl id="offline-demo-facts" class="details-list"></dl>
-        <h3 id="offline-demo-draft-heading"></h3>
-        <blockquote id="offline-demo-draft"></blockquote>
-        <button id="offline-demo-replay" type="button" class="secondary-button"></button>
-      </section>
-
-      <section id="results" class="results" hidden aria-live="polite">
-        <article id="readback-block" class="result-block" hidden>
-          <h2 id="transcript-heading"></h2>
-          <p id="transcript"></p>
-        </article>
-        <article id="confirm-entry-strip" class="result-block confirm-strip" hidden>
-          <p id="confirm-entry-label" class="eyebrow">Confirm Entry</p>
-          <h2 id="readback-heading"></h2>
-          <ul id="fact-list" class="fact-list"></ul>
-          <p id="readback-question"></p>
-          <div class="button-row">
-            <button id="readback-yes" type="button" class="primary-button"></button>
-            <button id="readback-no" type="button" class="secondary-button"></button>
-          </div>
-          <p id="readback-status" class="status" role="status" aria-live="polite"></p>
-        </article>
-        <article id="insight-card" class="result-block insight-block">
-          <h2 id="insight-heading"></h2>
-          <p id="insight-text" class="large-copy"></p>
-          <button id="replay-audio" type="button" class="secondary-button" hidden></button>
-        </article>
-        <article id="draft-preview" class="result-block" hidden>
-          <h2 id="draft-preview-heading"></h2>
-          <blockquote id="draft-preview-text"></blockquote>
-        </article>
-        <details id="details-panel">
-          <summary id="details-label"></summary>
-          <dl id="details-list" class="details-list"></dl>
-        </details>
-      </section>
-
-      <section class="trust-card bento-card" aria-labelledby="trust-heading">
-        <h2 id="trust-heading">Record controls</h2>
-        <div class="trust-row">
-          <p id="verifier-badge" class="trust-badge" role="status" hidden></p>
-          <p id="rewrite-badge" class="trust-badge" role="status" hidden></p>
-          <button id="undo-button" type="button" class="secondary-button" hidden></button>
-        </div>
-        <p id="undo-status" class="status" role="status" aria-live="polite"></p>
-      </section>
-
-      <div class="bottom-actions">
-        <button id="talk-person" type="button" class="secondary-button"></button>
-        <p id="person-message" class="status" role="status" aria-live="polite"></p>
-      </div>
-
-      <details id="settings-panel" class="settings-panel">
-        <summary id="settings-heading"></summary>
-        <p id="pin-tip"></p>
-        <form id="pin-form" class="form-stack">
-          <label><span id="current-pin-label"></span><input id="current-pin" name="current_pin" inputmode="numeric" autocomplete="current-password" pattern="[0-9]{4}" maxlength="4"></label>
-          <label><span id="new-pin-label"></span><input id="new-pin" name="pin" required inputmode="numeric" autocomplete="new-password" pattern="[0-9]{4}" maxlength="4"></label>
-          <button id="save-pin" type="submit" class="primary-button"></button>
-        </form>
-        <p id="pin-status" class="status" role="status" aria-live="polite"></p>
-        <hr>
-        <h3 id="delete-heading"></h3>
-        <p id="delete-warning"></p>
-        <form id="delete-form" class="form-stack">
-          <label><span id="delete-pin-label"></span><input id="delete-pin" name="pin" required inputmode="numeric" autocomplete="current-password" pattern="[0-9]{4}" maxlength="4"></label>
-          <button id="delete-button" type="submit" class="danger-button"></button>
-        </form>
-        <p id="delete-status" class="status" role="status" aria-live="polite"></p>
-      </details>
-
-      <details id="card-panel" class="result-block card-panel" aria-labelledby="card-heading">
-        <summary><span id="card-heading"></span></summary>
-        <p id="card-explanation"></p>
-        <label class="card-pin-label"><span id="card-pin-label-text"></span>
-          <input id="card-pin" type="password" inputmode="numeric" autocomplete="current-password" pattern="[0-9]{4}" maxlength="4">
-        </label>
-        <div class="button-row">
-          <button id="card-share-enable" type="button" class="primary-button"></button>
-          <button id="card-share-disable" type="button" class="secondary-button" hidden></button>
-        </div>
-        <p id="card-status" class="status" role="status" aria-live="polite"></p>
-        <div id="card-preview" hidden>
-          <a id="card-link" target="_blank" rel="noopener noreferrer"></a>
-          <p id="card-demo-badge" class="demo-badge" hidden></p>
-          <img id="card-qr" class="card-qr" alt="Saakh Card QR code">
-          <button id="card-print" type="button" class="secondary-button"></button>
-        </div>
-      </details>
-      </div>
-    </section>
   </main>
+  <script src="/web/audio.js" defer></script>
   <script src="/web/app.js" defer></script>
 </body>
 </html>

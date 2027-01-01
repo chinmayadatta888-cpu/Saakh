@@ -10,14 +10,31 @@ import httpx
 from app.main import app
 from app.i18n import LANGUAGES, get_string
 
+WEB = Path(__file__).resolve().parents[1] / "web"
 
-class ElementIds(HTMLParser):
+
+class Shell(HTMLParser):
+    """Collects ids, i18n keys and any literal text written into the markup."""
+
     def __init__(self):
         super().__init__()
         self.ids = []
+        self.keys = set()
+        self.screens = []
+        self.text = []
 
     def handle_starttag(self, tag, attrs):
-        self.ids.extend(value for key, value in attrs if key == "id")
+        for name, value in attrs:
+            if name == "id":
+                self.ids.append(value)
+            elif name in ("data-i18n", "data-i18n-aria", "data-i18n-alt"):
+                self.keys.add(value)
+            elif name == "data-name":
+                self.screens.append(value)
+
+    def handle_data(self, data):
+        if any(character.isalpha() for character in data):
+            self.text.append(data.strip())
 
 
 class WebServeTests(unittest.TestCase):
@@ -35,77 +52,74 @@ class WebServeTests(unittest.TestCase):
     def get(self, path):
         return self.loop.run_until_complete(self._get(path))
 
-    def test_root_serves_picker_and_required_phase7_controls(self):
+    def shell(self):
         response = self.get("/")
         self.assertEqual(response.status_code, 200)
         self.assertIn("text/html", response.headers["content-type"])
-        for required in (
-            'data-language="ta-IN"', 'data-language="te-IN"', 'data-language="en-IN"',
-            "consent-panel", "mic-button", "countdown", "fact-list", "readback-yes",
-            "readback-no", "insight-text", "simulated-call-label", "Noto+Sans+Tamil",
-            "Noto+Sans+Telugu", "talk-person", "settings-panel", "delete-form",
-            "conversation-log", "conversation-chips",
-            "undo-button", "verifier-badge", "rewrite-badge", "card-panel", "card-qr",
-            "SIMULATED CALL · DEMO ONLY", "+91 00000 00000 · SIMULATED", "call-timer",
-            "call-state", "call-start", "call-mute", "call-hold", "call-end",
-            "Push-to-Send / Interrupt",
-        ):
+        parser = Shell()
+        parser.feed(response.text)
+        return response.text, parser
+
+    def test_root_serves_the_phone_shell(self):
+        html, parser = self.shell()
+        self.assertEqual(
+            set(parser.screens),
+            {"home", "messages", "phone", "contact", "consent", "call", "privacy", "demo"},
+        )
+        for required in ("language-picker", "device", "clock", "app-grid", "dock", "keypad",
+                         "call-button", "agree-consent", "call-mute", "call-hold", "call-speaker",
+                         "call-keypad", "call-end", "talk-button", "delete-form", "pin-form", "card-qr"):
             with self.subTest(required=required):
-                self.assertIn(required, response.text)
-
-    def test_static_assets_and_language_dictionary_are_served(self):
-        script = self.get("/web/app.js")
-        styles = self.get("/web/styles.css")
-        dictionary = self.get("/web/i18n.json")
-        demo = self.get("/web/pushback_demo.json")
-        self.assertEqual(script.status_code, 200)
-        self.assertIn("encodeMono16kWav", script.text)
-        self.assertIn('form.append("language", language)', script.text)
-        self.assertIn("/api/converse", script.text)
-        self.assertIn("ensurePushbackDemo", script.text)
-        self.assertIn("PUSHBACK_DEMO_REQUESTED", script.text)
-        self.assertIn("setInterval", script.text)
-        self.assertIn("VAD_SILENCE_MS = 1350", script.text)
-        self.assertIn("VAD_MIN_UTTERANCE_MS = 600", script.text)
-        self.assertIn("VAD_MAX_UTTERANCE_MS = 30000", script.text)
-        self.assertIn("startVADCapture", script.text)
-        self.assertIn("getUserMedia", script.text)
-        self.assertIn("class AudioQueue", script.text)
-        self.assertIn("await this.playOne(chunk, generation, onStart)", script.text)
-        self.assertIn("chunks_returned=", script.text)
-        self.assertIn('addEventListener("ended"', script.text)
-        self.assertIn("cost-counter", script.text)
-        self.assertEqual(styles.status_code, 200)
-        self.assertIn("prefers-reduced-motion", styles.text)
-        self.assertEqual(dictionary.status_code, 200)
-        self.assertEqual(demo.status_code, 200)
-        self.assertEqual(demo.json()["label"], "Synthetic demo data · DEMO ONLY")
-        strings = dictionary.json()
-        self.assertEqual(set(strings), set(LANGUAGES))
-        self.assertEqual(strings["en-IN"]["simulated_call"], "SIMULATED CALL · DEMO ONLY")
-        self.assertEqual(strings["en-IN"]["phone_number"], "+91 00000 00000 · SIMULATED CALL")
-        self.assertEqual(strings["en-IN"]["call_speaking"], "Saakh speaking…")
-        keys = set(strings["ta-IN"])
-        self.assertIn("offline_demo_button", keys)
-        self.assertIn("demo_fallback_status", keys)
-        for code in LANGUAGES:
-            self.assertEqual(set(strings[code]), keys)
-            self.assertTrue(all(isinstance(value, str) and value.strip() for value in strings[code].values()))
-            self.assertEqual(strings[code]["consent"], get_string(code, "consent"))
-
-    def test_dom_ids_and_static_event_hooks_exist(self):
-        html = self.get("/").text
-        script = self.get("/web/app.js").text
-        parser = ElementIds()
-        parser.feed(html)
+                self.assertIn(required, parser.ids)
+        self.assertIn("Noto+Sans+Tamil", html)
+        self.assertIn("Noto+Sans+Telugu", html)
         self.assertEqual(len(parser.ids), len(set(parser.ids)), "Duplicate HTML IDs")
-        referenced = set(re.findall(r'\$\("([^"]+)"\)', script))
-        visible_map = script.split("const visibleMap = [", 1)[1].split("];", 1)[0]
-        referenced.update(re.findall(r'\["([\w-]+)",\s*"[\w-]+"\]', visible_map))
+
+    def test_markup_has_no_hardcoded_wording(self):
+        _, parser = self.shell()
+        # Only the brand in <title> is literal; it is replaced from i18n.json on load.
+        self.assertEqual(parser.text, ["Saakh"])
+
+    def test_assets_load_and_voice_modules_are_kept(self):
+        for path in ("/web/app.js", "/web/audio.js", "/web/styles.css", "/web/i18n.json",
+                     "/web/pushback_demo.json"):
+            with self.subTest(path=path):
+                self.assertEqual(self.get(path).status_code, 200)
+        audio = self.get("/web/audio.js").text
+        for required in ("class AudioQueue", "encodeMono16kWav", "startRecorder", "startVADCapture",
+                         "VAD_SILENCE_MS = 1350", "VAD_MIN_UTTERANCE_MS = 600",
+                         "VAD_MAX_UTTERANCE_MS = 30000"):
+            self.assertIn(required, audio)
+        script = self.get("/web/app.js").text
+        self.assertIn("/api/converse", script)
+        self.assertIn('form.append("language", language)', script)
+        self.assertIn("getUserMedia", script)
+        self.assertEqual(self.get("/web/pushback_demo.json").json()["label"],
+                         "Synthetic demo data · DEMO ONLY")
+
+    def test_i18n_keys_are_identical_across_languages(self):
+        strings = self.get("/web/i18n.json").json()
+        self.assertEqual(set(strings), set(LANGUAGES))
+        keys = set(strings["en-IN"])
+        for code in LANGUAGES:
+            with self.subTest(language=code):
+                self.assertEqual(set(strings[code]), keys)
+                self.assertTrue(all(isinstance(v, str) and v.strip() for v in strings[code].values()))
+                self.assertEqual(strings[code]["consent"], get_string(code, "consent"))
+        # json silently keeps the last of two duplicate keys.
+        pairs = json.loads((WEB / "i18n.json").read_text(encoding="utf-8"), object_pairs_hook=list)
+        for code, entries in pairs:
+            names = [name for name, _ in entries]
+            self.assertEqual(len(names), len(set(names)), code)
+
+    def test_every_referenced_string_and_id_exists(self):
+        _, parser = self.shell()
+        script = self.get("/web/app.js").text
+        strings = self.get("/web/i18n.json").json()["en-IN"]
+        keys = parser.keys | set(re.findall(r'\bsay\("(\w+)"', script))
+        self.assertFalse(keys - set(strings), f"Missing strings: {keys - set(strings)}")
+        referenced = set(re.findall(r'\$\("([\w-]+)"\)', script))
         self.assertFalse(referenced - set(parser.ids), f"Missing IDs: {referenced - set(parser.ids)}")
-        self.assertIn("data-session-language", html)
-        self.assertIn("data-session-language", script)
-        self.assertIn("confirm-entry-strip", parser.ids)
 
 
 if __name__ == "__main__":
