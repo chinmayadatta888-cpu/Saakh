@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta, timezone
 from math import isfinite
 from pathlib import Path
 
-from app import chain
+from app import chain, secretbox
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 DB_PATH = PROJECT_DIR / "saakh.db"
@@ -186,7 +186,8 @@ def _insert_turn(db, founder_id, channel, transcript, mode, facts, latency_ms):
     cursor = db.execute(
         "INSERT INTO turns (founder_id, channel, transcript, stt_mode, extraction, latency_ms) "
         "VALUES (?, ?, ?, ?, ?, ?)",
-        (founder_id, channel, transcript, mode, json.dumps(facts, ensure_ascii=False), latency_ms),
+        (founder_id, channel, secretbox.seal(founder_id, transcript), mode,
+         secretbox.seal(founder_id, json.dumps(facts, ensure_ascii=False)), latency_ms),
     )
     return cursor.lastrowid
 
@@ -471,7 +472,7 @@ def delete_founder(founder_id: int) -> bool:
 
 
 # Rows that point to others come first.
-PERSONAL_TABLES = ("open_threads", "conversation_sessions", "entries", "insights", "business_commitments",
+PERSONAL_TABLES = ("call_messages", "call_notes", "facts", "preferences", "active_days", "open_threads", "conversation_sessions", "entries", "insights", "business_commitments",
                    "founder_undo_state", "business_cash_positions", "product_costs", "turns")
 
 
@@ -556,8 +557,8 @@ def undo_last_confirmed_turn(founder_id: int):
             ).fetchall()
             for session in sessions:
                 try:
-                    session_state = json.loads(session["state_json"])
-                except (TypeError, ValueError):
+                    session_state = json.loads(secretbox.unseal(founder_id, session["state_json"]))
+                except (TypeError, ValueError, secretbox.Unreadable):
                     continue
                 if session_state.get("turn_id") != turn_id:
                     continue
@@ -569,7 +570,7 @@ def undo_last_confirmed_turn(founder_id: int):
                     session_state[key] = value
                 db.execute(
                     "UPDATE conversation_sessions SET stage = 'LISTEN', state_json = ? WHERE id = ?",
-                    (json.dumps(session_state, ensure_ascii=False), session["id"]),
+                    (_sealed_state(founder_id, session_state), session["id"]),
                 )
             remaining = [dict(row) for row in db.execute(
                 "SELECT * FROM entries WHERE founder_id = ? ORDER BY id", (founder_id,)
@@ -584,13 +585,18 @@ def undo_last_confirmed_turn(founder_id: int):
             raise
 
 
+def _sealed_state(founder_id, state):
+    """The state holds the last words of the conversation, so it is encrypted."""
+    return secretbox.seal(founder_id, json.dumps(state, ensure_ascii=False))
+
+
 def create_conversation_session(founder_id: int, language: str, stage: str, state: dict) -> str:
     session_id = uuid.uuid4().hex
     with closing(_connect()) as db, db:
         db.execute(
             "INSERT INTO conversation_sessions (id, founder_id, language, stage, state_json) "
             "VALUES (?, ?, ?, ?, ?)",
-            (session_id, founder_id, language, stage, json.dumps(state, ensure_ascii=False)),
+            (session_id, founder_id, language, stage, _sealed_state(founder_id, state)),
         )
     return session_id
 
@@ -604,7 +610,7 @@ def get_conversation_session(session_id: str, founder_id: int):
     if row is None:
         return None
     result = dict(row)
-    result["state"] = json.loads(result.pop("state_json"))
+    result["state"] = json.loads(secretbox.unseal(founder_id, result.pop("state_json")))
     return result
 
 
@@ -613,7 +619,7 @@ def update_conversation_session(session_id: str, founder_id: int, language: str,
         cursor = db.execute(
             "UPDATE conversation_sessions SET language = ?, stage = ?, state_json = ? "
             "WHERE id = ? AND founder_id = ?",
-            (language, stage, json.dumps(state, ensure_ascii=False), session_id, founder_id),
+            (language, stage, _sealed_state(founder_id, state), session_id, founder_id),
         )
         return cursor.rowcount == 1
 

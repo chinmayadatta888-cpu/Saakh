@@ -304,7 +304,7 @@ class PriceBook:
             LOG.warning("Price extraction failed cause=%s", failures.cause(exc))
             return []
         facts = checked_facts(rows, sources, item, unit)
-        LOG.info("Web prices item=%s results=%s extracted=%s kept=%s", key, len(sources), len(rows), len(facts))
+        LOG.info("Web prices results=%s extracted=%s kept=%s", len(sources), len(rows), len(facts))
         return facts
 
     def estimate_many(self, wanted, visitor=0, prefetch=False):

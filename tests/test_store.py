@@ -6,7 +6,7 @@ from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
-from app import store
+from app import secretbox, store
 
 
 class StoreTests(unittest.TestCase):
@@ -43,7 +43,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(store.list_entries(self.founder_id, end="2026-12-17"), [])
         with closing(sqlite3.connect(store.DB_PATH)) as db:
             saved = db.execute("SELECT extraction FROM turns WHERE id = ?", (self.turn_id,)).fetchone()
-        self.assertEqual(json.loads(saved[0]), self.facts)
+        self.assertEqual(json.loads(secretbox.unseal(self.founder_id, saved[0])), self.facts)
 
     def test_original_schema_keeps_missing_values_unknown(self):
         facts = {

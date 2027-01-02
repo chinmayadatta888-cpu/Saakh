@@ -725,7 +725,7 @@ def _finish_reply(session_id, founder_id, language, stage, state, text, clients,
             whatsapp_draft = draft_result.get("message") if isinstance(draft_result, dict) else None
         else:
             LOG.warning("Mentor planner fallback stage=%s reason=%s pending_context_suspended=%s",
-                        stage, planner_result.get("failure_reason") or "unspecified",
+                        stage, planner.rule_only(planner_result.get("failure_reason")),
                         suspend_pending)
             text = planner_result.get("packet", {}).get("spoken_reply") or offline_reply
         state["last_planner_tool_results"] = planner_tool_results
