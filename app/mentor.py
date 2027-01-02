@@ -10,7 +10,7 @@ import time
 from datetime import date, timedelta
 from math import isfinite
 
-from app import compute, extract, failures, insight, live, planner, rewriter, store, stt, tts, usage as usage_meter
+from app import compute, erase, extract, failures, insight, live, planner, rewriter, store, stt, tts, usage as usage_meter
 from app.i18n import get_language
 
 LOG = logging.getLogger(__name__)
@@ -617,7 +617,7 @@ def _introduced(state, language):
 
 def _finish_reply(session_id, founder_id, language, stage, state, text, clients, timings,
                   *, response_stage=None, facts_pending=None, extra=None, use_planner=True,
-                  engine_meta=None, voice=None):
+                  engine_meta=None, voice=None, verbatim=False):
     extra = dict(extra or {})
     turn_started = state.get("_turn_started_perf", time.perf_counter())
     turn_usage = dict(state.get("_turn_usage", {}))
@@ -738,6 +738,8 @@ def _finish_reply(session_id, founder_id, language, stage, state, text, clients,
             voice.say(None, TEMPLATES[language]["safe_fallback"][0])
         text = voice.text
         state["ai_introduced"] = True
+    elif verbatim:  # A fixed line that says all it needs to, including any introduction.
+        pass
     elif require_disclosure:
         text = rewriter.ensure_ai_disclosure(text, language, required=True)
         state["ai_introduced"] = True
@@ -882,6 +884,32 @@ def _new_state():
             "open_thread_id": None, "awaiting_delta": False, "reply_basis": {}}
 
 
+def _erase_by_voice(founder_id, session_id, language, state, transcript, clients, timings):
+    """Handle "delete everything" and the answer to its confirmation. None when the turn is about something else."""
+    reply = None
+    if state.pop("erase_asked", False):
+        said = erase.answer(transcript)
+        if said == "yes":
+            fresh = store.start_fresh(founder_id)
+            new_state = {**_new_state(), "ai_introduced": True, **{key: state[key] for key in ("_turn_started_perf", "_turn_usage")}}
+            new_session = store.create_conversation_session(fresh["id"], language, "LISTEN", new_state)
+            if clients.get("turn"):
+                clients["turn"].send({"type": "session", "session_id": new_session})
+            LOG.info("A persona was wiped on a confirmed spoken request.")
+            # The words of the request itself are not kept either.
+            return _finish_reply(new_session, fresh["id"], language, "LISTEN", new_state, erase.DONE[language],
+                                 clients, timings, use_planner=False, verbatim=True,
+                                 extra={"persona_reset": True, "slug": fresh["slug"]})
+        reply = erase.KEPT[language] if said == "no" else None
+    if reply is None and erase.is_request(transcript):
+        state["erase_asked"] = True
+        reply = erase.ASK[language]
+    if reply is None:
+        return None
+    return _finish_reply(session_id, founder_id, language, "LISTEN", state, reply, clients, timings, use_planner=False, verbatim=True,
+                         facts_pending=state.get("pending_facts"), extra={"transcript": transcript})
+
+
 def converse(founder, *, session_id=None, language=None, text=None, audio_path=None,
              channel="browser", mode=None, clients=None, slot_filler=None,
              intent_classifier=None, opening=None, stt_meta=None):
@@ -945,6 +973,8 @@ def converse(founder, *, session_id=None, language=None, text=None, audio_path=N
     }
 
     stage = session["stage"]
+    if opening:
+        state.pop("erase_asked", None)  # A new call never inherits a half-made decision to delete.
     if opening == "silence" and not transcript:
         live.begin_opening(state)
         if stage != "OPEN":
@@ -961,6 +991,9 @@ def converse(founder, *, session_id=None, language=None, text=None, audio_path=N
                              facts_pending=state.get("pending_facts"),
                              extra={"transcript": transcript})
     if clients.get("brain") == "agent" and transcript:
+        erased = _erase_by_voice(founder_id, session_id, language, state, transcript, clients, timings)
+        if erased:
+            return erased
         from app import agent, prices, providers
         t0 = time.perf_counter()
         agent_client = clients.get("agent")

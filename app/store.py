@@ -1,4 +1,5 @@
 import json
+import secrets
 import uuid
 import sqlite3
 from contextlib import closing
@@ -18,6 +19,7 @@ def _connect():
     db = sqlite3.connect(DB_PATH)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys = ON")
+    db.execute("PRAGMA secure_delete = ON")  # Deleted text is overwritten in the file, not just unlinked.
     return db
 
 
@@ -464,19 +466,42 @@ def delete_founder(founder_id: int) -> bool:
         exists = db.execute("SELECT id FROM founders WHERE id = ?", (founder_id,)).fetchone()
         if exists is None:
             return False
-        # The credit still counts for the month, but no longer points to this person.
-        db.execute("UPDATE price_searches SET visitor = 0, item = '' WHERE visitor = ?", (founder_id,))
-        db.execute("DELETE FROM open_threads WHERE founder_id = ?", (founder_id,))
-        db.execute("DELETE FROM conversation_sessions WHERE founder_id = ?", (founder_id,))
-        db.execute("DELETE FROM entries WHERE founder_id = ?", (founder_id,))
-        db.execute("DELETE FROM insights WHERE founder_id = ?", (founder_id,))
-        db.execute("DELETE FROM business_commitments WHERE founder_id = ?", (founder_id,))
-        db.execute("DELETE FROM founder_undo_state WHERE founder_id = ?", (founder_id,))
-        db.execute("DELETE FROM business_cash_positions WHERE founder_id = ?", (founder_id,))
-        db.execute("DELETE FROM product_costs WHERE founder_id = ?", (founder_id,))
-        db.execute("DELETE FROM turns WHERE founder_id = ?", (founder_id,))
-        db.execute("DELETE FROM founders WHERE id = ?", (founder_id,))
+        _wipe(db, founder_id)
         return True
+
+
+# Rows that point to others come first.
+PERSONAL_TABLES = ("open_threads", "conversation_sessions", "entries", "insights", "business_commitments",
+                   "founder_undo_state", "business_cash_positions", "product_costs", "turns")
+
+
+def _wipe(db, founder_id):
+    # The credit still counts for the month, but no longer points to this person.
+    db.execute("UPDATE price_searches SET visitor = 0, item = '' WHERE visitor = ?", (founder_id,))
+    for table in PERSONAL_TABLES:
+        db.execute(f"DELETE FROM {table} WHERE founder_id = ?", (founder_id,))
+    db.execute("DELETE FROM founders WHERE id = ?", (founder_id,))
+
+
+def start_fresh(founder_id: int):
+    """Wipe a persona and start an empty one for the same browser, in one transaction. Returns the new row.
+
+    Only the browser id, the language and the consent carry over. The new row is added before the old one
+    goes, so that its id is never the old id and late work for the old persona cannot reach it.
+    """
+    with closing(_connect()) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        old = db.execute("SELECT * FROM founders WHERE id = ? AND deleted_at IS NULL", (founder_id,)).fetchone()
+        if old is None:
+            return None
+        db.execute("UPDATE founders SET browser_token_hash = NULL, phone_hash = NULL WHERE id = ?", (founder_id,))
+        new_id = db.execute(
+            "INSERT INTO founders (slug, display_name, language, browser_token_hash, phone_hash, consent_at, "
+            "consent_version) VALUES (?, 'New founder', ?, ?, ?, ?, ?)",
+            (secrets.token_urlsafe(12), old["language"], old["browser_token_hash"], old["phone_hash"],
+             old["consent_at"], old["consent_version"])).lastrowid
+        _wipe(db, founder_id)
+        return dict(db.execute("SELECT * FROM founders WHERE id = ?", (new_id,)).fetchone())
 
 
 def undo_last_confirmed_turn(founder_id: int):

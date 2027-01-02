@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import httpx
 
-from app import identity, main, store, stt
+from app import config, identity, main, store, stt
 from test_support import fake_clients, wav_bytes
 
 
@@ -42,6 +42,9 @@ class ApiTests(unittest.TestCase):
         key_patch = patch.dict(os.environ, {"PHONE_HASH_KEY": "api-tests-key-" * 4})
         key_patch.start()
         self.addCleanup(key_patch.stop)
+        login = patch.object(config, "PHONE_PIN_LOGIN", True)  # These tests keep the later login working.
+        login.start()
+        self.addCleanup(login.stop)
         self.client = ApiHarness(main.app)
         self.lifespan = main.app.router.lifespan_context(main.app)
         self.client.loop.run_until_complete(self.lifespan.__aenter__())
@@ -193,8 +196,9 @@ class ApiTests(unittest.TestCase):
         })
         self.assertEqual(deleted.status_code, 200, deleted.text)
         with closing(store._connect()) as db:
-            for table in ("founders", "turns", "entries", "insights"):
+            for table in ("turns", "entries", "insights"):
                 self.assertEqual(db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0], 0)
+        self.assertIsNone(store.get_founder(founder["id"]))
 
     def test_public_summary_does_not_expose_unshared_records(self):
         profile = self.create_browser_profile()

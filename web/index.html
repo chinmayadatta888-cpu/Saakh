@@ -124,7 +124,6 @@
             <p class="consent-copy" data-i18n="consent"></p>
             <button type="button" id="hear-consent" class="button" data-i18n="hear_consent"></button>
             <button type="button" id="agree-consent" class="button button-primary" data-i18n="agree"></button>
-            <button type="button" id="decline-consent" class="button" data-i18n="decline"></button>
             <button type="button" id="consent-demo-button" class="button" data-demo-only data-i18n="offline_demo_button" hidden></button>
             <p class="hint" data-demo-only data-i18n="offline_demo_note" hidden></p>
             <p id="consent-status" class="status-line" role="status"></p>
@@ -198,7 +197,7 @@
             <div class="group">
               <h2 data-i18n="card_heading"></h2>
               <p class="hint" data-i18n="card_explanation"></p>
-              <label><span data-i18n="card_pin"></span><input id="card-pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="4"></label>
+              <label data-pin-login hidden><span data-i18n="card_pin"></span><input id="card-pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="4"></label>
               <button type="button" id="card-share-enable" class="button button-primary" data-i18n="card_share_on"></button>
               <button type="button" id="card-share-disable" class="button" data-i18n="card_share_off" hidden></button>
               <p id="card-status" class="status-line" role="status"></p>
@@ -209,7 +208,7 @@
               </div>
             </div>
 
-            <form id="pin-form" class="group">
+            <form id="pin-form" class="group" data-pin-login hidden>
               <h2 data-i18n="settings_heading"></h2>
               <p class="hint" data-i18n="pin_tip"></p>
               <label><span data-i18n="current_pin"></span><input id="current-pin" type="password" inputmode="numeric" autocomplete="current-password" pattern="[0-9]{4}" maxlength="4"></label>
@@ -221,7 +220,7 @@
             <form id="delete-form" class="group">
               <h2 data-i18n="delete_heading"></h2>
               <p class="hint" data-i18n="delete_warning"></p>
-              <label><span data-i18n="delete_pin"></span><input id="delete-pin" type="password" required inputmode="numeric" autocomplete="current-password" pattern="[0-9]{4}" maxlength="4"></label>
+              <label data-pin-login hidden><span data-i18n="delete_pin"></span><input id="delete-pin" type="password" inputmode="numeric" autocomplete="current-password" pattern="[0-9]{4}" maxlength="4"></label>
               <button type="submit" class="button button-danger" data-i18n="delete_button"></button>
               <p id="delete-status" class="status-line" role="status"></p>
             </form>

@@ -34,7 +34,7 @@ LANGUAGES = {
 
 STRINGS = {
     "ta-IN": {
-        "consent": "வணக்கம், நான் சாக், ஒரு செயற்கை நுண்ணறிவு உதவியாளர். உங்கள் வணிகத்தைப் பற்றி நீங்கள் சொல்வதைச் சேமித்து உதவுவேன். உங்கள் பதிவை யார் பார்க்கலாம் என்பதை நீங்கள் முடிவு செய்கிறீர்கள். எப்போது வேண்டுமானாலும் எல்லாவற்றையும் நீக்கச் சொல்லலாம். ஒப்புக்கொண்டால், ஆம் என்று சொல்லுங்கள்.",
+        "consent": "நான் சாக், ஒரு செயற்கை நுண்ணறிவு (AI): நீங்கள் சொல்வதை ஆன்லைன் AI சேவைகள் மூலம் புரிந்துகொண்டு, அடுத்த முறை உதவுவதற்காகச் சேமிப்பேன்; எப்போது வேண்டுமானாலும் எல்லாவற்றையும் நீக்கலாம்.",
         "consent_declined": "சுயவிவரம் உருவாக்கப்படவில்லை. பதிவுகளைச் சேமிக்க ஒப்புதல் அளிக்கவும்.",
         "consent_required": "தொடங்குவதற்கு முன் ஒப்புதல் அளிக்கவும்.",
         "pin_locked": "ஐந்து தவறான முயற்சிகளுக்குப் பிறகு PIN 15 நிமிடங்கள் பூட்டப்பட்டுள்ளது. பிறகு மீண்டும் முயற்சிக்கவும்.",
@@ -51,7 +51,7 @@ STRINGS = {
         "generic_error": "ஏதோ தவறு ஏற்பட்டது. மீண்டும் முயற்சிக்கவும்.",
         "unsupported_language": "இந்த மொழி ஆதரிக்கப்படவில்லை. கிடைக்கும் மொழிகளில் ஒன்றைத் தேர்ந்தெடுக்கவும்.",
         "pin_saved": "PIN சேமிக்கப்பட்டது.",
-        "data_deleted": "உங்கள் சுயவிவரமும் பதிவுகளும் நீக்கப்பட்டன.",
+        "data_deleted": "எல்லாம் நீக்கப்பட்டது. புதிதாகத் தொடங்கலாம்.",
         "undo_done": "சரி, கடைசியாக உறுதிசெய்த பதிவு நீக்கப்பட்டது. மீதமுள்ள பதிவுகள் சரிபார்க்கப்பட்டன.",
         "undo_nothing": "திரும்பப்பெற புதிய உறுதிசெய்த பதிவு இல்லை.",
         "card_shared": "உங்கள் சாக் கார்டு இப்போது பகிரப்படுகிறது.",
@@ -69,7 +69,7 @@ STRINGS = {
         "insufficient.unit_mismatch": "இரு காலங்களிலும் ஒரே பொருளை ஒரே அலகில் வாங்கிய பதிவுகள் தேவை. ஒரே அலகைத் தொடர்ந்து பதிவு செய்யுங்கள்.",
     },
     "te-IN": {
-        "consent": "నమస్కారం, నేను సాఖ్, ఒక కృత్రిమ మేధస్సు సహాయకుడిని. మీ వ్యాపారం గురించి మీరు చెప్పేదాన్ని మీకు సహాయం చేయడానికి భద్రపరుస్తాను. మీ రికార్డును ఎవరు చూడాలో మీరు నిర్ణయిస్తారు. ఎప్పుడైనా మొత్తం సమాచారాన్ని తొలగించమని అడగవచ్చు. అంగీకరిస్తే, అవును అని చెప్పండి.",
+        "consent": "నేను సాఖ్, ఒక కృత్రిమ మేధస్సు (AI): మీరు చెప్పేది ఆన్‌లైన్ AI సేవలతో అర్థం చేసుకుని, తర్వాతిసారి సహాయం చేయడానికి భద్రపరుస్తాను; ఎప్పుడైనా మొత్తం తొలగించవచ్చు.",
         "consent_declined": "ప్రొఫైల్ సృష్టించలేదు. రికార్డులను భద్రపరచడానికి అంగీకారం ఇవ్వండి.",
         "consent_required": "ప్రారంభించే ముందు అంగీకారం ఇవ్వండి.",
         "pin_locked": "ఐదు తప్పు ప్రయత్నాల తర్వాత PIN 15 నిమిషాలు లాక్ అయింది. తర్వాత మళ్లీ ప్రయత్నించండి.",
@@ -86,7 +86,7 @@ STRINGS = {
         "generic_error": "ఏదో తప్పు జరిగింది. మళ్లీ ప్రయత్నించండి.",
         "unsupported_language": "ఈ భాష అందుబాటులో లేదు. అందుబాటులో ఉన్న భాషల్లో ఒకదాన్ని ఎంచుకోండి.",
         "pin_saved": "PIN భద్రపరచబడింది.",
-        "data_deleted": "మీ ప్రొఫైల్, రికార్డులు తొలగించబడ్డాయి.",
+        "data_deleted": "అన్నీ తొలగించాను. కొత్తగా మొదలుపెట్టవచ్చు.",
         "undo_done": "సరే, చివరిగా నిర్ధారించిన నమోదు తొలగించబడింది. మిగిలిన నమోదులు తనిఖీ చేయబడ్డాయి.",
         "undo_nothing": "వెనక్కి తీసుకోవడానికి కొత్తగా నిర్ధారించిన నమోదు లేదు.",
         "card_shared": "మీ సాఖ్ కార్డ్ ఇప్పుడు షేర్ చేయబడింది.",
@@ -104,7 +104,7 @@ STRINGS = {
         "insufficient.unit_mismatch": "రెండు కాలాల్లో ఒకే వస్తువును ఒకే కొలతలో కొన్న నమోదులు కావాలి. ఒకే కొలతను నమోదు చేయండి.",
     },
     "en-IN": {
-        "consent": "Hello, I am Saakh, an AI assistant. I will save what you tell me about your business so I can help you. Only you decide who sees your record. You can ask me to delete everything at any time. If you agree, please say yes.",
+        "consent": "I'm Saakh, an AI: I use online AI services to understand you, save what you tell me so I can help you next time, and you can delete it all at any time.",
         "consent_declined": "No profile was created. Agree before Saakh saves records.",
         "consent_required": "Please agree before starting.",
         "pin_locked": "The PIN is locked for 15 minutes after five wrong tries. Please try again later.",
@@ -121,7 +121,7 @@ STRINGS = {
         "generic_error": "Something went wrong. Please try again.",
         "unsupported_language": "This language is not supported. Choose Tamil, Telugu, or English.",
         "pin_saved": "PIN saved.",
-        "data_deleted": "Your profile and records were deleted.",
+        "data_deleted": "Everything is deleted. You can start fresh.",
         "undo_done": "The last confirmed turn was removed. The remaining records were verified.",
         "undo_nothing": "There is no new confirmed turn to undo.",
         "card_shared": "Your Saakh Card is now shared.",
