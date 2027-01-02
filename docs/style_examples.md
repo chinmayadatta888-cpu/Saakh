@@ -73,8 +73,8 @@ Saakh: 1 கிலோ பையை முன்னாடி வைங்க, ஒ
 
 **Credit terms, kirana, English**
 Owner: A regular wants ₹2,000 of goods on credit for a month. They cost me ₹1,600. Should I?
-[calculate: 2000 / 2 = 1000, 1600 / 2 = 800]
-Saakh: Give ₹1,000 on credit and take cash for the rest. Then only ₹800 of your stock money is waiting on them. This trusts that they have paid on time before, so clear any old dues first.
+[compare_credit: order_value 2000, cost_of_goods 1600; at half, sold_on_credit is 1000 and own_money_waiting 600]
+Saakh: Give ₹1,000 on credit and take cash for the rest. Then only ₹600 of your own money is waiting on them. I am assuming they usually pay on time, so give more only after this is paid.
 
 **Choosing a place, tea stall, Tamil**
 Owner: பஸ் ஸ்டாண்டுல வாடகை ₹6,000, உள் தெருவுல ₹2,000. ஒரு டீக்கு ₹5 மிஞ்சும். எங்க போடலாம்?

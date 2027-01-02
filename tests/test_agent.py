@@ -188,7 +188,7 @@ class AgentTests(TestCase):
             ("ta-IN", "Suresh கிட்ட, Ramesh கிட்ட கேளுங்க.", "unknown_name:Ramesh"),
         ):
             with self.subTest(wording=wording):
-                client = Scripted(answer(wording), answer(wording))
+                client = Scripted(answer(wording), answer(wording), answer(wording))
                 _, _, meta, _ = self.run_turn({}, question, client, language)
                 self.assertEqual((meta["path"], meta["reason"]), ("tool_summary", reason))
                 self.assertIn(reason.partition(":")[2], json.dumps(client.requests[-1], ensure_ascii=False))
@@ -331,7 +331,7 @@ class AgentTests(TestCase):
 
     def test_incomplete_response_never_executes_partial_tools(self):
         partial = {"status": "incomplete", **call("propose_entries", {"entries": ENTRIES})}
-        client = Scripted(partial, partial)
+        client = Scripted(partial, partial, partial)
         _, _, meta, extra = self.run_turn({}, "I sold 25 meals at ₹60.", client)
         self.assertEqual(meta["reason"], "model_incomplete")
         self.assertFalse(meta["tools_called"])
