@@ -16,8 +16,8 @@ def preserved_environment(environment):
     configured = {
         name: environment[name]
         for name in (
-            "SARVAM_API_KEY", "PHONE_HASH_KEY", "ADMIN_TOKEN", "ADVICE_PLANNER_ENABLED",
-            "GEMINI_API_KEY", "GEMINI_MODEL", "LLM_CHAIN", "BRAIN", "PUBLIC_BASE_URL",
+            "SARVAM_API_KEY", "PHONE_HASH_KEY", "ADVICE_PLANNER_ENABLED",
+            "GEMINI_API_KEY", "LLM_CHAIN", "BRAIN", "PUBLIC_BASE_URL",
             "GEMINI_TIMEOUT_SECONDS", "CHAT_FALLBACK_TIMEOUT_SECONDS", "SPEECH_TIMEOUT_SECONDS",
             "TTS_SPEAKER_TA", "TTS_SPEAKER_TE", "TTS_SPEAKER_EN",
             "TTS_PACE_TA", "TTS_PACE_TE", "TTS_PACE_EN",
@@ -57,9 +57,32 @@ ADVICE_PLANNER_ENABLED = os.environ.get("ADVICE_PLANNER_ENABLED", "false").strip
 # Off in the prototype: a persona is known only by the id in its browser. On: callers are also known by
 # their phone number, and a PIN protects deleting and sharing.
 PHONE_PIN_LOGIN = os.environ.get("PHONE_PIN_LOGIN", "false").strip().casefold() in {"1", "true", "yes", "on"}
-BRAIN = os.environ.get("BRAIN", "agent").strip().casefold()
-if BRAIN not in {"agent", "legacy"}:
-    raise ValueError("BRAIN must be agent or legacy.")
+
+
+def brain(environment):
+    """agent, or legacy for the previous pipeline. Empty or unknown means agent."""
+    value = environment.get("BRAIN", "").strip().casefold()
+    if value and value not in {"agent", "legacy"}:
+        logging.getLogger(__name__).warning("Ignoring invalid BRAIN; using agent. It must be agent or legacy.")
+    return value if value == "legacy" else "agent"
+
+
+def missing_settings(environment):
+    """(whether calls need it, what to do) for each key that is not set. Names only, never values."""
+    found = []
+    if len(environment.get("PHONE_HASH_KEY", "").encode("utf-8")) < 32:
+        found.append((True, "PHONE_HASH_KEY is missing or shorter than 32 characters, so no call can start. Make one with "
+                            "python -c \"import secrets; print(secrets.token_hex(32))\" and put it in .env."))
+    for name, needed, without in (
+            ("SARVAM_API_KEY", True, "so Saakh cannot hear or speak. Put it in .env. The offline demo at /?demo=pushback works without it."),
+            ("GEMINI_API_KEY", False, "so there is no second model if Sarvam's fails. Calls still work."),
+            ("TAVILY_API_KEY", False, "so market prices are only a guess, and are labelled as one. Calls still work.")):
+        if not environment.get(name, "").strip():
+            found.append((needed, f"{name} is missing, {without}"))
+    return found
+
+
+BRAIN = brain(os.environ)
 # Sarvam answers in under a second. These Gemini models answered every scripts.check_live call on 2027-01-02.
 DEFAULT_LLM_CHAIN = ("sarvam-105b-conversations", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite")
 
