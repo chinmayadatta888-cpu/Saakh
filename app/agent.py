@@ -9,9 +9,10 @@ import random
 import re
 import time
 
-from app import (calculator, compute, config, context, decision_tools, extract, failures, gemini, live, memory, names, planner,
+from app import (calculator, cards, compute, config, context, decision_tools, extract, failures, gemini, live, memory, names, planner,
                  preferences, prices, store, verifier)
 from app.amounts import amounts, counts, percents
+from app.card_text import TEXT
 
 LOG = logging.getLogger(__name__)
 LANGUAGE_NAMES = {"en-IN": "English", "ta-IN": "Tamil", "te-IN": "Telugu"}
@@ -76,6 +77,16 @@ TOOLS = [
           "address them, a new name for you, shorter or longer replies, more polite or more relaxed. Send only what they asked to "
           "change. Never use it for messages to customers or for how the owner should talk. If it is unclear what they want, "
           "ask one short question instead.", preferences.SCHEMA),
+    _tool("create_card", "Send the owner a card to their phone by SMS, with figures counted from their records. Use it whenever they want "
+          "something to keep, open or see: send me yesterday's sales, give me a paper of last month, show that on my phone, compare this "
+          "month with last. They may never say card. Do not use it when they only ask you to tell them a figure, or for a message to a customer.",
+          {"kind": {"type": "string", "enum": list(cards.REGISTRY), "description":
+                    "sales of a period; top_products that sell most; month_comparison of this month with last month; dues, the money "
+                    "customers owe the owner; business, a public card with the shop's name, products, prices and area to give to customers"},
+           "period": {"type": "string", "enum": list(cards.PERIODS), "description":
+                      "For sales and top_products: the days they asked for. Leave it out if they named none"},
+           "also_asked": {"type": "boolean", "description": "True only if this message also holds a question that still needs your answer"}},
+          ("kind",)),
 ]
 PRICED_ITEM = {
     "item": {"type": "string", "description": "Plain generic English name in the singular, such as buffalo or groundnut oil. For growing a crop "
@@ -639,6 +650,8 @@ def _feedback(problem, user_text):
         "tool_call_as_text": "You wrote a tool call as text. Call the tool itself, and never write its name.",
         "unknown_memory": "The owner never told you that. Do not claim to remember it. If they ask about it, say that you do "
                           "not have it noted. Otherwise say nothing about earlier talks.",
+        "unsent_card": "Nothing was sent. If the owner wants a card on their phone, call create_card now. Otherwise do not say that "
+                       "you sent or are sending anything.",
         "household_savings": "Do not talk about family or household money.",
         "empty_reply": "You wrote nothing. Answer the owner.",
     }.get(kind, problem)
@@ -688,6 +701,31 @@ def _save_confirmed(text):
     return bool(english or any(value.startswith(cue) for cue in native))
 
 
+def _send_card(args, founder_id, state, extras):
+    """Make a card and its message. The text that Saakh says about it is fixed, one line per language."""
+    language = state["agent_language"]
+    lines = TEXT[language]
+    kind, period = args.get("kind"), args.get("period") or None
+    if kind not in cards.REGISTRY:
+        return _result("insufficient_data", ["card_kind"], say=lines["which_card"])
+    _, periods, usual = cards.REGISTRY[kind]
+    if periods and period not in periods and (period or not usual):
+        return _result("insufficient_data", ["card_period"], say=lines["which_days"])
+    try:
+        extras["card_message"] = cards.create(founder_id, kind, period, language)
+    except cards.TooMany:
+        return _result("limit", say=lines["too_many"])
+    state["card_sent"] = True
+    return _result(say=lines["sent"], explanation="The card is on the owner's phone. Say so in a few words and answer the rest of their message.")
+
+
+# "I sent it", which is true only after create_card. The same words inside a quoted message are the owner's.
+_SAYS_SENT = re.compile(
+    r"\b(?:i(?:'ve| have)? (?:just )?(?:sent|texted)|i(?:'m| am) sending|sent (?:\w+ ){0,4}to your (?:phone|mobile)|(?:is|are) on your phone)\b|^sent\b|"
+    r"(?:పంపాను|పంపించాను|పంపేశాను|పంపేసాను|పంపిస్తున్నాను|పంపుతున్నాను)|"
+    r"(?:அனுப்பிட்டேன்|அனுப்பினேன்|அனுப்பியிருக்கேன்|அனுப்பிவிட்டேன்|அனுப்பியுள்ளேன்|அனுப்புறேன்|அனுப்புகிறேன்)", re.I)
+
+
 def dispatch(name, args, *, founder_id, state, user_text, basis, extras, timing_text=None):
     """Execute only allowlisted tools scoped to the current founder."""
     if name not in TOOL_NAMES or not isinstance(args, dict):
@@ -714,6 +752,8 @@ def dispatch(name, args, *, founder_id, state, user_text, basis, extras, timing_
             extras["preferences_changed"] = sorted({*changes, *extras.get("preferences_changed", ())})
             return _result(saved=sorted(changes), confirmation=preferences.confirmation(changes, saved, state["agent_language"]),
                            explanation="Saved. Your instructions include it now, so this reply must already follow it.")
+        if name == "create_card":
+            return _send_card(args, founder_id, state, extras)
         if name == "get_business_snapshot":
             return _snapshot(founder_id, args.get("days"))
         if name == "propose_entries":
@@ -839,6 +879,8 @@ def _summary(results, language):
     for name, result in [*decisions, *reversed(results)]:
         if name == "update_preferences" and result.get("status") == "ok":
             return result["confirmation"]
+        if name == "create_card" and result.get("say"):
+            return result["say"]
         if name == "simulate_decision" and result.get("status") in {"ok", "insufficient_data"}:
             return render_decision(result, language)
         if name == "calculate_cash_gap" and result.get("status") == "ok":
@@ -998,6 +1040,9 @@ def run(founder_id, state, user_text, language, *, client=None, meter=None, emit
                                 ensure_ascii=False, default=str)
         if any(script.search(text) for script in _OTHER_SCRIPTS[language]):
             return f"wrong_language:write in {LANGUAGE_NAMES[language]}"
+        if not state.get("card_sent") and not reply._in_quote and any(
+                _SAYS_SENT.search(s) for s in live.split_sentences(text) if not re.search('["“]', s)):
+            return "unsent_card"
         remembered = records.get("remembered") or {}
         sources = json.dumps([{key: value for key, value in remembered.items() if key != "days_the_owner_has_talked_with_you"} or None,
                               *(records.get(key) for key in ("customers_who_owe_us", "recent_entries", "payments_planned"))],
@@ -1246,6 +1291,13 @@ def run(founder_id, state, user_text, language, *, client=None, meter=None, emit
                         origin.setdefault(n, name)
                 inputs.append({"type": "function_result", "name": name, "call_id": call.get("id"),
                                "result": [{"type": "text", "text": json.dumps(result, ensure_ascii=False)}]})
+            # A card needs one fixed line and no second model call, unless the owner asked something else too.
+            sent = [result for name, result in results[-len(tool_calls):] if name == "create_card" and result.get("say")]
+            if len(sent) == len(tool_calls) and not any(call["arguments"].get("also_asked") is True for call in tool_calls
+                                                        if isinstance(call.get("arguments"), dict)):
+                failed = next((result for result in sent if result["status"] != "ok"), sent[0])
+                reply.say("template", polish(failed["say"]))
+                break
             continue
         problem = reply.finish_round(models[-1], gemini.output_text(steps))
         if problem:
@@ -1255,7 +1307,7 @@ def run(founder_id, state, user_text, language, *, client=None, meter=None, emit
                 retry = reply.last_try = True
                 path = "retry"
                 # It wrote a number without using any tool. Which tool it needs is for the model to decide.
-                must_use_a_tool = reason.startswith(("unsupported_number", "tool_call_as_text")) and not rounds
+                must_use_a_tool = reason.startswith(("unsupported_number", "tool_call_as_text", "unsent_card")) and not rounds
                 inputs.extend(steps)
                 inputs.append(gemini.text_step("user_input", "Verification failed. " + _feedback(reason, user_text) + (
                     " The owner has already heard: " + json.dumps(reply.text, ensure_ascii=False) +
