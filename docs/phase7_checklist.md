@@ -12,7 +12,7 @@ Open `http://localhost:8000` on the laptop. A phone browser needs HTTPS before i
 
 - [ ] Home screen shows inside the phone frame with no page scrollbar; the clock is correct. A dummy app shows "Demo app".
 - [ ] Switch தமிழ், తెలుగు, English at the top right; every string in the phone changes, and the choice survives reload.
-- [ ] Phone → Contacts → Saakh → Call. Without consent, the consent screen appears first; decline creates no profile.
+- [ ] Phone → Contacts → Saakh → Call. Without consent, the consent screen appears first, with one line and "I agree". Going back creates no profile.
 - [ ] Allow the microphone. Hear the ring tone, then the connected tone; "calling…" becomes a running timer.
 - [ ] Say nothing: Saakh greets once, about 1.5 seconds after the timer starts.
 - [ ] Call again and speak straight after the connected tone: no greeting. Say only "hello" / "vanakkam" / "namaste": one short introduction.
@@ -24,7 +24,12 @@ Open `http://localhost:8000` on the laptop. A phone browser needs HTTPS before i
 - [ ] Mute and Hold each stop listening and show their state; End call plays the ended tone and returns to the contact.
 - [ ] Deny the microphone: the call says so, Saakh still greets, and the tap button appears. Allow it and tap: the button goes away.
 - [ ] Stop the server with the page still open and call: the call ends with "Saakh's server is not answering".
-- [ ] Privacy & Saakh Card: set a PIN, share and stop sharing the card, delete data.
+- [ ] Privacy & Saakh Card: share and stop sharing the card. "Delete my data and start fresh" asks once, without a PIN.
+- [ ] First call, say nothing: Saakh introduces itself once and asks your name. Answer with just your name.
+- [ ] Say "call me Ravi anna", "from now on your name is Sakhi", "talk shorter": each one works in the same reply, and still after a server restart.
+- [ ] End the call, wait half a minute, call again: it greets you by name, without an introduction, with at most one open item.
+- [ ] Ask "Are you a real person?": it says it is an AI, under its new name.
+- [ ] Say "delete everything", then "yes": it starts again and asks your name.
 - [ ] `/?demo=pushback`: Phone → Saakh → Open offline demo shows the synthetic story.
 
 ## Phone browser over HTTPS

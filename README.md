@@ -120,8 +120,9 @@ The cached fallback covers Wi-Fi or provider hiccups while the page is open. It 
 - `POST /api/converse` guides one step of the conversation. Facts stay pending until confirmed.
 - `POST /api/turn` is the internal record-and-insight engine; the browser uses `/api/converse` for read-back before saving.
 - `POST /api/turn_text` accepts a transcript for a consented caller profile.
-- `POST /api/pin` sets or changes a four-digit PIN.
-- `POST /api/delete-my-data` deletes a profile and its records after PIN verification.
+- `POST /api/call/end` starts the notes of a finished call in the background.
+- `POST /api/pin` sets or changes a four-digit PIN. Only with `PHONE_PIN_LOGIN=true`.
+- `POST /api/delete-my-data` wipes this persona and starts an empty one. See `docs/privacy_security.md`.
 - `POST /api/undo` undoes the latest confirmed turn once.
 - `GET /api/founders/{slug}/summary` returns opted-in totals.
 - `GET /card/{slug}` and `GET /api/card/{slug}` serve the aggregate Saakh Card; its QR SVG is at `/api/card/{slug}/qr`.
