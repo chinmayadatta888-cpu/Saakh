@@ -155,16 +155,6 @@ def save_pin(founder_id: int, pin_hash: str):
         return cursor.rowcount == 1
 
 
-def register_pin_failure(founder_id: int, *, max_attempts: int, locked_until: str):
-    with closing(_connect()) as db, db:
-        db.execute(
-            "UPDATE founders SET pin_failed = pin_failed + 1, "
-            "pin_locked_until = CASE WHEN pin_failed + 1 >= ? THEN ? ELSE pin_locked_until END "
-            "WHERE id = ? AND deleted_at IS NULL",
-            (max_attempts, locked_until, founder_id),
-        )
-
-
 def reset_pin_failures(founder_id: int):
     with closing(_connect()) as db, db:
         db.execute("UPDATE founders SET pin_failed = 0, pin_locked_until = NULL WHERE id = ?", (founder_id,))
@@ -773,7 +763,7 @@ def public_card(slug: str):
         "grade_mix": grades,
         "hash_chain_status": "Verified" if chain.verify_chain(entries) else "Broken",
         "is_demo": is_demo,
-        "demo_badge": "Synthetic demo data · DEMO ONLY" if is_demo else None,
+        "demo_badge": "Synthetic demo data · DEMO ONLY" if is_demo or any(row["source"] == SAMPLE_SOURCE for row in entries) else None,
     }
 
 

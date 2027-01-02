@@ -62,6 +62,17 @@ class WebServeTests(unittest.TestCase):
         parser.feed(response.text)
         return response.text, parser
 
+    def test_every_simulated_screen_is_labelled(self):
+        html = self.get("/").text
+        for screen, label in (("home", "demo_only_badge"), ("messages", "sms_label"), ("thread", "sms_label"), ("phone", "simulated_call"),
+                              ("contact", "simulated_call"), ("call", "simulated_call"), ("settings", "demo_only_badge")):
+            part = html.split(f'data-name="{screen}"')[1].split("</section>")[0]
+            self.assertIn(f'data-i18n="{label}"', part, screen)
+            self.assertNotIn("hidden", part.split(f'data-i18n="{label}"')[1].split(">")[0], screen)
+        texts = json.loads(self.get("/web/i18n.json").text)
+        for language, words in texts.items():
+            self.assertRegex(words["simulated_call"] + words["sms_label"], "SIMULATED.*SIMULATED", language)
+
     def test_root_serves_the_phone_shell(self):
         html, parser = self.shell()
         self.assertEqual(
