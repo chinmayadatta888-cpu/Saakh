@@ -72,6 +72,41 @@ The rates are in `config/usage_rates.json` and are marked unverified. They ignor
 
 When the day's estimate reaches `DAILY_BUDGET_INR` (default 100, India time), the server makes no more paid calls and the caller is told that today's limit is reached. Calls already in progress can go slightly over. For a public deployment, point `USAGE_LEDGER_PATH` at a disk that survives restarts, or the day's count starts again from zero, and keep one shared file for all server processes.
 
+## Cards on a real phone
+
+Ask Saakh for a card in a call, such as "send me yesterday's sales". It arrives as a SIMULATED SMS inside the phone on the page. To open the
+link or the QR code on a real phone, both must be on the same Wi-Fi and the server must accept connections from the network:
+
+```powershell
+.\venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+At startup the server prints the address that the QR codes encode, and each card shows its full address under the QR code. `PUBLIC_BASE_URL` is
+used as it is when set. Otherwise it is the address of the adapter with the default route; WSL, VirtualBox, VMware, Hyper-V and VPN adapters are
+skipped. If the server does not accept connections from the network, the log and every card say that a phone cannot open it. A new network means
+a new address: old messages follow it, but a QR code that was already printed or photographed does not.
+
+If the phone cannot open the card, leave the server running and run this in a second window:
+
+```powershell
+.\venv\Scripts\python.exe -m scripts.network_check
+```
+
+1. Type the `/health` address that it prints on the phone, with `http://` in front. If it shows `{"ok":true}`, the network is fine.
+2. College, office and guest Wi-Fi often keep devices apart. Nothing on this computer changes that. Turn on the hotspot of the phone, connect
+   this computer to it, restart the server and open a new card. The computer then uses the mobile data of the phone.
+3. Windows Firewall may ask about Python the first time. Allow it for the type of network you are on. For a network marked as Private, you can
+   also run this once in PowerShell as administrator:
+
+   ```powershell
+   New-NetFirewallRule -DisplayName "Saakh 8000" -Direction Inbound -Protocol TCP -LocalPort 8000 -Action Allow -Profile Private -RemoteAddress LocalSubnet
+   ```
+
+   Remove it afterwards with `Remove-NetFirewallRule -DisplayName "Saakh 8000"`.
+
+With `--host 0.0.0.0`, anyone on that network can open the whole simulator and use your paid services, up to `DAILY_BUDGET_INR`. Go back to
+`127.0.0.1` when you are done. The microphone works only on `localhost` or HTTPS, so make the call on this computer and use the phone for the cards.
+
 ## Show the synthetic Saakh Card
 
 Seed the repeatable, shared demo card and print the exact card and QR URLs.
@@ -125,6 +160,10 @@ The cached fallback covers Wi-Fi or provider hiccups while the page is open. It 
 - `POST /api/delete-my-data` wipes this persona and starts an empty one. See `docs/privacy_security.md`.
 - `POST /api/undo` undoes the latest confirmed turn once.
 - `GET /api/founders/{slug}/summary` returns opted-in totals.
+- `GET /c/{token}` is a private card until it expires, and `GET /b/{slug}` is a public business card. Both are pages with a QR code.
+- `POST /api/messages` and `POST /api/messages/read` serve the simulated SMS thread of this persona.
+- `POST /api/business-card`, `/approve` and `/stop` show, publish and take down the business card.
+- `POST /api/sample-business` fills an empty persona with the synthetic shop.
 - `GET /card/{slug}` and `GET /api/card/{slug}` serve the aggregate Saakh Card; its QR SVG is at `/api/card/{slug}/qr`.
 
 Run the full test suite from PowerShell with `.\venv\Scripts\python.exe -m pytest`.

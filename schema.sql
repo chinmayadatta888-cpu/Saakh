@@ -195,3 +195,41 @@ CREATE TABLE IF NOT EXISTS active_days (
 CREATE INDEX IF NOT EXISTS idx_facts_founder ON facts(founder_id);
 CREATE INDEX IF NOT EXISTS idx_call_messages_call ON call_messages(founder_id, session_id);
 CREATE INDEX IF NOT EXISTS idx_call_notes_founder ON call_notes(founder_id);
+
+-- Private report cards. The link holds a random token, and only its hash is kept here. No numbers are
+-- stored: a card is a question with fixed dates, answered from the entries each time it is opened.
+CREATE TABLE IF NOT EXISTS cards (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    founder_id INTEGER NOT NULL REFERENCES founders(id),
+    token_hash TEXT NOT NULL UNIQUE,
+    kind TEXT NOT NULL,
+    period TEXT,
+    start_on TEXT,
+    end_on TEXT NOT NULL,
+    language TEXT NOT NULL,
+    created_at TEXT NOT NULL,           -- UTC
+    expires_at TEXT NOT NULL            -- UTC
+);
+CREATE INDEX IF NOT EXISTS idx_cards_founder ON cards(founder_id, created_at);
+
+-- The public business card: only what the owner approved, under its own random address.
+CREATE TABLE IF NOT EXISTS business_cards (
+    founder_id INTEGER PRIMARY KEY REFERENCES founders(id),
+    slug TEXT NOT NULL UNIQUE,
+    content TEXT NOT NULL,
+    language TEXT NOT NULL,
+    approved_at TEXT NOT NULL
+);
+
+-- The simulated SMS messages in the phone.
+CREATE TABLE IF NOT EXISTS messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    founder_id INTEGER NOT NULL REFERENCES founders(id),
+    card_id INTEGER REFERENCES cards(id),
+    kind TEXT NOT NULL,
+    language TEXT NOT NULL,
+    content TEXT NOT NULL,              -- encrypted, as it holds the link
+    created_at TEXT NOT NULL,           -- UTC
+    read_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_messages_founder ON messages(founder_id, id);

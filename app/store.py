@@ -13,6 +13,7 @@ PROJECT_DIR = Path(__file__).resolve().parent.parent
 DB_PATH = PROJECT_DIR / "saakh.db"
 SCHEMA_PATH = PROJECT_DIR / "schema.sql"
 INDIA_TIME = timezone(timedelta(hours=5, minutes=30))
+SAMPLE_SOURCE = "seed_demo"  # Entries of the synthetic sample business.
 
 
 def _connect():
@@ -302,6 +303,25 @@ def save_turn_with_entries(founder_id, channel, transcript, mode, facts, latency
         return turn_id, count
 
 
+def save_sample_history(founder_id, history):
+    """Save [(date, facts)] of the synthetic shop in one transaction. False if the persona has records already."""
+    with closing(_connect()) as db:
+        db.execute("BEGIN IMMEDIATE")
+        try:
+            if db.execute("SELECT 1 FROM entries WHERE founder_id = ? LIMIT 1", (founder_id,)).fetchone():
+                db.rollback()
+                return False
+            for day, facts in history:
+                turn_id = _insert_turn(db, founder_id, SAMPLE_SOURCE, f"Synthetic sample business, {day}.", "synthetic", facts, None)
+                _insert_entries(db, founder_id, turn_id, facts, day, SAMPLE_SOURCE)
+            db.execute("UPDATE founders SET is_demo = 1 WHERE id = ?", (founder_id,))
+            db.commit()
+            return True
+        except BaseException:
+            db.rollback()
+            raise
+
+
 def list_entries(
     founder_id: int, start: str | None = None, end: str | None = None
 ) -> list[dict]:
@@ -472,7 +492,7 @@ def delete_founder(founder_id: int) -> bool:
 
 
 # Rows that point to others come first.
-PERSONAL_TABLES = ("call_messages", "call_notes", "facts", "preferences", "active_days", "open_threads", "conversation_sessions", "entries", "insights", "business_commitments",
+PERSONAL_TABLES = ("messages", "cards", "business_cards", "call_messages", "call_notes", "facts", "preferences", "active_days", "open_threads", "conversation_sessions", "entries", "insights", "business_commitments",
                    "founder_undo_state", "business_cash_positions", "product_costs", "turns")
 
 

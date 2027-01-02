@@ -22,7 +22,7 @@ def preserved_environment(environment):
             "TTS_SPEAKER_TA", "TTS_SPEAKER_TE", "TTS_SPEAKER_EN",
             "TTS_PACE_TA", "TTS_PACE_TE", "TTS_PACE_EN",
             "TAVILY_API_KEY", "DATA_GOV_IN_API_KEY", "DAILY_BUDGET_INR", "USAGE_LEDGER_PATH",
-            "PHONE_PIN_LOGIN",
+            "PHONE_PIN_LOGIN", "CARD_EXPIRY_DAYS",
         )
         if environment.get(name)
     }
@@ -118,6 +118,19 @@ def _seconds(name, default):
 GEMINI_TIMEOUT_SECONDS = _seconds("GEMINI_TIMEOUT_SECONDS", 5)
 CHAT_FALLBACK_TIMEOUT_SECONDS = _seconds("CHAT_FALLBACK_TIMEOUT_SECONDS", 5)
 SPEECH_TIMEOUT_SECONDS = _seconds("SPEECH_TIMEOUT_SECONDS", 15)
+
+
+def _card_days(default=30):
+    raw = os.environ.get("CARD_EXPIRY_DAYS", "").strip()
+    if not raw:
+        return default
+    if raw.isdecimal() and 1 <= int(raw) <= 365:
+        return int(raw)
+    logging.getLogger(__name__).warning("Ignoring invalid CARD_EXPIRY_DAYS; using %s days.", default)
+    return default
+
+
+CARD_EXPIRY_DAYS = _card_days()  # How long the link of a private card works.
 MAX_AUDIO_SECONDS = 30
 MAX_AUDIO_BYTES = 15 * 1024 * 1024
 

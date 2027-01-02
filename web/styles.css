@@ -213,6 +213,37 @@ input { min-height: 44px; padding: 8px 12px; border: 1px solid #cfd3dc; border-r
 .sheet { display: flex; flex-direction: column; gap: 10px; width: 100%; padding: 18px; border-radius: 28px; background: #fff; color: var(--ink); }
 .sheet p { margin: 0; text-align: center; line-height: 1.55; }
 
+/* ---------- messages, banner, cards ---------- */
+.badge { flex: none; display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--red); color: #fff; font: 700 13px/1 Inter, system-ui, sans-serif; }
+.app-art { position: relative; }
+.app-art .badge { position: absolute; top: -7px; right: -7px; }
+.one-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thread-title { margin: 0; font-size: 18px; text-align: center; }
+.thread-label { padding: 2px 16px 8px; text-align: center; }
+.thread-body { gap: 16px; padding-top: 8px; }
+.sms { max-width: 86%; }
+.sms-time { display: block; margin: 0 0 4px 4px; color: var(--muted); font-size: 12px; }
+.sms p { margin: 0; padding: 10px 14px; border-radius: 20px 20px 20px 6px; background: #e3e5ea; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+.sms a { color: var(--blue); }
+.card-frame { flex: 1; width: 100%; min-height: 0; border: 0; background: #eef1f0; }
+.card-approve { flex: none; margin: 10px 16px 0; }
+.screen[data-name="card"] { padding-bottom: 30px; }
+.tick-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.tick-list li { display: flex; justify-content: space-between; gap: 12px; }
+.tick-list li + li { border-top: 1px solid var(--line); }
+.tick { flex-direction: row; align-items: center; gap: 10px; min-height: 46px; color: var(--ink); font-size: 15px; }
+.tick input { flex: none; width: 22px; height: 22px; min-height: 0; margin: 0; padding: 0; accent-color: var(--accent); }
+.on-call .home-badge { margin-top: 62px; }
+.return-to-call { position: absolute; z-index: 4; top: 47px; left: 50%; transform: translateX(-50%); min-height: 44px; padding: 0 18px; border-radius: 99px; background: var(--green); color: #fff; font-size: 14px; font-weight: 600; white-space: nowrap; box-shadow: 0 4px 14px rgba(20,30,50,.25); }
+.sms-banner { position: absolute; z-index: 6; top: 50px; left: 10px; right: 10px; display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 22px; background: #fafafc; color: var(--ink); text-align: left; box-shadow: 0 12px 34px rgba(0,0,0,.35); opacity: 0; visibility: hidden; transform: translateY(-150%); transition: transform .42s cubic-bezier(.2,.9,.25,1.05), opacity .2s ease, visibility 0s .42s; }
+.sms-banner.is-visible { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+.banner-art { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: linear-gradient(160deg, #62d9f5, #1677e6); }
+.banner-art svg { width: 32px; height: 32px; fill: none; stroke: #fff; stroke-width: 3; stroke-linejoin: round; }
+.banner-text { display: flex; flex-direction: column; min-width: 0; font-size: 14px; line-height: 1.4; }
+.banner-text small { color: #8a4b00; font-size: 11px; font-weight: 700; }
+.banner-text strong { font-size: 15px; }
+#banner-body { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+
 /* ---------- real phones: no frame, full viewport ---------- */
 .is-narrow .language-picker { position: static; justify-content: center; height: 52px; border-radius: 0; box-shadow: none; background: #fff; }
 .is-narrow .stage { display: block; height: calc(100% - 52px); height: calc(100dvh - 52px); }
@@ -220,6 +251,7 @@ input { min-height: 44px; padding: 8px 12px; border: 1px solid #cfd3dc; border-r
 .is-narrow .device::before, .is-narrow .device::after, .is-narrow .notch, .is-narrow .status-bar { display: none; }
 .is-narrow .screen-area { width: 100%; height: 100%; border-radius: 0; }
 .is-narrow .screen { padding-top: 8px; }
+.is-narrow .sms-banner, .is-narrow .return-to-call { top: 8px; }
 
 @media (max-height: 700px) {
   .is-narrow .control-circle { width: 52px; height: 52px; }

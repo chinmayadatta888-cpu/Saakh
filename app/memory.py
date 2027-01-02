@@ -206,7 +206,8 @@ def days_active(founder_id):
 
 def has_met(founder_id):
     """True once this persona has talked with Saakh, so that Saakh never introduces itself again."""
-    return days_active(founder_id) > 0 or bool(store.list_entries(founder_id))
+    return days_active(founder_id) > 0 or any(
+        row["source"] != store.SAMPLE_SOURCE for row in store.list_entries(founder_id))  # A loaded sample is not a talk.
 
 
 # The prompt

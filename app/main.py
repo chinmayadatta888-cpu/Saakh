@@ -14,6 +14,7 @@ import traceback
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
+from urllib.parse import quote
 
 from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
@@ -22,7 +23,7 @@ from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import card_urls, config, failures, identity, live, mentor, paid, pipeline, store, stt
+from app import card_routes, card_urls, config, failures, identity, live, mentor, paid, pipeline, store, stt
 from app.config import ADVICE_PLANNER_ENABLED, BRAIN, MAX_AUDIO_BYTES, configure_logging
 from app.extract import ExtractionError
 from app.i18n import UnsupportedLanguage, get_language, get_string
@@ -87,6 +88,7 @@ async def lifespan(_app):
         LOG.info("ADVICE_PLANNER_ENABLED=true; conversational planner is active.")
     else:
         LOG.warning("ADVICE_PLANNER_ENABLED=false; replies use offline conversation templates, not the conversational LLM.")
+    card_urls.announce()
     try:
         yield
     finally:
@@ -94,6 +96,7 @@ async def lifespan(_app):
 
 
 app = FastAPI(title="Saakh API", version="0.1.0", lifespan=lifespan)
+app.include_router(card_routes.router)
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 # Windows can map these to text/plain, which browsers refuse for modules and WebAssembly.
 for _type, _suffix in (("text/javascript", ".js"), ("text/javascript", ".mjs"), ("application/wasm", ".wasm")):
@@ -610,10 +613,9 @@ def card_json(slug: str, http_request: Request):
 
 
 def _card_links(slug, request):
-    try:
-        return card_urls.card_links(slug, request.url.port or 8000)
-    except (ValueError, RuntimeError):
-        raise StarletteHTTPException(status_code=503) from None
+    base, local_only = card_urls.address(card_urls.listening_port(request))
+    encoded = quote(slug, safe="")
+    return {"card_url": f"{base}/card/{encoded}", "qr_url": f"{base}/api/card/{encoded}/qr", "local_only": local_only}
 
 
 def _money_for_card(value):
@@ -642,6 +644,8 @@ def founder_card(slug: str, http_request: Request):
         links = _card_links(slug, http_request)
         qr_path = html.escape(links["qr_url"], quote=True)
         card_address = html.escape(links["card_url"], quote=True)
+        if links["local_only"]:
+            badge += '<p class="badge">A phone cannot open this link or QR now. Saakh is accepting only this computer.</p>'
         content = (
             '<h1>Saakh Card</h1><p>Saakh is an AI assistant.</p>' + badge +
             f'<dl><dt>Date range</dt><dd>{html.escape(dates)}</dd>'

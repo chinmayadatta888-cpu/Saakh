@@ -245,6 +245,15 @@ window.SaakhAudio = (() => {
         beep([660], 0, 0.1, 0.07);
         beep([880], 0.13, 0.14, 0.07);
       },
+      // Quiet and short, so that it can play over Saakh's voice. It never stops the other sounds.
+      message() {
+        if (!ready()) return;
+        const earlier = ringNodes;
+        ringNodes = [];
+        beep([1047], 0, 0.09, 0.05);
+        beep([1568], 0.11, 0.16, 0.05);
+        ringNodes = earlier;
+      },
       ended() {
         if (!ready()) return;
         stopRing();

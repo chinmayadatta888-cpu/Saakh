@@ -39,6 +39,9 @@ class Step5UndoAndCardTests(unittest.TestCase):
         key_patch = patch.dict(os.environ, {"PHONE_HASH_KEY": "phase5-test-key-" * 3})
         key_patch.start()
         self.addCleanup(key_patch.stop)
+        probe = patch.object(card_urls, "reachable", return_value=False)
+        probe.start()
+        self.addCleanup(probe.stop)
         store.init_db()
         self.client = ApiHarness(main.app)
         self.addCleanup(self.client.close)
@@ -160,6 +163,7 @@ class Step5UndoAndCardTests(unittest.TestCase):
                                      ("https://cards.example.org/", f"https://cards.example.org/card/{slug}")):
             with self.subTest(configured=configured), patch.dict(os.environ, {"PUBLIC_BASE_URL": configured}), \
                     patch.object(card_urls, "lan_address", return_value="192.168.1.42"), \
+                    patch.object(card_urls, "reachable", return_value=True), \
                     patch.object(qrcode.QRCode, "add_data", autospec=True, side_effect=original) as add_data:
                 response = self.client.request("GET", f"/api/card/{slug}/qr")
                 self.assertEqual(response.status_code, 200)

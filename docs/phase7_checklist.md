@@ -32,6 +32,18 @@ Open `http://localhost:8000` on the laptop. A phone browser needs HTTPS before i
 - [ ] Say "delete everything", then "yes": it starts again and asks your name.
 - [ ] `/?demo=pushback`: Phone → Saakh → Open offline demo shows the synthetic story.
 
+## Cards and messages
+
+- [ ] Settings → Load sample business (synthetic), on a fresh persona. Loading it again is refused.
+- [ ] In a call say "send me yesterday's sales": Saakh says one line without a question, a sound plays, and the banner slides down. The call goes on.
+- [ ] Say it in Telugu ("నిన్నటి అమ్మకాలు నాకు పంపు") and in Tamil ("நேத்து விற்பனையை எனக்கு அனுப்பு"): the message and the card are in that language.
+- [ ] Ask only "how much did I sell yesterday?": Saakh answers and sends nothing.
+- [ ] Say "send me the sales": Saakh asks which days, once.
+- [ ] Tap the banner: the thread opens while the call continues. Return to call works. The badge goes away after reading.
+- [ ] Run `python -m scripts.network_check`, open its `/health` address on a real phone, then scan the QR of a card. On college Wi-Fi use the phone's hotspot.
+- [ ] Settings → Business card: approve two items, one with its price. Open the public link: nothing else is shown.
+- [ ] Delete the data: the thread is empty and the old links say that the card is not available.
+
 ## Phone browser over HTTPS
 
 - [ ] Below 520 px the frame disappears and the screen fills the viewport.
