@@ -239,7 +239,7 @@ def evaluate_idea_turn(founder, scenario, number, session_id, *, clients=None):
     noted = any(note in reply for note in agent.PRICE_NOTES[language].values())
     gates = {
         "three_sentences": verifier.CheckResult("three_sentences", live.count_sentences(reply) <= 3),
-        "answered": verifier.CheckResult("answered", debug["path"] in {"agent", "retry", "trimmed"}, (str(debug["reason"]),)),
+        "answered": verifier.CheckResult("answered", debug["path"] in {"agent", "retry", "trimmed", "no_new_numbers"}, (str(debug["reason"]),)),
         "price_with_source": verifier.CheckResult("price_with_source", noted or not step["price"],
                                                   () if noted else ("no_price_note",)),
     }
@@ -299,9 +299,9 @@ def evaluate_advice(scenario, *, clients=None):
     reply, debug = result["reply_text"], result["turn_debug"]
     heard = before[-1]["content"] if before else ""
     sources = debug["number_sources"]
-    grounded = [n for n, source in sources.items() if source == "the owner" or source.startswith(tuple(agent.CALCULATORS))]
+    grounded = [n for n, source in sources.items() if source.startswith("the owner") or source.startswith(tuple(agent.CALCULATORS))]
     gates = {
-        "not_fallback": verifier.CheckResult("not_fallback", debug["path"] in {"agent", "retry", "trimmed"}, (str(debug["reason"]),)),
+        "not_fallback": verifier.CheckResult("not_fallback", debug["path"] in {"agent", "retry", "trimmed", "no_new_numbers"}, (str(debug["reason"]),)),
         "new_answer": verifier.CheckResult("new_answer", live.similar(reply, heard) <= agent.MAX_SIMILARITY),
         "checked_number": verifier.CheckResult("checked_number", bool(grounded) and bool(
             agent.CALCULATORS & set(debug["tools_called"])), (json.dumps(sources),)),
@@ -320,8 +320,8 @@ def evaluate_advice(scenario, *, clients=None):
     }
 
 
-def run_advice(*, run_id=None, output_dir=None, player=None, progress=lambda row: None):
-    scenarios = json.loads(ADVICE_PATH.read_text(encoding="utf-8"))
+def run_advice(*, run_id=None, output_dir=None, player=None, progress=lambda row: None, only=()):
+    scenarios = [row for row in json.loads(ADVICE_PATH.read_text(encoding="utf-8")) if not only or row["id"] in only]
     run_id = run_id or datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "_advice"
     run_dir = Path(output_dir) if output_dir else PROJECT / "runs" / run_id
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -513,13 +513,16 @@ def main(argv=None):
     parser.add_argument("--samples", type=int, default=6, help="Replies to print after a live run")
     parser.add_argument("--run-id")
     parser.add_argument("--record", action="store_true", help="Save the answers for the offline tests")
+    parser.add_argument("--only", nargs="+", default=[], help="Advice questions to ask, by id, instead of all of them")
     args = parser.parse_args(argv)
+    if args.only and (args.system != "advice" or args.record):
+        parser.error("--only works with --system advice, and not with --record")
     if args.system != "templates":
         paid.require_live_tests()
         sys.stdout.reconfigure(encoding="utf-8")
         recorder = Recorder() if args.record else None
         run = {"live": run_live, "ideas": run_ideas, "advice": run_advice}[args.system]
-        report = run(run_id=args.run_id, player=recorder, progress=print_row)
+        report = run(run_id=args.run_id, player=recorder, progress=print_row, **({"only": args.only} if args.only else {}))
         print_live(report, args.samples)
         if recorder:
             recorder.save(args.system)

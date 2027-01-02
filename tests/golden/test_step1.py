@@ -40,11 +40,11 @@ class LiveSystemTests(unittest.TestCase):
         self.assertLessEqual(question_share(rows), MAX_QUESTION_SHARE)
 
     def test_the_recorded_advice_run_still_passes(self):
-        """15 advice questions: no fallback, nothing repeated, every recommendation calculated or from the owner."""
+        """21 advice questions: no fallback, nothing repeated, every recommendation calculated or from the owner."""
         with tempfile.TemporaryDirectory() as directory:
             report = run_advice(output_dir=directory, player=Player("advice", fake_clients()["tts"]))
         rows = report["results"]
-        self.assertEqual(len(rows), 15)
+        self.assertEqual(len(rows), 21)
         self.assertEqual({row["language"] for row in rows}, {"en-IN", "te-IN", "ta-IN"})
         businesses = {row["business"] for row in json.loads(ADVICE_PATH.read_text(encoding="utf-8"))}
         self.assertGreaterEqual(len(businesses), 6)

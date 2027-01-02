@@ -235,5 +235,59 @@
   "before": [],
   "prices": [],
   "ask": "నా సెలూన్‌లో ఒక హెల్పర్ నెలకి ₹11,000 అడుగుతున్నాడు. ఒక్కో కటింగ్‌కి నాకు ₹70 మిగులుతుంది. ఆదివారాలు మాత్రమే రద్దీ ఉంటుంది. పెట్టుకోవాలా?"
+ },
+ {
+  "id": "en_margin_credit",
+  "business": "general store",
+  "topic": "credit",
+  "language": "en-IN",
+  "before": [],
+  "prices": [],
+  "ask": "A regular customer wants 4000 rupees of goods on credit per month. I make about 15% margin on them. Should I give it?"
+ },
+ {
+  "id": "te_margin_credit",
+  "business": "general store",
+  "topic": "credit",
+  "language": "te-IN",
+  "before": [],
+  "prices": [],
+  "ask": "రోజూ వచ్చే ఒక కస్టమర్ నెలకి 4000 రూపాయల సరుకు అప్పుగా అడుగుతున్నాడు. వాటి మీద నాకు దాదాపు 15% మార్జిన్ వస్తుంది. ఇవ్వాలా?"
+ },
+ {
+  "id": "ta_margin_credit",
+  "business": "general store",
+  "topic": "credit",
+  "language": "ta-IN",
+  "before": [],
+  "prices": [],
+  "ask": "வழக்கமா வர்ற ஒரு கஸ்டமர் மாசம் 4000 ரூபாய்க்கு சாமான் கடனா கேட்கிறார். அதுல எனக்கு சுமார் 15% மார்ஜின் கிடைக்கும். கொடுக்கலாமா?"
+ },
+ {
+  "id": "en_teastall_price",
+  "business": "tea stall",
+  "topic": "pricing",
+  "language": "en-IN",
+  "before": [],
+  "prices": [],
+  "ask": "I run a tea stall. I sell 120 cups a day. Each cup costs me 6 rupees and I sell it for 10. Should I raise the price to 12?"
+ },
+ {
+  "id": "te_teastall_price",
+  "business": "tea stall",
+  "topic": "pricing",
+  "language": "te-IN",
+  "before": [],
+  "prices": [],
+  "ask": "నాకు టీ కొట్టు ఉంది. రోజుకి 120 కప్పులు అమ్ముతాను. ఒక్కో కప్పుకి 6 రూపాయలు ఖర్చు, 10 రూపాయలకి అమ్ముతున్నాను. ధర 12కి పెంచాలా?"
+ },
+ {
+  "id": "ta_teastall_price",
+  "business": "tea stall",
+  "topic": "pricing",
+  "language": "ta-IN",
+  "before": [],
+  "prices": [],
+  "ask": "நான் டீ கடை வச்சிருக்கேன். ஒரு நாளைக்கு 120 கப் விக்கிறேன். ஒரு கப்புக்கு 6 ரூபாய் செலவு, 10 ரூபாய்க்கு விக்கிறேன். விலையை 12 ஆக ஏத்தலாமா?"
  }
 ]
