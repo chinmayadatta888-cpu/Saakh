@@ -198,8 +198,8 @@ RETURNING_GREETING = {
 
 def begin_opening(state):
     """Remember what the greeting changes, so it can be undone if nobody hears it."""
-    state["opening"] = {"introduced": bool(state.get("ai_introduced")),
-                        "turn_index": state.get("turn_index", 0)}
+    state["opening"] = {"introduced": bool(state.get("ai_introduced")), "turn_index": state.get("turn_index", 0),
+                        **({"awaiting_name": state["awaiting_name"]} if state.get("awaiting_name") else {})}
 
 
 def undo_opening(state):
@@ -213,3 +213,7 @@ def undo_opening(state):
     state["ai_introduced"] = opening["introduced"]
     state["turn_index"] = opening["turn_index"]
     state["awaiting_open_thread"] = False
+    state.pop("awaiting_name", None)
+    if opening.get("awaiting_name"):
+        state["awaiting_name"] = opening["awaiting_name"]
+    state.pop("mentioned_at_opening", None)

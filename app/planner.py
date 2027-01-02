@@ -131,8 +131,8 @@ _SECRET_TEXT_RE = re.compile(
 )
 _DISCLOSURE = {
     "en-IN": ("i am saakh, an ai assistant", "i'm saakh, an ai assistant", "i’m saakh, an ai assistant", "saakh is an ai assistant", "i'm saakh, your ai business partner", "i am saakh, your ai business partner", "your ai business partner"),
-    "ta-IN": ("நான் சாக், ஒரு செயற்கை நுண்ணறிவு உதவியாளர்", "நான் சாக், செயற்கை நுண்ணறிவு", "நான் சாக் என்ற செயற்கை நுண்ணறிவு"),
-    "te-IN": ("నేను సాఖ్, ఒక కృత్రిమ మేధస్సు సహాయకుడిని", "నేను సాఖ్, కృత్రిమ మేధస్సు", "సాఖ్ ఒక కృత్రిమ మేధస్సు సహాయకుడు"),
+    "ta-IN": ("நான் சாக், ஒரு செயற்கை நுண்ணறிவு உதவியாளர்", "நான் சாக், செயற்கை நுண்ணறிவு", "நான் சாக் என்ற செயற்கை நுண்ணறிவு", "செயற்கை நுண்ணறிவு வணிகத் துணை"),
+    "te-IN": ("నేను సాఖ్, ఒక కృత్రిమ మేధస్సు సహాయకుడిని", "నేను సాఖ్, కృత్రిమ మేధస్సు", "సాఖ్ ఒక కృత్రిమ మేధస్సు సహాయకుడు", "కృత్రిమ మేధస్సు వ్యాపార భాగస్వామి"),
 }
 _HOUSEHOLD_TERMS = {
     "en-IN": ("household savings", "family savings", "personal savings", "save at home", "household budget"),
