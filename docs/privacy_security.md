@@ -61,9 +61,11 @@ changed, encrypted text cannot be recovered and saved personas are not found.
 - The recorded speech goes to Sarvam for recognition, and the reply text goes to Sarvam for the voice.
 - Each turn sends the model (Sarvam, or Gemini as a fallback) the conversation, recent records, preferences and remembered facts, in readable form over HTTPS.
   After a call, the words of that call are sent once more to write the notes.
-- A price question sends the item and the region to the search provider.
+- A price lookup sends the item, unit, place and year to the search provider (Tavily), and the item and state to data.gov.in if its key is set.
+  Lookups also run in the background once Saakh knows the type of business.
+- Opening the app's page loads fonts from Google, which then sees the IP address. This happens before consent.
 
-Use synthetic data only with these services. See `privacy_terms_check.md` for their terms.
+Use synthetic data only with these services. `privacy_terms_check.md` lists exactly what goes where, and what each provider may do with it.
 
 ## How long things are kept
 
