@@ -59,7 +59,8 @@ td:last-child{text-align:right;font-variant-numeric:tabular-nums}
 .qr{margin:16px 0 0;text-align:center}
 .qr svg{display:block;width:184px;height:184px;margin:0 auto 8px}
 .qr p{margin:4px 0 0}
-.qr a{color:var(--soft);font-size:13px;overflow-wrap:anywhere}
+/* To be typed on a phone: letters that look alike differ, and no underline hides a _ */
+.qr a{display:block;margin-top:10px;color:var(--ink);font:16px/1.6 Consolas,"Roboto Mono",Menlo,monospace;text-decoration:none;overflow-wrap:anywhere;user-select:all}
 .foot{margin:18px 6px 0;color:var(--soft);font-size:13px;text-align:center}
 """
 

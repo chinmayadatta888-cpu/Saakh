@@ -162,7 +162,7 @@
     "business_stopped": "கார்டு எடுக்கப்பட்டது. பழைய லிங்க் இனி வேலை செய்யாது.",
     "business_empty": "ஒரு பெயரை எழுதுங்கள், அல்லது நீங்கள் விற்பதைத் தேர்வு செய்யுங்கள்.",
     "business_choose": "எதைக் காட்டுவது என்று தேர்வு செய்",
-    "link_local_only": "இந்த லிங்க்கும் QR-ம் இந்தக் கணினியில் மட்டுமே வேலை செய்யும், போனில் திறக்காது."
+    "link_local_only": "இந்த லிங்க்கும் QR-ம் இப்போது போனில் திறக்காது. சாக் இப்போது இந்தக் கணினிக்கு மட்டுமே கிடைக்கிறது."
   },
   "te-IN": {
     "ai_disclosure": "నేను సాఖ్, ఒక కృత్రిమ మేధస్సు సహాయకుడిని.",
@@ -327,7 +327,7 @@
     "business_stopped": "కార్డ్ తీసేశాం. పాత లింక్ ఇక పనిచేయదు.",
     "business_empty": "ఒక పేరు రాయండి, లేదా మీరు అమ్మేది టిక్ చేయండి.",
     "business_choose": "ఏది చూపించాలో ఎంచుకోండి",
-    "link_local_only": "ఈ లింక్, QR ఈ కంప్యూటర్‌లో మాత్రమే పనిచేస్తాయి, ఫోన్‌లో తెరుచుకోవు."
+    "link_local_only": "ఈ లింక్, QR ఇప్పుడు ఫోన్‌లో తెరుచుకోవు. సాఖ్ ప్రస్తుతం ఈ కంప్యూటర్‌కి మాత్రమే అందుబాటులో ఉంది."
   },
   "en-IN": {
     "ai_disclosure": "I am Saakh, an AI assistant.",
@@ -492,6 +492,6 @@
     "business_stopped": "The card is down. Its old link no longer works.",
     "business_empty": "Add a name or tick something you sell.",
     "business_choose": "Choose what to show",
-    "link_local_only": "This link and QR work only on this computer, not on a phone."
+    "link_local_only": "A phone cannot open this link or QR now. Saakh is accepting only this computer."
   }
 }

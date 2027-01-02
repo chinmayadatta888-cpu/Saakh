@@ -645,7 +645,7 @@ def founder_card(slug: str, http_request: Request):
         qr_path = html.escape(links["qr_url"], quote=True)
         card_address = html.escape(links["card_url"], quote=True)
         if links["local_only"]:
-            badge += '<p class="badge">This link and QR work only on this computer, not on a phone.</p>'
+            badge += '<p class="badge">A phone cannot open this link or QR now. Saakh is accepting only this computer.</p>'
         content = (
             '<h1>Saakh Card</h1><p>Saakh is an AI assistant.</p>' + badge +
             f'<dl><dt>Date range</dt><dd>{html.escape(dates)}</dd>'

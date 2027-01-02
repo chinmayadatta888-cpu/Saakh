@@ -287,14 +287,14 @@ class AddressTests(CardCase):
                     page = self.http.get(path).text
                     self.assertEqual(decode(page), base + path)
                     self.assertIn(html.escape(base + path), page)
-                    self.assertNotIn("only on this computer", page)
+                    self.assertNotIn("phone cannot open", page)
                 self.assertEqual(self.thread()["messages"][-1]["link"], base + private)
 
     def test_the_address_is_chosen_in_order_and_localhost_is_never_silent(self):
         private = self.send("sales", "today")["path"]
         for configured, lan, answers, expected in (
                 ("", "192.168.1.7", True, ("http://192.168.1.7:8000", False)),
-                ("", "192.168.1.7", False, ("http://localhost:8000", True)),
+                ("", "192.168.1.7", False, ("http://192.168.1.7:8000", True)),
                 ("", None, False, ("http://localhost:8000", True)),
                 ("not a url", "192.168.1.7", True, ("http://192.168.1.7:8000", False)),
                 ("http://localhost:8000", "192.168.1.7", True, ("http://localhost:8000", True)),
@@ -305,7 +305,7 @@ class AddressTests(CardCase):
                 self.assertEqual(card_urls.address(8000), expected)
                 page = self.http.get(private).text
                 self.assertEqual(decode(page), expected[0] + private)
-                self.assertEqual("only on this computer" in page, expected[1])
+                self.assertEqual("phone cannot open" in page, expected[1])
                 self.assertEqual(self.thread()["local_only"], expected[1])
 
     def test_the_port_is_read_from_the_command_line(self):
