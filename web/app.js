@@ -685,11 +685,23 @@
 
   const pause = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
 
+  // Saakh writes its notes of the call afterwards. Nothing on the page waits for this.
+  function reportCallEnd() {
+    if (!sessionId || !token()) return;
+    fetch("/api/call/end", {
+      method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ browser_token: token(), session_id: sessionId }),
+    }).catch(() => console.warn("[Saakh request] /api/call/end got no answer"));
+  }
+
+  window.addEventListener("pagehide", () => { if (call) reportCallEnd(); });
+
   function endCall() {
     if (!call) return;
     const active = call;
     call = null;
     active.turn.disconnect();
+    reportCallEnd();
     for (const controller of active.hearing.values()) controller.abort();
     for (const reply of [active.reply, active.greeting]) {
       reply?.controller.abort();

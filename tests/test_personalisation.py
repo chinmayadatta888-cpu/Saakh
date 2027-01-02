@@ -130,6 +130,7 @@ class GreetingTests(PersonaCase):
         founder = self.persona(token)
         session = self.turn(token, "my name is Ravi")["session_id"]
         self.assertEqual(self.greet(token)["reply_text"], "Hello Ravi! Tell me, what's on your mind today?")
+        session = self.turn(token, "I sell idli near the bus stand")["session_id"]
         memory.save_notes(founder, session, memory.call_messages(founder, session), language="en-IN", summary=["Ravi said hello."],
                           open_items=["Ask the landlord about the rent", "Call the milk supplier"])
         call_again = self.greet(token)

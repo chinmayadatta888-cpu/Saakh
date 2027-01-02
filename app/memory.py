@@ -150,6 +150,13 @@ def calls_without_notes(founder_id):
             (founder_id,))]
 
 
+def forget_words(founder_id, session_id, last_id):
+    """Drop the words of a call up to one message."""
+    with store.closing(store._connect()) as db, db:
+        db.execute("DELETE FROM call_messages WHERE founder_id = ? AND session_id = ? AND id <= ?",
+                   (founder_id, session_id, last_id))
+
+
 def save_notes(founder_id, session_id, messages, *, language, summary, open_items, new_facts=(), made_by="model",
                keep_messages=False):
     """Write the notes and facts of a call and drop its words, in one transaction.

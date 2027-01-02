@@ -1026,6 +1026,9 @@ def converse(founder, *, session_id=None, language=None, text=None, audio_path=N
     stage = session["stage"]
     if opening:
         state.pop("erase_asked", None)  # A new call never inherits a half-made decision to delete.
+    if opening and clients.get("brain") == "agent":
+        from app import call_notes
+        call_notes.catch_up(founder_id, clients)
     if opening == "silence" and not transcript:
         live.begin_opening(state)
         if clients.get("brain") == "agent":

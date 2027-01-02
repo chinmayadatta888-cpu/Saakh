@@ -371,7 +371,7 @@ SCHEMA = {
 
 def _was_said(name, text):
     """True when the owner said the name, in any script: రవి and Ravi are the same."""
-    said = re.findall(r"[^\W\d_]+|[\u0B80-\u0BFF\u0C00-\u0C7F]+", names.plain(text).casefold())
+    said = re.findall(r"[\u0B80-\u0BFF\u0C00-\u0C7F]+|[^\W\d_]+", names.plain(text).casefold())
     return all(any(heard == word or len(word) > 2 and heard.startswith(word) or
                    bool(names.INDIAN.search(heard)) != bool(names.INDIAN.search(word)) and
                    verifier._sounds(names.to_latin(heard)) == verifier._sounds(names.to_latin(word))

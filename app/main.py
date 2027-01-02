@@ -137,6 +137,11 @@ class DeleteRequest(BaseModel):
     pin: str | None = Field(default=None, min_length=4, max_length=4, pattern=r"^\d{4}$")
 
 
+class CallEndRequest(BaseModel):
+    browser_token: str = Field(min_length=24, max_length=200)
+    session_id: str = Field(min_length=1, max_length=64)
+
+
 class UndoRequest(BaseModel):
     browser_token: str = Field(min_length=24, max_length=200)
 
@@ -527,6 +532,17 @@ async def converse_stream(request: StreamTurnRequest, http_request: Request):
 
     return StreamingResponse(lines(), media_type="application/x-ndjson",
                              headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
+@app.post("/api/call/end")
+def call_end(request: CallEndRequest, http_request: Request):
+    """The caller has hung up: write the notes of the call in the background."""
+    founder = _existing_founder("browser", browser_token=request.browser_token)
+    clients = http_request.app.state.mentor_clients
+    if clients.get("brain") == "agent" and store.get_conversation_session(request.session_id, founder["id"]):
+        from app import call_notes
+        call_notes.after_call(founder["id"], request.session_id, clients)
+    return {"ok": True}
 
 
 def _identity_for_request(channel, caller_number, browser_token):

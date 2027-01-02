@@ -264,6 +264,33 @@ _TRIAL = re.compile(
 _TOOL_TALK = re.compile(r"^(?:the )?(?:tool|calculator|calculation|system|data) (?:shows?|says?|found|gives?)(?: that)?[,:]? ", re.I)
 
 
+# The sentence claims to remember something. "I don't remember" is no such claim.
+_RECALLS = re.compile(
+    r"\b(?:last (?:time|call)|(?:in|from) (?:our|the|an) (?:last|earlier|previous) (?:call|talk|chat)|as you (?:said|told|mentioned)|i remember|"
+    r"you (?:had |have |already )?(?:told me|mentioned)|you said (?:earlier|before|last|yesterday)|when we (?:last )?(?:spoke|talked)|"
+    r"we (?:talked|spoke) (?:about|of))\b|పోయిన ?సారి|గత ?సారి|గుర్తుంది|గుర్తు ఉంది|(?:ఇంతకు ?)?ముందు (?:మీరు )?చెప్పా|మీరు చెప్పినట్ట|చెప్పారు కదా|"
+    r"(?:போன|கடந்த) (?:தடவை|முறை)|ஞாபகம் இருக்க|நினைவிருக்க|முன்னாடி (?:நீங்க )?சொன்ன|நீங்க (?:முன்னாடி )?சொன்ன (?:மாதிரி|படி)|சொன்னீங்கல்ல", re.I)
+# These may also mean the message that is being answered.
+_JUST_SAID = re.compile(r"\b(?:as you (?:said|told|mentioned)|you (?:told me|mentioned))\b|మీరు చెప్పినట్ట|చెప్పారు కదా|நீங்க சொன்ன (?:மாதிரி|படி)|சொன்னீங்கல்ல", re.I)
+_AGES = re.compile(r"(\d+)(?= ?(?:days? ago|రోజుల (?:క్రితం|కిందట|ముందు)|நாள(?:ுக்கு|ைக்கு) முன்|நாள் முன்))", re.I)
+_EVERYDAY = frozenset("last time call said told ment reme earl when your goal have that this want need shop busi about with from they them there "
+                      "spok talk then what make keep good more take here know like into over each పోయి సారి చెప్ గుర్ మీరు కదా ఇప్ போன தடவ முறை சொன் நீங் ஞாபக".split())
+
+
+def _unfounded_memory(sentence, sources, now):
+    """True if the sentence claims to remember something that nothing stored or said supports. `now` is the owner's message."""
+    if not _RECALLS.search(sentence):
+        return False
+    if not _RECALLS.search(_JUST_SAID.sub(" ", sentence)):
+        sources += " " + now
+    words = memory.stems(sentence) - _EVERYDAY
+    if not sources.strip():
+        return True
+    # The owner may have said it in another language, and then the words cannot be compared.
+    scripts = [bool(names.INDIAN.search(text)) for text in (sentence, sources)]
+    return scripts[0] == scripts[1] and bool(words) and not words & memory.stems(sources)
+
+
 def _without_trial(text):
     return _TRIAL.sub(lambda m: m.group()[:-len(m["n"] or m["i"])] + " ", text)
 
@@ -337,6 +364,7 @@ class _Reply:
     def __init__(self, check, emit, avoid=(), polish=lambda sentence: _TAMIL_ADDRESS.sub("", sentence)):
         self._check, self._emit, self._polish = check, emit, polish
         self.max_sentences = MAX_SENTENCES
+        self.recalled = False  # Something from the past was mentioned. Once in a reply is enough.
         self.advised = False  # Something was calculated, so the answer is a recommendation and not a question.
         self.words_only = False  # The third try: any sentence with a number that the owner did not say is left out.
         self.last_try = False  # Then a wrong sentence is left out and the right ones around it are kept.
@@ -377,6 +405,8 @@ class _Reply:
                for heard in (*self._avoid, *([self.text] if len(sentence) >= 25 else []),
                                 *(s for s in self.sentences if len(s) >= 25))):
             self.repeated = True
+            return False
+        if self.recalled and _RECALLS.search(sentence):
             return False
         if live.is_question(sentence) and (self._asked or (self.sentences and _FILLER.search(sentence))):
             return False
@@ -437,6 +467,7 @@ class _Reply:
         if not self._in_quote:
             self._count += 1
             self._asked = self._asked or live.is_question(sentence)
+            self.recalled = self.recalled or bool(_RECALLS.search(sentence))
         if len(re.findall('["“”]', sentence)) % 2:
             self._in_quote = not self._in_quote
         if self._emit:
@@ -606,6 +637,8 @@ def _feedback(problem, user_text):
                                   + json.dumps(user_text, ensure_ascii=False),
         "wrong_margin": f"You said the wrong amount is left at that price. The calculator found: {detail}. Say that one.",
         "tool_call_as_text": "You wrote a tool call as text. Call the tool itself, and never write its name.",
+        "unknown_memory": "The owner never told you that. Do not claim to remember it. If they ask about it, say that you do "
+                          "not have it noted. Otherwise say nothing about earlier talks.",
         "household_savings": "Do not talk about family or household money.",
         "empty_reply": "You wrote nothing. Answer the owner.",
     }.get(kind, problem)
@@ -965,6 +998,16 @@ def run(founder_id, state, user_text, language, *, client=None, meter=None, emit
                                 ensure_ascii=False, default=str)
         if any(script.search(text) for script in _OTHER_SCRIPTS[language]):
             return f"wrong_language:write in {LANGUAGE_NAMES[language]}"
+        remembered = records.get("remembered") or {}
+        sources = json.dumps([{key: value for key, value in remembered.items() if key != "days_the_owner_has_talked_with_you"} or None,
+                              *(records.get(key) for key in ("customers_who_owe_us", "recent_entries", "payments_planned"))],
+                             ensure_ascii=False, default=str) if records else ""
+        sources = re.sub(r"\bnull\b|[\[\], ]+", " ", sources) + " ".join(
+            m["content"] for m in talk)
+        if any(_unfounded_memory(s, sources, user_text) for s in live.split_sentences(text)):
+            return "unknown_memory"
+        ages = {int(n) for n in re.findall(r"(\d+) days ago", json.dumps(remembered))}
+        text = _AGES.sub(lambda m: " " if int(m.group(1)) in ages else m.group(), text)
         options = [row for name, result in results if name == "evaluate_options" for row in result.get("options") or ()]
         gaps = _values([result.get("differences") for name, result in results if name == "evaluate_options"])
         wrong = next(filter(None, (_wrong_margin(s, options, gaps) for s in live.split_sentences(text))), None)
