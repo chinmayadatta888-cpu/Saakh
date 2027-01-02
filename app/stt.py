@@ -58,10 +58,11 @@ def transcribe_file(path, mode="codemix", *, language_code="ta-IN", client=None,
     started = time.perf_counter()
     try:
         with Path(path).open("rb") as audio:
-            response = client.speech_to_text.transcribe(
-                file=audio, model="saaras:v4", mode=mode, language_code=language_code,
-                request_options={"max_retries": 0, "timeout_in_seconds": config.SPEECH_TIMEOUT_SECONDS},
-            )
+            with paid.audio_length(audio_seconds):
+                response = client.speech_to_text.transcribe(
+                    file=audio, model="saaras:v4", mode=mode, language_code=language_code,
+                    request_options={"max_retries": 0, "timeout_in_seconds": config.SPEECH_TIMEOUT_SECONDS},
+                )
         if not isinstance(response.transcript, str) or not response.transcript.strip():
             raise TranscriptionError("The speech service returned an empty transcript.")
         detected_language = (getattr(response, "language_code", None)

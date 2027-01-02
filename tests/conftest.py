@@ -2,9 +2,15 @@
 
 import os
 import socket
+import tempfile
 
 os.environ["ADVICE_PLANNER_ENABLED"] = "false"
 os.environ["BRAIN"] = "legacy"
+
+# Tests never touch the real usage counts, unless they really spend something.
+if os.environ.get("ALLOW_LIVE_TESTS", "").strip() != "1":
+    _ledger_folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+    os.environ["USAGE_LEDGER_PATH"] = os.path.join(_ledger_folder.name, "usage.db")
 
 from app import paid, prices  # noqa: E402  Loads .env, so the search keys can be removed after it.
 

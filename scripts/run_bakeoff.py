@@ -98,14 +98,17 @@ class JsonRestClient:
 
     @staticmethod
     def _http_json(url, headers, payload):
-        paid.check("gemini" if "googleapis" in url else "sarvam")
+        provider = "gemini" if "googleapis" in url else "sarvam"
+        paid.begin(provider, "llm_calls")
         request = urllib.request.Request(
             url, data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
             headers={**headers, "Content-Type": "application/json"}, method="POST",
         )
         try:
             with urllib.request.urlopen(request, timeout=45) as response:
-                return json.loads(response.read().decode("utf-8"))
+                result = json.loads(response.read().decode("utf-8"))
+            paid.record_tokens(provider, result.get("usage"), request_size=len(request.data))
+            return result
         except urllib.error.HTTPError as error:
             # Read only enough of the response to classify unsupported tool use;
             # never persist or print provider payloads or credential material.

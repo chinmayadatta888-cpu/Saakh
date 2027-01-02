@@ -103,8 +103,6 @@ def _transport_error(reason, stage=None):
 
 
 def request_interaction(payload, *, key=None, opener=None, timeout=30):
-    if opener is None:
-        paid.check("gemini")
     key = key or os.environ.get("GEMINI_API_KEY", "")
     if not key:
         raise GeminiError(0, "GEMINI_API_KEY is not set in the process environment.", category="missing_key")
@@ -112,6 +110,21 @@ def request_interaction(payload, *, key=None, opener=None, timeout=30):
         ENDPOINT, data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
         headers={"Content-Type": "application/json", "x-goog-api-key": key}, method="POST",
     )
+    if opener is None:
+        paid.begin("gemini", "llm_calls")
+        try:
+            result = _send(request, None, timeout, key)
+        except GeminiError as exc:
+            paid.record("gemini", failed_calls=1)
+            if exc.category != "http_error":  # It may have been answered, and billed, without us hearing it.
+                paid.record_tokens("gemini", None, request_size=len(request.data))
+            raise
+        paid.record_tokens("gemini", result.get("usage"), request_size=len(request.data))
+        return result
+    return _send(request, opener, timeout, key)
+
+
+def _send(request, opener, timeout, key):
     progress = {}
     try:
         open_request = opener or (lambda req, timeout: _tracked_open(req, timeout, progress))

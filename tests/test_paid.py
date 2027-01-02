@@ -66,7 +66,7 @@ class GateTests(TestCase):
         modules = {name: module for name, module in sys.modules.items() if name != "pytest"}
         with patch.object(paid.sys, "modules", modules):
             self.assertTrue(paid.start_server())
-            paid.check("sarvam")
+            paid.begin("sarvam", "llm_calls")
             with patch.dict(os.environ, {"ALLOW_LIVE_TESTS": "0"}):
                 self.assertFalse(paid.start_server())
 

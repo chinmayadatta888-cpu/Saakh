@@ -6,7 +6,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from app import paid
+from app import ledger, paid
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 
@@ -21,7 +21,7 @@ def preserved_environment(environment):
             "GEMINI_TIMEOUT_SECONDS", "CHAT_FALLBACK_TIMEOUT_SECONDS", "SPEECH_TIMEOUT_SECONDS",
             "TTS_SPEAKER_TA", "TTS_SPEAKER_TE", "TTS_SPEAKER_EN",
             "TTS_PACE_TA", "TTS_PACE_TE", "TTS_PACE_EN",
-            "TAVILY_API_KEY", "DATA_GOV_IN_API_KEY",
+            "TAVILY_API_KEY", "DATA_GOV_IN_API_KEY", "DAILY_BUDGET_INR", "USAGE_LEDGER_PATH",
         )
         if environment.get(name)
     }
@@ -43,13 +43,13 @@ if _live_tests is not None:
 paid.warn()
 os.environ.update(_configured_environment)
 
-# Approximate public pay-as-you-go rates, checked against Sarvam pricing docs
-# on 2026-12-29. Actual dashboard credits can differ by plan and billing rules.
-STT_RUPEES_PER_MINUTE = 0.49
-TTS_RUPEES_PER_1000_CHARACTERS = 3.00  # Bulbul v3, used by app.tts.MODEL
-LLM_RUPEES_PER_MILLION_CACHED_INPUT_TOKENS = 0.25
-LLM_RUPEES_PER_MILLION_INPUT_TOKENS = 10.00
-LLM_RUPEES_PER_MILLION_OUTPUT_TOKENS = 25.00
+# Approximate public pay-as-you-go rates, kept in config/usage_rates.json and not verified against a bill.
+_sarvam_rates, _gemini_rates = (ledger.RATES["rates"][name] for name in ("sarvam", "gemini"))
+STT_RUPEES_PER_MINUTE = _sarvam_rates["stt_seconds"]["rupees"]
+TTS_RUPEES_PER_1000_CHARACTERS = _sarvam_rates["tts_characters"]["rupees"]  # Bulbul v3, used by app.tts.MODEL
+LLM_RUPEES_PER_MILLION_CACHED_INPUT_TOKENS = _sarvam_rates["cached_input_tokens"]["rupees"]
+LLM_RUPEES_PER_MILLION_INPUT_TOKENS = _sarvam_rates["input_tokens"]["rupees"]
+LLM_RUPEES_PER_MILLION_OUTPUT_TOKENS = _sarvam_rates["output_tokens"]["rupees"]
 ADVICE_PLANNER_ENABLED = os.environ.get("ADVICE_PLANNER_ENABLED", "false").strip().casefold() in {
     "1", "true", "yes", "on",
 }
@@ -71,9 +71,8 @@ def llm_chain(environment):
 
 LLM_CHAIN = llm_chain(os.environ)
 GEMINI_MODEL = next((name for name in (*LLM_CHAIN, *DEFAULT_LLM_CHAIN) if name.startswith("gemini-")))
-# Conservative paid-tier estimates using ₹100/USD and the published January 2027 rates.
-GEMINI_INPUT_INR_PER_MILLION = 150.0
-GEMINI_OUTPUT_INR_PER_MILLION = 750.0
+GEMINI_INPUT_INR_PER_MILLION = _gemini_rates["input_tokens"]["rupees"]
+GEMINI_OUTPUT_INR_PER_MILLION = _gemini_rates["output_tokens"]["rupees"]
 
 TTS_SPEAKER_TA = os.environ.get("TTS_SPEAKER_TA", "ishita").strip() or "ishita"
 TTS_SPEAKER_TE = os.environ.get("TTS_SPEAKER_TE", "neha").strip() or "neha"

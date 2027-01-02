@@ -137,7 +137,7 @@ def price_range(facts):
 def search_web(query):
     """One basic Tavily search, which costs one credit."""
     import httpx
-    paid.check("tavily")
+    paid.begin("tavily", "search_calls")
     response = httpx.post(
         TAVILY_URL, headers={"Authorization": "Bearer " + os.environ["TAVILY_API_KEY"]},
         json={"query": query, "search_depth": "basic", "topic": "general", "country": "india", "max_results": 8},
@@ -150,7 +150,7 @@ def search_web(query):
 def search_mandi(item, region):
     """Today's wholesale prices per quintal from Agmarknet through data.gov.in."""
     import httpx
-    paid.check("data.gov.in")
+    paid.begin("data.gov.in", "search_calls")
     params = {"api-key": os.environ["DATA_GOV_IN_API_KEY"], "format": "json", "limit": 100,
               "filters[commodity]": item.title()}
     if region.casefold() != "india":
