@@ -36,6 +36,15 @@ def _scale(match):
     return next((Decimal(value) for i, (value, _) in enumerate(_SCALES) if match.group(f"s{i}")), Decimal(1))
 
 
+_PERCENT = re.compile(rf"(?P<n>\d+(?:\.\d+)?|{'|'.join(sorted(map(re.escape, _WORDS), key=len, reverse=True))})\s*"
+                      r"(?:%|per\s?cent|percentage|சதவீத|சதவிகித|சதம்|பர்சென்ட்|பெர்சென்ட்|శాతం|శాత|పర్సెంట్|పర్సంట్)", re.I)
+
+
+def percents(text):
+    """Percentages that were said, such as the 15 in "about 15% margin"."""
+    return {Decimal(_WORDS.get(match["n"].casefold(), match["n"])) for match in _PERCENT.finditer(str(text))}
+
+
 def counts(text):
     """Small numbers that were said in words, such as the 2 in "every two weeks"."""
     return {Decimal(_WORDS[match.group().casefold()]) for match in _COUNT.finditer(str(text))
