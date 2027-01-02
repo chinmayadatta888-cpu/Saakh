@@ -81,21 +81,28 @@ link or the QR code on a real phone, both must be on the same Wi-Fi and the serv
 .\venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
-At startup the server prints the address that the cards use. `PUBLIC_BASE_URL` comes first, then the network address of this computer. If neither
-works, the links use `localhost` and every card says that it opens on this computer only. A new Wi-Fi network means a new address: old messages
-follow it, but a QR code that was already printed or photographed does not.
+At startup the server prints the address that the QR codes encode, and each card shows its full address under the QR code. `PUBLIC_BASE_URL` is
+used as it is when set. Otherwise it is the address of the adapter with the default route; WSL, VirtualBox, VMware, Hyper-V and VPN adapters are
+skipped. If the server does not accept connections from the network, the log and every card say that a phone cannot open it. A new network means
+a new address: old messages follow it, but a QR code that was already printed or photographed does not.
 
-If the phone cannot open the card:
+If the phone cannot open the card, leave the server running and run this in a second window:
 
-1. Windows Firewall may ask about Python the first time. Allow it for the network type you are on. Windows treats new Wi-Fi networks as Public.
-   If it did not ask, run this once in PowerShell as administrator:
+```powershell
+.\venv\Scripts\python.exe -m scripts.network_check
+```
+
+1. Type the `/health` address that it prints on the phone, with `http://` in front. If it shows `{"ok":true}`, the network is fine.
+2. College, office and guest Wi-Fi often keep devices apart. Nothing on this computer changes that. Turn on the hotspot of the phone, connect
+   this computer to it, restart the server and open a new card. The computer then uses the mobile data of the phone.
+3. Windows Firewall may ask about Python the first time. Allow it for the type of network you are on. For a network marked as Private, you can
+   also run this once in PowerShell as administrator:
 
    ```powershell
-   New-NetFirewallRule -DisplayName "Saakh 8000" -Direction Inbound -Protocol TCP -LocalPort 8000 -Action Allow -Profile Any -RemoteAddress LocalSubnet
+   New-NetFirewallRule -DisplayName "Saakh 8000" -Direction Inbound -Protocol TCP -LocalPort 8000 -Action Allow -Profile Private -RemoteAddress LocalSubnet
    ```
 
    Remove it afterwards with `Remove-NetFirewallRule -DisplayName "Saakh 8000"`.
-2. College and office Wi-Fi often blocks one device from reaching another. Connect both to a phone hotspot and restart the server.
 
 With `--host 0.0.0.0`, anyone on that network can open the whole simulator and use your paid services, up to `DAILY_BUDGET_INR`. Go back to
 `127.0.0.1` when you are done. The microphone works only on `localhost` or HTTPS, so make the call on this computer and use the phone for the cards.

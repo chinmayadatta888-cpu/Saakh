@@ -40,7 +40,7 @@ Open `http://localhost:8000` on the laptop. A phone browser needs HTTPS before i
 - [ ] Ask only "how much did I sell yesterday?": Saakh answers and sends nothing.
 - [ ] Say "send me the sales": Saakh asks which days, once.
 - [ ] Tap the banner: the thread opens while the call continues. Return to call works. The badge goes away after reading.
-- [ ] Scan the QR of a card with a real phone on the same Wi-Fi.
+- [ ] Run `python -m scripts.network_check`, open its `/health` address on a real phone, then scan the QR of a card. On college Wi-Fi use the phone's hotspot.
 - [ ] Settings → Business card: approve two items, one with its price. Open the public link: nothing else is shown.
 - [ ] Delete the data: the thread is empty and the old links say that the card is not available.
 
