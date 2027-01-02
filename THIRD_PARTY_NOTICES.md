@@ -8,7 +8,7 @@ It was checked on 2 January 2027. It is a record of what the packages declare, n
 | Part | Licence | How Saakh uses it | Why it is listed |
 |---|---|---|---|
 | `mutagen` 1.48.1 | **GPL-2.0-or-later** | Installed by `pip`, not copied into this repository. `app/stt.py` and `app/pipeline.py` import it to measure audio that is not WAV. | A copyleft licence. Distributing a bundle that contains it (an installer, a container image) can bring GPL conditions for the whole bundle. |
-| `sarvamai` 0.1.50 | **None declared** | Installed by `pip`. Every Sarvam call goes through it. | The package has no licence field and no licence file. PyPI shows none, and its repository has no `LICENSE` file on the main branch. Sarvam's [EULA](https://www.sarvam.ai/eula) names its SDKs as licensed software. |
+| `sarvamai` 0.1.50 | **None declared** | Installed by `pip`. Every Sarvam call goes through it. | The package has no licence field and no licence file. PyPI shows none, and the repository address it gives was not publicly reachable (404). Sarvam's [EULA](https://www.sarvam.ai/eula) names its SDKs as licensed software. |
 | `certifi` 2026.11.20 | MPL-2.0 | Installed by `pip`, unchanged. | Weak copyleft: changes to its own files must be shared under the MPL. Saakh changes none. |
 | Eigen, inside ONNX Runtime | MPL-2.0 | Listed in ONNX Runtime's own notices. | Weak copyleft, as above. The vendored files are unchanged copies of Microsoft's build. |
 
