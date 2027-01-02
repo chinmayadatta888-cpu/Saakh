@@ -10,7 +10,7 @@ import logging
 import re
 import threading
 
-from app import agent, config, erase, gemini, live, memory, names, preferences, verifier
+from app import agent, config, erase, gemini, household, live, memory, names, preferences, verifier
 from app.amounts import amounts, counts
 
 LOG = logging.getLogger(__name__)
@@ -73,7 +73,7 @@ def _clean_line(line, language, known, known_numbers):
     line = names.plain(line).strip(" -•*")
     if (not line or len(line) > MAX_LINE or agent._TOOL_NAMES.search(line)
             or any(script.search(line) for script in agent._OTHER_SCRIPTS[language])
-            or any(term in line.casefold() for term in agent._HOUSEHOLD)
+            or household.mentioned(line)
             or amounts(line) - known_numbers or verifier.unknown_names(line, known)):
         return None
     first = _STARTS_WITH_NAME.match(line)
@@ -98,7 +98,7 @@ def _clean_fact(fact, language, said, said_numbers):
     main = kept.get(fields[0], "")
     if not main or len(main) > (40 if fields[0] == "name" else 120) or not _heard(main, said, 0.5):
         return None
-    if (agent._TOOL_NAMES.search(main) or amounts(main) - said_numbers or any(term in main.casefold() for term in agent._HOUSEHOLD)
+    if (agent._TOOL_NAMES.search(main) or amounts(main) - said_numbers or household.mentioned(main)
             or any(script.search(main) for script in agent._OTHER_SCRIPTS[language])):
         return None
     if kept.get("unit") and not _heard(kept["unit"], said, 1):
@@ -148,7 +148,7 @@ def _payload(founder_id, messages, language, before):
 def _python_note(founder_id, session_id, messages, talk, language, before):
     """The owner's last words as they were said, until a model can write something better."""
     quotes = [text if len(text) <= 120 else text[:120].rsplit(" ", 1)[0] + "…" for text in talk
-              if not any(term in text.casefold() for term in agent._HOUSEHOLD)][-2:]
+              if not household.mentioned(text)][-2:]
     if quotes:
         memory.save_notes(founder_id, session_id, messages, language=language, summary=[f'The owner said: "{q}"' for q in quotes],
                           open_items=before, made_by="python", keep_messages=True)

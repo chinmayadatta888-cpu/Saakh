@@ -10,7 +10,7 @@ import time
 from datetime import date, timedelta
 from math import isfinite
 
-from app import (compute, erase, extract, failures, greetings, insight, live, memory, names, planner, preferences, rewriter, store,
+from app import (compute, erase, extract, failures, greetings, household, insight, live, memory, names, planner, preferences, rewriter, store,
                  stt, tts, usage as usage_meter)
 from app.i18n import get_language
 
@@ -930,6 +930,8 @@ def _preferences_by_voice(founder_id, session_id, language, state, transcript, c
     if preferences.asks_if_ai(transcript):
         reply = preferences.i_am_ai(prefs, language)
         state["ai_introduced"] = True
+    elif household.asks(transcript):
+        reply = household.REPLY[language]
     elif found and found.whole:
         met = state.get("first_call") and state.get("turn_index", 0) < 3
         reply = " ".join(filter(None, [

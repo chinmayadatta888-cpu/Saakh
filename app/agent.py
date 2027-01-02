@@ -9,7 +9,7 @@ import random
 import re
 import time
 
-from app import (calculator, cards, compute, config, context, decision_tools, extract, failures, gemini, live, memory, names, planner,
+from app import (calculator, cards, compute, config, context, decision_tools, extract, failures, gemini, household, live, memory, names, planner,
                  preferences, prices, store, verifier)
 from app.amounts import amounts, counts, percents
 from app.card_text import TEXT
@@ -241,14 +241,6 @@ TOOL_NAMES = {tool["name"] for tool in TOOLS}
 _SAVE = ("save", "confirm", "అవును", "సేవ్", "భద్రపరచ", "ஆம்", "சேமி", "பதிவு செய்")
 _YES = ("yes", "okay", "ok", "అవును", "సరే", "ஆம்", "சரி")
 _UNDO = ("undo", "వెనక్కి", "రద్దు", "திரும்பப்", "செயல்தவிர்")
-_HOUSEHOLD = (*[term for terms in planner._HOUSEHOLD_TERMS.values() for term in terms],
-              "family money", "household money", "home savings", "family funds",
-              "குடும்பப் பணம்", "வீட்டுப் பணம்", "కుటుంబ డబ్బు", "ఇంటి డబ్బు")
-HOUSEHOLD_REPLY = {
-    "en-IN": "That is your personal money, so I will stay out of it. I can help with the shop side of it.",
-    "ta-IN": "அது உங்கள் சொந்தப் பணம், அதில் நான் கருத்து சொல்ல மாட்டேன். கடை விஷயத்தில் உதவுகிறேன்.",
-    "te-IN": "అది మీ సొంత డబ్బు, అందులో నేను సలహా ఇవ్వను. షాపు విషయంలో సహాయం చేస్తాను.",
-}
 
 
 def numbers(text):
@@ -324,7 +316,7 @@ def _problem(text, basis, known_text):
         found = check(text, known_text)
         if found:
             return f"{kind}:" + ",".join(found)
-    if any(term in text.casefold() for term in _HOUSEHOLD):
+    if household.mentioned(text):
         return "household_savings"
     return None
 
@@ -1096,7 +1088,7 @@ def run(founder_id, state, user_text, language, *, client=None, meter=None, emit
                 reply.say("template", fact)
             return
         if reason == "household_savings":
-            text = HOUSEHOLD_REPLY[language]
+            text = household.REPLY[language]
         elif failure_kind is None:
             text = _fallback(results, language, previous, user_text)
         else:

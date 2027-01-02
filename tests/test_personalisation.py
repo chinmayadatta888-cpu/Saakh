@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from app import agent, context, erase, greetings, live, memory, names, preferences, store
+from app import agent, context, erase, greetings, household, live, memory, names, preferences, store
 from test_agent import Scripted, answer, call
 from test_persona import PersonaCase
 
@@ -89,6 +89,17 @@ class SameReplyTests(PersonaCase):
             reply = self.turn(self.token, question, language, session_id=session)["reply_text"]
             self.assertIn("AI", reply)
             self.assertIn(names.assistant(memory.preferences(self.founder), language), reply)
+
+    def test_household_savings_are_never_advised_on(self):
+        for language, question, other in (
+                ("en-IN", "Should I put my family savings in gold or a fixed deposit?", "I used my family savings last year."),
+                ("te-IN", "ఇంటి పొదుపు ఎక్కడ పెట్టాలి?", "నిన్నటి చీటీ పంపు"), ("ta-IN", "குடும்பச் சேமிப்பை எங்க போடணும்?", "வீட்டு சாப்பாடு எவ்வளவு?")):
+            with self.subTest(language):
+                self.assertIn(household.REPLY[language], self.turn(self.token, question, language)["reply_text"])
+                self.assertFalse(household.asks(other))
+        self.agent.assert_not_called()
+        self.assertFalse(household.asks("I have family savings of 2 lakh, what shop can I start?"))  # A business question.
+        self.assertTrue(household.mentioned("Put it in a Fixed Deposit."))  # The model may not say it either.
 
     def test_the_context_stays_inside_its_budget(self):
         for n in range(60):
