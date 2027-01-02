@@ -43,9 +43,10 @@ Set-Location D:\saakh
 
 The API runs at `http://127.0.0.1:8000`; interactive endpoint details are at `/docs`. Open `http://localhost:8000` for the on-screen phone: Phone → Saakh → Call. See `docs/phase7_checklist.md` for microphone and browser checks.
 
-If a call misbehaves, check every live service with one tiny call each. It prints statuses and setting names, never keys:
+If a call misbehaves, check every live service with one tiny call each. It prints statuses and setting names, never keys. It uses paid services, so it needs the switch described under "Spending":
 
 ```powershell
+$env:ALLOW_LIVE_TESTS = '1'
 .\venv\Scripts\python.exe -m scripts.check_live
 ```
 
@@ -54,6 +55,20 @@ If a call misbehaves, check every live service with one tiny call each. It print
 Market prices come from `app/prices.py`: saved prices (4 days), live mandi prices if `DATA_GOV_IN_API_KEY` is set, a Tavily web search if `TAVILY_API_KEY` is set, then a labelled guess. Only numbers, dates and links are saved. Searches are limited to 15 a day per visitor and 900 a month. `SPEECH_TIMEOUT_SECONDS` (15) and `CHAT_FALLBACK_TIMEOUT_SECONDS` (5, for Sarvam's model) bound the rest.
 
 The call is hands-free. `web/turn.js` decides whose turn it is and holds every threshold in `CONFIG`; `web/audio.js` runs the self-hosted Silero detector in `web/vendor/vad/`. Test the turn logic with `node --test tests/turn.test.js` (pytest runs it too when Node is installed).
+
+## Spending
+
+Only the running web server may call Sarvam, Gemini, Tavily or data.gov.in. Tests and scripts are refused (`app/paid.py`) unless `ALLOW_LIVE_TESTS=1` is set in that terminal window, which prints a loud warning. It is never read from `.env`. `ALLOW_LIVE_TESTS=0` also turns the services off for the server.
+
+Every call is counted per provider and day in `usage.db` (numbers only, no keys, audio or text). See today's totals and estimated cost:
+
+```powershell
+.\venv\Scripts\python.exe -m scripts.usage_report
+```
+
+The rates are in `config/usage_rates.json` and are marked unverified. They ignore free quotas.
+
+When the day's estimate reaches `DAILY_BUDGET_INR` (default 100, India time), the server makes no more paid calls and the caller is told that today's limit is reached. Calls already in progress can go slightly over. For a public deployment, point `USAGE_LEDGER_PATH` at a disk that survives restarts, or the day's count starts again from zero, and keep one shared file for all server processes.
 
 ## Show the synthetic Saakh Card
 

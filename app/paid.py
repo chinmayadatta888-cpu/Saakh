@@ -4,6 +4,8 @@ Nothing may call Sarvam, Gemini, Tavily or data.gov.in unless one of these is tr
 - the web server itself is running, or
 - ALLOW_LIVE_TESTS=1 is set in the shell (never in .env), for a deliberate live script or test.
 ALLOW_LIVE_TESTS=0 turns the services off for the server as well, for example for a browser test.
+
+Once the day's estimated spend reaches DAILY_BUDGET_INR, every paid call is refused until midnight, India time.
 """
 
 from contextlib import contextmanager
@@ -74,11 +76,17 @@ def begin(provider, measure):
 
 
     try:
-        ledger.add(provider, _source(), **{measure: 1})
+        # Services without a rate are free, so they go on working after the budget is used up.
+        over = bool(ledger.RATES["rates"][provider]) and ledger.spent() >= daily_budget()
+        if not over:
+            ledger.add(provider, _source(), **{measure: 1})
     except Exception as exc:
         # Spending that cannot be counted cannot be limited either, so nothing is sent.
         LOG.error("The usage ledger cannot be written, so paid calls are stopped. error=%s", type(exc).__name__)
         raise PaidCallError("blocked", "the usage ledger cannot be written") from None
+    if over:
+        LOG.error("Daily budget of Rs %g reached, so the %s call was not made.", daily_budget(), provider)
+        raise PaidCallError("budget", "the daily budget is used up")
 
 
 def record(provider, **counts):

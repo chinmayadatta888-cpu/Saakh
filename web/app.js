@@ -210,6 +210,7 @@
   const FAILURE_TEXT = {
     server: "error_server", unreachable: "error_service", service: "error_service", busy: "error_service",
     credits: "error_access", key: "error_access", timeout: "error_timeout", internal: "error_internal",
+    blocked: "error_blocked", budget: "error_budget",
   };
   const failureText = (kind) => say(FAILURE_TEXT[kind] || "error_internal");
 
