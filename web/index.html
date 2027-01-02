@@ -43,10 +43,84 @@
             <button type="button" class="back-button" data-go="home"><span data-i18n="back"></span></button>
           </header>
           <h1 id="messages-title" class="large-title" data-i18n="messages_title"></h1>
-          <div class="empty-state">
+          <ul id="thread-list" class="contact-list" hidden>
+            <li>
+              <button type="button" class="contact-row" id="thread-row">
+                <span class="avatar" aria-hidden="true"></span>
+                <span class="contact-text">
+                  <strong data-i18n="contact_name"></strong>
+                  <small id="thread-last" class="one-line"></small>
+                </span>
+                <span id="thread-badge" class="badge" hidden></span>
+                <span class="chevron" aria-hidden="true"></span>
+              </button>
+            </li>
+          </ul>
+          <div id="messages-none" class="empty-state">
             <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 8C13.5 8 5 14.7 5 23c0 4.7 2.8 9 7.100 11.700L10 42l9-4.500c1.600.3 3.300.5 5 .500 10.500 0 19-6.700 19-15S34.500 8 24 8Z" fill="none" stroke="currentColor" stroke-width="2.500"/></svg>
             <p data-i18n="messages_empty"></p>
           </div>
+        </section>
+
+        <section class="screen screen-light" data-name="thread" aria-labelledby="thread-title">
+          <header class="nav-header">
+            <button type="button" class="back-button" data-go="messages"><span data-i18n="messages_title"></span></button>
+          </header>
+          <h1 id="thread-title" class="thread-title" data-i18n="contact_name"></h1>
+          <p class="simulated thread-label" data-i18n="sms_label"></p>
+          <p id="thread-warning" class="simulated thread-label" data-i18n="link_local_only" hidden></p>
+          <div id="thread-body" class="scroll-body thread-body" role="log"></div>
+        </section>
+
+        <section class="screen screen-light" data-name="card" aria-labelledby="card-title">
+          <header class="nav-header">
+            <button type="button" class="back-button" data-go="thread"><span data-i18n="contact_name"></span></button>
+          </header>
+          <h1 id="card-title" class="sr-only" data-i18n="card_viewer_title"></h1>
+          <iframe id="card-frame" class="card-frame" data-i18n-title="card_viewer_title" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"></iframe>
+          <button type="button" id="card-approve" class="button button-primary card-approve" data-i18n="business_choose" hidden></button>
+        </section>
+
+        <section class="screen screen-light" data-name="settings" aria-labelledby="settings-title">
+          <header class="nav-header">
+            <button type="button" class="back-button" data-go="home"><span data-i18n="back"></span></button>
+          </header>
+          <div class="scroll-body">
+            <h1 id="settings-title" class="sheet-title" data-i18n="app_settings"></h1>
+            <div class="group group-actions">
+              <button type="button" class="list-row" data-go="business"><span data-i18n="business_title"></span><span class="chevron" aria-hidden="true"></span></button>
+              <button type="button" class="list-row" data-go="privacy"><span data-i18n="privacy_title"></span><span class="chevron" aria-hidden="true"></span></button>
+            </div>
+            <div class="group">
+              <h2 data-i18n="sample_heading"></h2>
+              <p class="simulated" data-i18n="demo_only_badge"></p>
+              <p class="hint" data-i18n="sample_hint"></p>
+              <button type="button" id="sample-button" class="button button-primary" data-i18n="sample_button"></button>
+              <p id="sample-status" class="status-line" role="status"></p>
+            </div>
+          </div>
+        </section>
+
+        <section class="screen screen-light" data-name="business" aria-labelledby="business-title">
+          <header class="nav-header">
+            <button type="button" class="back-button" data-go="settings"><span data-i18n="app_settings"></span></button>
+          </header>
+          <form id="business-form" class="scroll-body">
+            <h1 id="business-title" class="sheet-title" data-i18n="business_title"></h1>
+            <p class="hint" data-i18n="business_hint"></p>
+            <div class="group">
+              <label><span data-i18n="business_name"></span><input id="business-name" type="text" maxlength="60" autocomplete="off"></label>
+              <label><span data-i18n="business_area"></span><input id="business-area" type="text" maxlength="60" autocomplete="off"></label>
+            </div>
+            <div class="group">
+              <h2 data-i18n="business_items"></h2>
+              <ul id="business-items" class="tick-list"></ul>
+              <p id="business-none" class="hint" data-i18n="business_none"></p>
+            </div>
+            <button type="submit" id="business-approve" class="button button-primary" data-i18n="business_publish"></button>
+            <button type="button" id="business-stop" class="button" data-i18n="business_unpublish" hidden></button>
+            <p id="business-status" class="status-line" role="status"></p>
+          </form>
         </section>
 
         <section class="screen screen-light" data-name="phone" aria-labelledby="phone-title">
@@ -204,6 +278,7 @@
               <div id="card-preview" class="card-preview" hidden>
                 <img id="card-qr" data-i18n-alt="card_heading" alt="">
                 <a id="card-link" target="_blank" rel="noopener noreferrer"></a>
+                <p id="card-local-only" class="simulated" data-i18n="link_local_only" hidden></p>
                 <p id="card-demo-badge" class="simulated" hidden></p>
               </div>
             </div>
@@ -249,6 +324,17 @@
             </div>
           </div>
         </section>
+
+        <button type="button" id="return-to-call" class="return-to-call" hidden><span data-i18n="return_to_call"></span></button>
+
+        <button type="button" id="sms-banner" class="sms-banner" inert>
+          <span class="banner-art" aria-hidden="true"><svg viewBox="0 0 56 56"><path d="M28 12c-11 0-19 7-19 15 0 5 3 9 7 11l-2 8 9-5c2 .4 3 .6 5 .6 11 0 19-6.600 19-14.600S39 12 28 12z"/></svg></span>
+          <span class="banner-text">
+            <small data-i18n="sms_label"></small>
+            <strong data-i18n="contact_name"></strong>
+            <span id="banner-body"></span>
+          </span>
+        </button>
 
         <div id="toast" class="toast" role="status" aria-live="polite"></div>
 

@@ -29,7 +29,7 @@ class Shell(HTMLParser):
         for name, value in attrs:
             if name == "id":
                 self.ids.append(value)
-            elif name in ("data-i18n", "data-i18n-aria", "data-i18n-alt"):
+            elif name in ("data-i18n", "data-i18n-aria", "data-i18n-alt", "data-i18n-title"):
                 self.keys.add(value)
             elif name == "data-name":
                 self.screens.append(value)
@@ -66,7 +66,7 @@ class WebServeTests(unittest.TestCase):
         html, parser = self.shell()
         self.assertEqual(
             set(parser.screens),
-            {"home", "messages", "phone", "contact", "consent", "call", "privacy", "demo"},
+            {"home", "messages", "thread", "card", "settings", "business", "phone", "contact", "consent", "call", "privacy", "demo"},
         )
         for required in ("language-picker", "device", "clock", "app-grid", "dock", "keypad",
                          "call-button", "agree-consent", "call-mute", "call-hold", "call-speaker",

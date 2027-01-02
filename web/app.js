@@ -13,6 +13,7 @@
   const MAX_RING_MS = 4000;
   const SERVER_TIMEOUT_MS = 30000;  // Longer than the server's own limits for each service.
   const NO_SPEECH_MS = 15000;
+  const BANNER_MS = 7000;
   const FRAME = { width: 399, height: 836, narrow: 520 };
   const $ = (id) => document.getElementById(id);
 
@@ -44,6 +45,8 @@
   let demoReason = "manual";
   let toastTimer = null;
   let dialled = "";
+  let messages = [];
+  let bannerTimer = null;
 
   function say(key, variables = {}) {
     let value = strings[key] || "";
@@ -80,7 +83,18 @@
       heading.focus({ preventScroll: true });
     }
     if (name === "privacy") void refreshCard();
+    if (name === "messages") void refreshMessages();
+    if (name === "business") void refreshBusiness();
+    if (name === "settings") $("sample-status").textContent = "";
+    if (name !== "card") $("card-frame").removeAttribute("src");
+    renderReturn();
     if (name === "contact") Audio16k.warmUp();
+  }
+
+  function renderReturn() {
+    const away = Boolean(call) && $("phone").dataset.screen !== "call";
+    $("return-to-call").hidden = !away;
+    $("phone").classList.toggle("on-call", away);
   }
 
   function selectTab(name) {
@@ -126,9 +140,10 @@
     art.style.background = `linear-gradient(160deg, ${from}, ${to})`;
     art.setAttribute("aria-hidden", "true");
     art.innerHTML = `<svg viewBox="0 0 56 56">${glyph}</svg>`;
+    if (id === "messages") art.append(Object.assign(element("span", "badge"), { id: "messages-badge", hidden: true }));
     button.append(art, element("span", "app-name"));
     button.addEventListener("click", () => {
-      if (id === "phone" || id === "messages") showScreen(id);
+      if (["phone", "messages", "settings"].includes(id)) showScreen(id);
       else toast(say("demo_app_toast"));
     });
     return button;
@@ -163,6 +178,7 @@
     for (const node of document.querySelectorAll("[data-i18n]")) node.textContent = say(node.dataset.i18n);
     for (const node of document.querySelectorAll("[data-i18n-aria]")) node.setAttribute("aria-label", say(node.dataset.i18nAria));
     for (const node of document.querySelectorAll("[data-i18n-alt]")) node.alt = say(node.dataset.i18nAlt);
+    for (const node of document.querySelectorAll("[data-i18n-title]")) node.title = say(node.dataset.i18nTitle);
     for (const button of document.querySelectorAll("#language-picker button")) {
       button.textContent = dictionary[button.dataset.language].language_name;
       button.setAttribute("aria-pressed", String(button.dataset.language === code));
@@ -172,11 +188,12 @@
     }
     selectTab($("phone-title").dataset.current || "contacts");
     // Messages from the server or an earlier action are in the previous language.
-    for (const id of ["contact-status", "consent-status", "pin-status", "delete-status", "card-status"]) {
+    for (const id of ["contact-status", "consent-status", "pin-status", "delete-status", "card-status", "sample-status", "business-status"]) {
       $(id).textContent = "";
     }
     renderCallControls();
     renderFallbackSetting();
+    renderMessages();
     if ($("phone").dataset.screen === "demo") void showOfflineDemo(demoReason);
     if ($("phone").dataset.screen === "privacy") void refreshCard();
   }
@@ -482,6 +499,8 @@
           if (event.type === "audio") reply.timing.firstAudio ??= now();
           if (event.type === "error") throw failure(event.kind);
           if (event.type === "done") finished = true;
+          if (event.card_message) void refreshMessages({ banner: true });  // Also when the owner has started to talk again.
+          if (event.persona_reset) void refreshMessages();
           if (event.persona_reset) rememberProfile(event);  // "Delete everything" was confirmed by voice.
           if (reply.held) reply.events.push(event);
           else showEvent(active, reply, event);
@@ -707,12 +726,15 @@
       reply?.controller.abort();
       reply?.player.stop(60);
     }
+    window.setTimeout(() => void refreshMessages({ banner: true }), 400);  // A card whose reply was cut off.
     active.mic?.close();
     active.stream?.getTracks().forEach((track) => track.stop());
     window.clearInterval(active.timer);
     Audio16k.tones.ended();
     renderCallControls();
-    showScreen("contact");
+    renderReturn();
+    // Hanging up does not close a card that is being read.
+    if ($("phone").dataset.screen === "call") showScreen("contact");
   }
 
   async function handleFailure(error) {
@@ -846,6 +868,178 @@
     console.info("[Saakh turn]", { timings_ms: data.timings_ms, cost: data.cost_estimate, debug: data.turn_debug });
   }
 
+  /* ---------- messages (simulated SMS) and cards ---------- */
+
+  async function refreshMessages({ banner = false } = {}) {
+    const owner = token();
+    if (!owner) { messages = []; renderMessages(); return; }
+    const known = messages.at(-1)?.id || 0;
+    try {
+      const thread = await requestJson("/api/messages", { browser_token: owner });
+      if (owner !== token()) return;
+      messages = thread.messages;
+      $("thread-warning").hidden = !thread.local_only;
+    } catch (_) {
+      return;  // The messages are still on the server. The next look at them asks again.
+    }
+    renderMessages();
+    const latest = messages.at(-1);
+    if (banner && latest?.unread && latest.id > known) showBanner(latest);
+    if ($("phone").dataset.screen === "thread") markRead();
+  }
+
+  function renderMessages() {
+    const unread = messages.filter((message) => message.unread).length;
+    for (const id of ["messages-badge", "thread-badge"]) {
+      $(id).hidden = !unread;
+      $(id).textContent = String(unread);
+    }
+    const latest = messages.at(-1);
+    $("thread-list").hidden = !latest;
+    $("messages-none").hidden = Boolean(latest);
+    $("thread-last").textContent = latest?.title || "";
+    const body = $("thread-body");
+    body.replaceChildren(...messages.map((message) => {
+      const bubble = element("article", "sms");
+      bubble.lang = message.language;
+      const time = element("time", "sms-time", new Date(message.created_at).toLocaleString(language || "en-IN",
+        { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }));
+      const text = element("p");
+      const [before, after] = message.text.split(message.link);
+      const link = element("a", "", message.link);
+      link.href = message.link;
+      link.addEventListener("click", (event) => { event.preventDefault(); openCard(message); });
+      text.append(before, link, after || "");
+      bubble.append(time, text);
+      return bubble;
+    }));
+    body.scrollTop = body.scrollHeight;
+  }
+
+  function showBanner(message) {
+    const banner = $("sms-banner");
+    if ($("phone").dataset.screen === "thread") { Audio16k.tones.message(); return; }
+    $("banner-body").textContent = message.preview;
+    banner.lang = message.language;
+    banner.inert = false;
+    banner.classList.add("is-visible");
+    Audio16k.tones.message();
+    window.clearTimeout(bannerTimer);
+    bannerTimer = window.setTimeout(hideBanner, BANNER_MS);
+  }
+
+  function hideBanner() {
+    window.clearTimeout(bannerTimer);
+    $("sms-banner").classList.remove("is-visible");
+    $("sms-banner").inert = true;
+  }
+
+  function openThread() {
+    hideBanner();
+    showScreen("thread");
+    $("thread-body").scrollTop = $("thread-body").scrollHeight;
+    markRead();
+  }
+
+  function markRead() {
+    const unread = messages.filter((message) => message.unread);
+    if (!unread.length) return;
+    for (const message of unread) message.unread = false;
+    for (const id of ["messages-badge", "thread-badge"]) $(id).hidden = true;
+    requestJson("/api/messages/read", { browser_token: token(), up_to: unread.at(-1).id }).catch(() => {});
+  }
+
+  // The same page as the link, loaded from this server so that it opens whatever address the link has.
+  function openCard(message) {
+    showScreen("card");
+    $("card-approve").hidden = message.kind !== "business_draft";
+    $("card-frame").src = message.path;
+  }
+
+  async function loadSample() {
+    const button = $("sample-button");
+    if (!token()) { $("sample-status").textContent = say("sample_needs_consent"); return; }
+    button.disabled = true;
+    try {
+      const result = await requestJson("/api/sample-business", { browser_token: token() });
+      $("sample-status").textContent = say(result.loaded ? "sample_done" : "sample_not_empty");
+    } catch (error) {
+      $("sample-status").textContent = friendlyError(error);
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  function tick(text, checked) {
+    const label = element("label", "tick");
+    const box = element("input");
+    box.type = "checkbox";
+    box.checked = checked;
+    label.append(box, element("span", "", text));
+    return label;
+  }
+
+  function renderBusiness(state) {
+    const shown = state.published;
+    const chosen = new Map((shown?.items || []).map((item) => [item.item, item]));
+    $("business-name").value = shown ? shown.name : state.draft.name;
+    $("business-area").value = shown ? shown.area : state.draft.area;
+    $("business-items").replaceChildren(...state.draft.items.map((item) => {
+      const row = element("li");
+      row.dataset.item = item.item;
+      const old = chosen.get(item.item);
+      row.append(tick(item.item, Boolean(old) || !shown));
+      if (item.price !== null) row.append(tick(`₹${Number(item.price).toLocaleString("en-IN")}`, old ? old.price !== null : false));
+      return row;
+    }));
+    $("business-none").hidden = state.draft.items.length > 0;
+    $("business-stop").hidden = !shown;
+  }
+
+  async function refreshBusiness() {
+    $("business-status").textContent = "";
+    if (!token()) {
+      renderBusiness({ draft: { name: "", area: "", items: [] }, published: null });
+      $("business-status").textContent = say("sample_needs_consent");
+      return;
+    }
+    try {
+      renderBusiness(await requestJson("/api/business-card", { browser_token: token() }));
+    } catch (error) {
+      $("business-status").textContent = friendlyError(error);
+    }
+  }
+
+  async function approveBusiness(event) {
+    event.preventDefault();
+    const items = [...$("business-items").children].map((row) => {
+      const [show, price] = row.querySelectorAll("input");
+      return { item: row.dataset.item, shown: show.checked, show_price: Boolean(price?.checked) };
+    }).filter((item) => item.shown).map(({ item, show_price }) => ({ item, show_price }));
+    const name = $("business-name").value.trim();
+    if (!token()) { $("business-status").textContent = say("sample_needs_consent"); return; }
+    if (!name && !items.length) { $("business-status").textContent = say("business_empty"); return; }
+    if (!await confirmSheet(say("business_confirm"))) return;
+    try {
+      renderBusiness(await requestJson("/api/business-card/approve", {
+        browser_token: token(), name, area: $("business-area").value.trim(), items,
+      }));
+      $("business-status").textContent = say("business_done");
+      await refreshMessages({ banner: true });
+    } catch (error) {
+      $("business-status").textContent = friendlyError(error);
+    }
+  }
+
+  async function stopBusiness() {
+    try {
+      renderBusiness(await requestJson("/api/business-card/stop", { browser_token: token() }));
+      $("business-status").textContent = say("business_stopped");
+    } catch (error) {
+      $("business-status").textContent = friendlyError(error);
+    }
+  }
+
   /* ---------- privacy, card, undo ---------- */
 
   async function undoLastTurn() {
@@ -876,6 +1070,7 @@
       $("card-link").href = card.card_url;
       $("card-link").textContent = `${say("card_link_label")}: ${card.card_url}`;
       $("card-qr").src = `${card.qr_url}?refresh=${Date.now()}`;
+      $("card-local-only").hidden = !card.local_only;
       $("card-demo-badge").hidden = !card.demo_badge;
       $("card-demo-badge").textContent = card.demo_badge || "";
     } catch (error) {
@@ -917,6 +1112,8 @@
         channel: "browser", browser_token: token(), pin: $("delete-pin").value || null,
       });
       rememberProfile(response);  // The new, empty persona.
+      hideBanner();
+      void refreshMessages();
       sessionId = null;
       clearConversation();
       $("delete-form").reset();
@@ -1031,11 +1228,18 @@
         renderFallbackSetting();
       },
       "undo-button": () => { void undoLastTurn(); },
+      "sms-banner": openThread,
+      "thread-row": openThread,
+      "return-to-call": () => showScreen("call"),
+      "card-approve": () => showScreen("business"),
+      "sample-button": () => { void loadSample(); },
+      "business-stop": () => { void stopBusiness(); },
       "card-share-enable": () => { void setCardSharing(true); },
       "card-share-disable": () => { void setCardSharing(false); },
     };
     for (const [id, action] of Object.entries(actions)) $(id).addEventListener("click", action);
     $("pin-form").addEventListener("submit", submitPin);
+    $("business-form").addEventListener("submit", approveBusiness);
     $("delete-form").addEventListener("submit", submitDelete);
     window.addEventListener("resize", fitDevice);
     // Developer overlay with the latency of each turn: the ` key, on localhost or with ?dev=1.
@@ -1068,6 +1272,7 @@
     document.fonts?.ready.then(fitDevice);
     if (PUSHBACK_DEMO_REQUESTED) void ensurePushbackDemo();
     void syncProfileLanguage();
+    void refreshMessages();
   }
 
   void init();
