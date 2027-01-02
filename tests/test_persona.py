@@ -8,7 +8,7 @@ from contextlib import closing
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from app import config, erase, main, store
+from app import config, erase, i18n, main, store
 from test_agent import answer
 from test_api import ApiHarness
 from test_support import fake_clients
@@ -59,6 +59,14 @@ class PersonaCase(unittest.TestCase):
 
 
 class PersonaTests(PersonaCase):
+    def test_the_consent_text_matches_the_privacy_document(self):
+        root = Path(main.__file__).resolve().parent.parent
+        shown = json.loads((root / "web" / "i18n.json").read_text(encoding="utf-8"))
+        for language in ("ta-IN", "te-IN", "en-IN"):
+            self.assertEqual(shown[language]["consent"], i18n.STRINGS[language]["consent"])
+        document = (root / "docs" / "privacy_terms_check.md").read_text(encoding="utf-8")
+        self.assertIn("> " + shown["en-IN"]["consent"], document)
+
     def test_nothing_is_stored_before_consent(self):
         for path, payload in (("/api/consent", {"channel": "browser", "consent": False}),
                               ("/api/converse/stream", {"text": "hello", "browser_token": "x" * 40})):
