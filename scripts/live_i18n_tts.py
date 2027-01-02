@@ -5,7 +5,7 @@ import math
 import os
 from pathlib import Path
 
-from app import config
+from app import config, paid
 from app.i18n import LANGUAGES
 from app.insight import template_text
 from app.tts import chunk_text, synthesize
@@ -29,6 +29,7 @@ def estimate_request_cost(text):
 
 
 def main():
+    paid.require_live_tests()
     if not os.environ.get("SARVAM_API_KEY"):
         raise SystemExit("SARVAM_API_KEY is not configured. Add a rotated key to the private .env file, then rerun.")
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)

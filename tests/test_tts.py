@@ -98,7 +98,7 @@ class TamilSpeechTests(unittest.TestCase):
             output_dir = Path(temp) / "voice_samples"
             with patch.object(tts_voice_test.tts, "synthesize", return_value={
                 "audio_b64": wav_b64(), "estimated_cost_inr": 1.0, "latency_ms": 1,
-            }) as synthesize, contextlib.redirect_stdout(io.StringIO()):
+            }) as synthesize, patch.object(tts_voice_test.paid, "require_live_tests"), contextlib.redirect_stdout(io.StringIO()):
                 tts_voice_test.main(["--output-dir", str(output_dir)])
             self.assertEqual(synthesize.call_count, 6)
             self.assertEqual(len(list(output_dir.glob("*.wav"))), 6)

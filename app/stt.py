@@ -9,7 +9,7 @@ from pathlib import Path
 import httpx
 from sarvamai.core.api_error import ApiError
 
-from app import config, failures, sarvam
+from app import config, failures, paid, sarvam
 from app.i18n import get_language
 
 LOG = logging.getLogger(__name__)
@@ -69,6 +69,9 @@ def transcribe_file(path, mode="codemix", *, language_code="ta-IN", client=None,
         result = {"transcript": response.transcript, "language_code": detected_language,
                   "audio_seconds": audio_seconds}
         return result if return_metadata else response.transcript
+    except paid.PaidCallError as exc:
+        LOG.error("Speech transcription stopped kind=%s reason=%s", exc.kind, exc.reason)
+        raise TranscriptionError("Speech calls are stopped.", kind=exc.kind, reason=exc.reason) from None
     except httpx.HTTPError as exc:
         kind, _status, reason = failures.classify(exc)
         LOG.error("Speech transcription failed kind=%s http=None reason=%s", kind, reason)

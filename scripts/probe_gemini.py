@@ -5,6 +5,7 @@ import json
 import os
 import time
 
+from app import paid
 from app.gemini import GeminiError, check_connectivity, generation_config, request_interaction
 
 
@@ -27,6 +28,7 @@ def main():
             print(f"0 {exc.category} {exc.body} ({time.monotonic() - start:.1f}s). No key sent.")
             raise SystemExit(1) from None
         return
+    paid.require_live_tests()
     tool = {"type": "function", "name": "probe", "description": "Return the supplied word.",
             "parameters": {"type": "object", "properties": {"word": {"type": "string"}},
                            "required": ["word"]}}

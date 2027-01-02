@@ -9,6 +9,8 @@ import urllib.error
 import urllib.request
 from functools import partial
 
+from app import paid
+
 ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/interactions"
 LOW_THINKING_MODELS = {"gemini-3.8-flash", "gemini-4-hydrogen", "gemini-helium"}
 
@@ -101,6 +103,8 @@ def _transport_error(reason, stage=None):
 
 
 def request_interaction(payload, *, key=None, opener=None, timeout=30):
+    if opener is None:
+        paid.check("gemini")
     key = key or os.environ.get("GEMINI_API_KEY", "")
     if not key:
         raise GeminiError(0, "GEMINI_API_KEY is not set in the process environment.", category="missing_key")

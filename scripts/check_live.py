@@ -24,7 +24,7 @@ NAMES = ("SARVAM_API_KEY", "GEMINI_API_KEY", "PHONE_HASH_KEY", "LLM_CHAIN", "GEM
          "GEMINI_TIMEOUT_SECONDS", "CHAT_FALLBACK_TIMEOUT_SECONDS", "SPEECH_TIMEOUT_SECONDS")
 _before = {name for name in NAMES if os.environ.get(name)}
 
-from app import config, failures, gemini, stt, tts  # noqa: E402  (loads settings as the app does)
+from app import config, failures, gemini, paid, sarvam, stt, tts  # noqa: E402  (loads settings as the app does)
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 GEMINI_TIMEOUT = config.GEMINI_TIMEOUT_SECONDS
@@ -94,9 +94,7 @@ def think(model):
 
 
 def think_sarvam(model):
-    from sarvamai import SarvamAI
-    client = SarvamAI(api_subscription_key=os.environ["SARVAM_API_KEY"])
-    client.chat.completions_v2(
+    sarvam.client().chat.completions_v2(
         model=model, messages=[{"role": "user", "content": "Reply with the word ok."}], max_tokens=64,
         request_options={"max_retries": 0, "timeout_in_seconds": config.CHAT_FALLBACK_TIMEOUT_SECONDS})
     return "ok", "reply received"
@@ -131,6 +129,8 @@ def main():
     parser.add_argument("--models", default="", help="Comma-separated models to try instead of LLM_CHAIN")
     parser.add_argument("--repeat", type=int, default=1, help="Calls per model")
     args = parser.parse_args()
+    if not args.no_services:
+        paid.require_live_tests()
     logging.disable(logging.CRITICAL)
     sys.stdout.reconfigure(encoding="utf-8")
     print("Settings (names only)")

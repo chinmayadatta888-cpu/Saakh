@@ -45,7 +45,8 @@ def main():
     args = parser.parse_args()
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
-    from app import agent, config, gemini, store
+    from app import agent, config, gemini, paid, store
+    paid.require_live_tests()
     try:
         client = BudgetClient(gemini.request_interaction, config.GEMINI_MODEL)
     except ValueError as exc:

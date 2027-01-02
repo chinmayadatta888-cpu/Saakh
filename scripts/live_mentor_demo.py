@@ -13,7 +13,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from app import mentor, store, tts
+from app import mentor, paid, store, tts
 
 BUDGET_INR = 10.0
 LANGUAGES = ("ta-IN", "te-IN", "en-IN")
@@ -77,6 +77,8 @@ def main():
     if not args.dry_run and not os.environ.get("SARVAM_API_KEY"):
         raise SystemExit("No private speech-service key is configured. Set it in the local environment, then retry.")
 
+    if not args.dry_run:
+        paid.require_live_tests()
     spent_estimate = 0.0
     with tempfile.TemporaryDirectory(prefix="saakh-mentor-live-") as directory:
         temp = Path(directory)

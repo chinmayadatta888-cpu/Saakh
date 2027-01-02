@@ -225,7 +225,9 @@ class GoldenSuiteTests(unittest.TestCase):
                         "usage": {"input_tokens": 70, "output_tokens": 30}, "latency_ms": 6}
 
         base = run_bakeoff.load_config()
-        config = {**base, "verify_before_live": False, "budget_guard_inr": 18}
+        # The fake client costs nothing, so the real rates' expiry dates do not matter here.
+        config = {**base, "verify_before_live": False, "budget_guard_inr": 18,
+                  "models": [{**model, "rates_valid_through": None} for model in base["models"]]}
         with tempfile.TemporaryDirectory() as directory, patch.object(run_bakeoff, "PROJECT", Path(directory)):
             result = run_bakeoff.run_bakeoff(
                 run_id="fake_bakeoff", rates_verified=True, config=config,

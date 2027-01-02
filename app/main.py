@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import card_urls, failures, identity, live, mentor, pipeline, store, stt
+from app import card_urls, failures, identity, live, mentor, paid, pipeline, store, stt
 from app.config import ADVICE_PLANNER_ENABLED, BRAIN, MAX_AUDIO_BYTES, configure_logging
 from app.extract import ExtractionError
 from app.i18n import UnsupportedLanguage, get_language, get_string
@@ -65,6 +65,8 @@ def _unsupported_language_response(request):
 @asynccontextmanager
 async def lifespan(_app):
     store.init_db()
+    if not paid.start_server():
+        LOG.warning("Paid services are OFF for this server, so calls will not work.")
     if BRAIN == "agent":
         from app import agent  # Load the system prompt and style examples at startup.
         LOG.info("BRAIN=agent; Gemini conversational agent is active.")
@@ -74,7 +76,10 @@ async def lifespan(_app):
         LOG.info("ADVICE_PLANNER_ENABLED=true; conversational planner is active.")
     else:
         LOG.warning("ADVICE_PLANNER_ENABLED=false; replies use offline conversation templates, not the conversational LLM.")
-    yield
+    try:
+        yield
+    finally:
+        paid.stop_server()
 
 
 app = FastAPI(title="Saakh API", version="0.1.0", lifespan=lifespan)

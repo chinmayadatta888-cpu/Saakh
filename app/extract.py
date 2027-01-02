@@ -1,10 +1,8 @@
 import json
-import os
 from math import isfinite
 
-from sarvamai import SarvamAI
 
-from app import usage as usage_meter
+from app import sarvam, usage as usage_meter
 
 num = {"type": ["number", "null"]}
 txt = {"type": ["string", "null"]}
@@ -92,7 +90,7 @@ def validate_facts(facts):
 def extract_with_usage(transcript: str, *, client=None):
     """Extract validated facts and the model token usage for cost reporting."""
     if client is None:
-        client = SarvamAI(api_subscription_key=os.environ["SARVAM_API_KEY"])
+        client = sarvam.client()
     token_usage = usage_meter.empty_token_usage()
     for attempt in range(2):
         instruction = system

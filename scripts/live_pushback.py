@@ -57,6 +57,8 @@ def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
 
+    from app import paid
+    paid.require_live_tests()
     from app import config, planner, store, tts, turn_engine, usage
 
     client = BudgetClient(planner.SarvamPlannerClient(), config, 9.50)

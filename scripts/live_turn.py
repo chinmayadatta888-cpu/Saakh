@@ -7,7 +7,7 @@ import secrets
 import sys
 from pathlib import Path
 
-from app import identity, pipeline, store, stt
+from app import identity, paid, pipeline, store, stt
 from app.config import (
     LLM_RUPEES_PER_MILLION_INPUT_TOKENS,
     LLM_RUPEES_PER_MILLION_OUTPUT_TOKENS,
@@ -58,6 +58,7 @@ def main(argv=None):
             "live_call_made": False,
         }, indent=2))
         return 0
+    paid.require_live_tests()
     if not os.environ.get("SARVAM_API_KEY"):
         print("SARVAM_API_KEY is not configured. No live call was made.", file=sys.stderr)
         return 2

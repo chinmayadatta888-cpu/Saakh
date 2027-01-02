@@ -9,7 +9,7 @@ import logging
 import threading
 import time
 
-from app import config, failures, gemini, live, sarvam
+from app import config, failures, gemini, live, paid, sarvam
 
 LOG = logging.getLogger(__name__)
 FAILURES_TO_OPEN = 2
@@ -159,6 +159,8 @@ class Chain:
                 result = _ask(model, payload, hear if on_text else None)
             except live.TurnCancelled:
                 raise
+            except paid.PaidCallError as exc:  # Our own decision, so it says nothing about the provider's health.
+                raise gemini.GeminiError(0, exc.reason, category=f"chain_{exc.kind}") from None
             except Exception as exc:
                 breaker.record(model, ok=False)
                 kind, status, reason = failures.classify(exc)

@@ -162,6 +162,8 @@ def main(argv=None):
     parser.add_argument("--language", default="ta-IN", choices=("ta-IN", "te-IN", "en-IN"))
     parser.add_argument("--mode", default="codemix", choices=("codemix", "transcribe"))
     args = parser.parse_args(argv)
+    from app import paid
+    paid.require_live_tests()
     rows = run_measurement(args.audio, n=args.n, language=args.language, mode=args.mode)
     print("Per-turn stage timings (ms) and estimated cost:")
     for row in rows:

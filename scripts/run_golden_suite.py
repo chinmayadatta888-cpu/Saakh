@@ -22,7 +22,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
-from app import agent, config, context, insight, live, mentor, prices, providers, sarvam, store, verifier
+from app import agent, config, context, insight, live, mentor, paid, prices, providers, sarvam, store, verifier
 from tests.golden.oracle import run_oracle
 from tests.golden.seed_histories import build_seed_histories
 
@@ -515,6 +515,7 @@ def main(argv=None):
     parser.add_argument("--record", action="store_true", help="Save the answers for the offline tests")
     args = parser.parse_args(argv)
     if args.system != "templates":
+        paid.require_live_tests()
         sys.stdout.reconfigure(encoding="utf-8")
         recorder = Recorder() if args.record else None
         run = {"live": run_live, "ideas": run_ideas, "advice": run_advice}[args.system]

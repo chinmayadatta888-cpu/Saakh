@@ -6,7 +6,8 @@ import socket
 import ssl
 import urllib.error
 
-KINDS = ("timeout", "unreachable", "credits", "key", "busy", "service", "internal")
+# "blocked" and "budget" are our own stops, made before anything was sent. See app/paid.py.
+KINDS = ("timeout", "unreachable", "credits", "key", "busy", "service", "internal", "blocked", "budget")
 _SAFE_CODE = re.compile(r"[A-Za-z0-9_.-]{1,60}")
 
 

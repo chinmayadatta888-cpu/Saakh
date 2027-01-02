@@ -8,7 +8,7 @@ import argparse
 import base64
 from pathlib import Path
 
-from app import tts
+from app import paid, tts
 
 
 SAMPLES = {
@@ -32,6 +32,7 @@ def main(argv=None):
         help="Folder for generated WAV files (default: samples/tts_voice_test)",
     )
     args = parser.parse_args(argv)
+    paid.require_live_tests()
     args.output_dir.mkdir(parents=True, exist_ok=True)
     total_cost = 0.0
     print("This explicit run will make 6 live TTS requests using your local .env configuration.")

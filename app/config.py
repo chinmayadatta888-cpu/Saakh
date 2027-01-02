@@ -6,6 +6,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from app import paid
+
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 
 
@@ -32,7 +34,13 @@ def preserved_environment(environment):
 _configured_environment = preserved_environment(os.environ)
 if os.environ.get("PHONE_HASH_KEY") and "PHONE_HASH_KEY" not in _configured_environment:
     os.environ.pop("PHONE_HASH_KEY", None)
+_live_tests = os.environ.get("ALLOW_LIVE_TESTS")
 load_dotenv(PROJECT_DIR / ".env", override=True)
+# Live tests are allowed per shell only. A forgotten line in .env must not leave them on.
+os.environ.pop("ALLOW_LIVE_TESTS", None)
+if _live_tests is not None:
+    os.environ["ALLOW_LIVE_TESTS"] = _live_tests
+paid.warn()
 os.environ.update(_configured_environment)
 
 # Approximate public pay-as-you-go rates, checked against Sarvam pricing docs

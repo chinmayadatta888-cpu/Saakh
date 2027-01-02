@@ -11,7 +11,7 @@ from dataclasses import asdict, dataclass
 from decimal import Decimal, InvalidOperation
 from typing import Literal
 
-from app import decision_tools, store, usage as usage_meter, verifier
+from app import decision_tools, sarvam, store, usage as usage_meter, verifier
 
 LOG = logging.getLogger(__name__)
 MODEL = "sarvam-105b-conversations"
@@ -63,8 +63,7 @@ class SarvamPlannerClient:
         api_key = os.environ.get("SARVAM_API_KEY")
         if not api_key:
             raise PlannerError("planner_not_configured")
-        from sarvamai import SarvamAI
-        self.client = SarvamAI(api_subscription_key=api_key)
+        self.client = sarvam.client()
 
     def complete(self, *, messages, tools=None, tool_choice="auto", response_format=None):
         return self.client.chat.completions_v2(

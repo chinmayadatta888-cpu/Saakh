@@ -11,7 +11,7 @@ import unicodedata
 import wave
 from pathlib import Path
 
-from app import config, sarvam
+from app import config, paid, sarvam
 from app.i18n import LANGUAGES, get_language
 
 MODEL = "bulbul:v3"
@@ -174,6 +174,7 @@ def main():
     parser.add_argument("--language", choices=LANGUAGES, default="ta-IN")
     parser.add_argument("--speaker")
     args = parser.parse_args()
+    paid.require_live_tests()
     result = synthesize(args.text, language_code=args.language, speaker=args.speaker)
     args.output.write_bytes(base64.b64decode(result["audio_b64"]))
     print(f"Saved WAV. {result['latency_ms']} ms, {result['characters']} characters, "

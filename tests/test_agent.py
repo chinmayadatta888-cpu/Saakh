@@ -373,7 +373,7 @@ class GeminiTransportTests(TestCase):
                 def fail(request, timeout, progress):
                     progress["stage"] = stage
                     raise TimeoutError("private detail")
-                with patch.object(gemini, "_tracked_open", side_effect=fail):
+                with patch.object(gemini, "_tracked_open", side_effect=fail), patch.object(gemini.paid, "check"):
                     with self.assertRaises(gemini.GeminiError) as caught:
                         gemini.request_interaction({}, key="synthetic")
                 self.assertEqual(caught.exception.category, f"timeout_{stage}")

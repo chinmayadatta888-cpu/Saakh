@@ -14,7 +14,7 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
-from app import verifier
+from app import paid, verifier
 from app.gemini import generation_config
 
 os.environ["PYTHON_DOTENV_DISABLED"] = "1"
@@ -98,6 +98,7 @@ class JsonRestClient:
 
     @staticmethod
     def _http_json(url, headers, payload):
+        paid.check("gemini" if "googleapis" in url else "sarvam")
         request = urllib.request.Request(
             url, data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
             headers={**headers, "Content-Type": "application/json"}, method="POST",
@@ -470,6 +471,7 @@ def run_tool_probes(client, model, config):
 
 
 def _model_client(model):
+    paid.require_live_tests()
     if model["provider"] == "gemini":
         key = os.environ.get("GEMINI_API_KEY")
     else:
