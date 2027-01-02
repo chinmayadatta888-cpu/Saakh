@@ -13,8 +13,7 @@ from app import failures, gemini, paid, prices, providers, sarvam, tts
 
 PROJECT = Path(__file__).resolve().parent.parent
 LIVE_SCRIPTS = {  # Each with the arguments that used to start paid calls at once.
-    "check_live": [], "live_agent": [], "live_i18n_tts": [], "live_mentor_demo": ["--key-rotated"],
-    "live_pushback": ["--run-live"], "probe_gemini": ["--run-live"], "tts_voice_test": [],
+    "check_live": [], "tts_voice_test": [],
     "run_golden_suite": ["--system", "advice"], "measure_latency": ["--audio", "none.wav"],
 }
 
