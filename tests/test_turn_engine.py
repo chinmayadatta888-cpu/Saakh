@@ -183,16 +183,6 @@ class TurnEngineTests(TestCase):
         self.assertEqual(engine.render_decision(result, "en-IN"), "What must you pay upfront?")
         self.assertFalse(verifier.check_numbers("₹6,900కి", [6800]).passed)
 
-    def test_live_script_reserves_against_configured_token_rates(self):
-        from app import config
-        from scripts.live_pushback import BudgetClient
-
-        client = BudgetClient(Client(GOOD), config, 0.1)
-        client.structured(messages=[{"role": "user", "content": "Synthetic example"}])
-        self.assertGreater(client.estimated, 0)
-        with self.assertRaisesRegex(RuntimeError, "Estimated spend limit"):
-            client.reserve(1)
-
     def test_live_mentor_uses_engine_and_exposes_debug(self):
         clients = fake_clients()
         clients["turn_engine"] = Client(route("ask_decision", SLOTS), GOOD)

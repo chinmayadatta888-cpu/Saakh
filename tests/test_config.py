@@ -4,12 +4,24 @@ from pathlib import Path
 from unittest.mock import patch
 
 from app import main
-from app.config import ADVICE_PLANNER_ENABLED, preserved_environment
+from app.config import ADVICE_PLANNER_ENABLED, brain, missing_settings, preserved_environment
 
 
 class PreservedEnvironmentTests(unittest.TestCase):
     def test_live_advice_planner_is_disabled_under_pytest(self):
         self.assertFalse(ADVICE_PLANNER_ENABLED)
+
+    def test_an_empty_or_wrong_brain_does_not_stop_the_app(self):
+        self.assertEqual([brain({}), brain({"BRAIN": ""}), brain({"BRAIN": " Legacy "})], ["agent", "agent", "legacy"])
+        with self.assertLogs("app.config", "WARNING"):
+            self.assertEqual(brain({"BRAIN": "other"}), "agent")
+
+    def test_missing_keys_are_named_and_values_are_never_shown(self):
+        found = missing_settings({"PHONE_HASH_KEY": "short-private-value"})
+        self.assertEqual([(needed, line.split()[0]) for needed, line in found],
+                         [(True, "PHONE_HASH_KEY"), (True, "SARVAM_API_KEY"), (False, "GEMINI_API_KEY"), (False, "TAVILY_API_KEY")])
+        self.assertNotIn("short-private-value", str(found))
+        self.assertEqual(missing_settings({"PHONE_HASH_KEY": "x" * 32, "SARVAM_API_KEY": "a", "GEMINI_API_KEY": "b", "TAVILY_API_KEY": "c"}), [])
 
     def test_short_process_hash_key_does_not_override_local_settings(self):
         configured = preserved_environment({

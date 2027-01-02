@@ -13,21 +13,20 @@ class Language:
     display_name: str
     default_stt_mode: str
     tts_speaker: str
-    font_family: str
 
 
 LANGUAGES = {
     "ta-IN": Language(
         code="ta-IN", display_name="தமிழ்", default_stt_mode="codemix",
-        tts_speaker="ishita", font_family="Noto Sans Tamil, sans-serif",
+        tts_speaker="ishita",
     ),
     "te-IN": Language(
         code="te-IN", display_name="తెలుగు", default_stt_mode="codemix",
-        tts_speaker="neha", font_family="Noto Sans Telugu, sans-serif",
+        tts_speaker="neha",
     ),
     "en-IN": Language(
         code="en-IN", display_name="English", default_stt_mode="transcribe",
-        tts_speaker="ratan", font_family="system-ui, sans-serif",
+        tts_speaker="ratan",
     ),
 }
 

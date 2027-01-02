@@ -274,10 +274,6 @@ def _argument_is_grounded(value, user_numbers):
     return False
 
 
-def _language_is_clean(reply, language, allowed_entities=()):
-    return _language_is_clean_with_terms(reply, language, allowed_entities=allowed_entities)
-
-
 def _language_is_clean_with_terms(reply, language, allowed_entities=(), allowed_code_mix_terms=()):
     cleaned = reply
     for entity in sorted((item for item in allowed_entities if item), key=len, reverse=True):
@@ -429,11 +425,6 @@ def _call_tool(name, args, *, founder_id, language, user_request, grounding_text
             recipient=recipient, advance_amount=simulation["cash_gap"], language=language,
         )
     raise PlannerError("unknown_tool")
-
-
-def _tool_result_basis(tool_results):
-    fact_ids, entities, _numbers = _facts_and_entities(tool_results)
-    return fact_ids, entities
 
 
 def _founder_has_business_records(founder_id):

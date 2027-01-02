@@ -81,13 +81,13 @@ async def lifespan(_app):
         LOG.warning("Paid services are OFF for this server, so calls will not work.")
     if BRAIN == "agent":
         from app import agent  # Load the system prompt and style examples at startup.
-        LOG.info("BRAIN=agent; Gemini conversational agent is active.")
-        if not os.environ.get("GEMINI_API_KEY"):
-            LOG.warning("GEMINI_API_KEY is missing; agent replies will use a tool summary. Set BRAIN=legacy to roll back.")
+        LOG.info("BRAIN=agent; models in order: %s", ", ".join(config.LLM_CHAIN))
     elif ADVICE_PLANNER_ENABLED:
         LOG.info("ADVICE_PLANNER_ENABLED=true; conversational planner is active.")
     else:
         LOG.warning("ADVICE_PLANNER_ENABLED=false; replies use offline conversation templates, not the conversational LLM.")
+    for needed, line in config.missing_settings(os.environ):
+        LOG.log(logging.ERROR if needed else logging.WARNING, "SETUP: %s", line)
     card_urls.announce()
     try:
         yield
@@ -640,7 +640,7 @@ def founder_card(slug: str, http_request: Request):
             f"{_money_for_card(sales['min'])} to {_money_for_card(sales['max'])}"
         )
         grades = result["grade_mix"]
-        badge = f'<p class="badge">{html.escape(result["demo_badge"])}</p>' if result["is_demo"] else ""
+        badge = f'<p class="badge">{html.escape(result["demo_badge"])}</p>' if result["demo_badge"] else ""
         links = _card_links(slug, http_request)
         qr_path = html.escape(links["qr_url"], quote=True)
         card_address = html.escape(links["card_url"], quote=True)

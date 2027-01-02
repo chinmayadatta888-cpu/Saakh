@@ -220,6 +220,7 @@ input { min-height: 44px; padding: 8px 12px; border: 1px solid #cfd3dc; border-r
 .one-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .thread-title { margin: 0; font-size: 18px; text-align: center; }
 .thread-label { padding: 2px 16px 8px; text-align: center; }
+.screen-label { padding: 0 20px 8px; }
 .thread-body { gap: 16px; padding-top: 8px; }
 .sms { max-width: 86%; }
 .sms-time { display: block; margin: 0 0 4px 4px; color: var(--muted); font-size: 12px; }

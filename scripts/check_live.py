@@ -20,7 +20,7 @@ import urllib.request
 import wave
 from pathlib import Path
 
-NAMES = ("SARVAM_API_KEY", "GEMINI_API_KEY", "PHONE_HASH_KEY", "LLM_CHAIN", "GEMINI_MODEL", "BRAIN", "ADVICE_PLANNER_ENABLED",
+NAMES = ("SARVAM_API_KEY", "GEMINI_API_KEY", "PHONE_HASH_KEY", "LLM_CHAIN", "BRAIN", "ADVICE_PLANNER_ENABLED",
          "GEMINI_TIMEOUT_SECONDS", "CHAT_FALLBACK_TIMEOUT_SECONDS", "SPEECH_TIMEOUT_SECONDS")
 _before = {name for name in NAMES if os.environ.get(name)}
 

@@ -120,6 +120,8 @@ class NumberTests(CardCase):
         for language in LANGUAGES:
             page = self.http.get(self.send("sales", "this_month", language)["path"]).text
             self.assertIn("Sample data", page)
+        store.set_card_sharing(self.me, True)  # The older card with totals too.
+        self.assertIn("Synthetic demo data", self.http.get(f"/card/{store.get_founder(self.me)['slug']}").text)
 
 
 class EmptyTests(CardCase):

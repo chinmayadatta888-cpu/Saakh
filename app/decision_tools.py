@@ -22,10 +22,6 @@ def _decimal(value, name, *, minimum=Decimal("0")):
     return number
 
 
-def _money(value):
-    return float(_decimal(value, "money").quantize(CENT, rounding=ROUND_HALF_UP))
-
-
 def _day_count(value, name):
     if isinstance(value, bool) or not isinstance(value, int) or value < 0 or value > 3650:
         raise ValueError(f"{name} must be a whole number of days from 0 to 3650.")

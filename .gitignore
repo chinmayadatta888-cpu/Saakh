@@ -16,3 +16,14 @@ test-board/
 tmp/
 runs/
 stt_test.py
+*.ogg
+*.flac
+*.db-wal
+*.db-shm
+*.db-journal
+.env.*
+!.env.example
+.pytest_cache/
+# Reports and guides for the team, not for the public repository
+output/
+*.pdf

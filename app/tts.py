@@ -15,8 +15,6 @@ from app import config, paid, sarvam
 from app.i18n import LANGUAGES, get_language
 
 MODEL = "bulbul:v3"
-DEFAULT_SPEAKER = "ishita"
-TAMIL_SPEAKERS = ("ishita", "ratan", "ritu")
 _BULBUL_V3_SPEAKERS = frozenset((
     "aditya", "ritu", "priya", "neha", "rahul", "pooja", "rohan", "simran",
     "kavya", "amit", "dev", "ishita", "shreya", "ratan", "varun", "manan",
