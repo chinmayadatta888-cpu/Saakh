@@ -11,7 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from app import live, main, mentor, planner, providers, store, stt
+from app import greetings, live, main, mentor, names, planner, providers, store, stt
 from app.i18n import LANGUAGES
 from test_agent import answer
 from test_api import ApiHarness
@@ -117,7 +117,7 @@ class LiveTests(unittest.TestCase):
         self.assertIn("Saakh", events[1]["reply_text"])
         self.agent.assert_not_called()
         again = self.stream(opening="silence", session_id=events[0]["session_id"])
-        self.assertEqual(again[1]["reply_text"], live.RETURNING_GREETING["en-IN"])
+        self.assertEqual(again[1]["reply_text"], "Hello again! What's your name?")
 
     def test_speaking_first_forgets_the_unheard_greeting(self):
         session_id = self.stream(opening="silence")[0]["session_id"]
@@ -136,7 +136,9 @@ class LiveTests(unittest.TestCase):
         for language, words in (("en-IN", "Hello Saakh!"), ("ta-IN", "வணக்கம்."), ("te-IN", "నమస్తే అండి")):
             with self.subTest(language=language):
                 events = self.stream(text=words, opening="speech", language=language)
-                self.assertEqual(events[1]["reply_text"], live.GREETING_REPLY[language])
+                self.assertEqual(events[1]["reply_text"], greetings.FIRST[language].format(assistant=names.SAAKH[language]))
+                store.start_fresh(self.founder["id"])
+                self.founder = main._existing_founder("browser", browser_token=self.token)
         self.agent.assert_not_called()
 
     def test_greeting_detection_ignores_business_content(self):
@@ -147,7 +149,8 @@ class LiveTests(unittest.TestCase):
 
     def test_greeting_lines_carry_the_ai_disclosure(self):
         for language in LANGUAGES:
-            self.assertTrue(planner._has_disclosure(live.GREETING_REPLY[language], language))
+            for line in (live.GREETING_REPLY[language], greetings.FIRST[language].format(assistant="Sakhi")):
+                self.assertTrue(planner._has_disclosure(line, language), line)
 
     def run_cancelled(self, session_id, text):
         """Start a turn, interrupt it while the fake agent is still working."""

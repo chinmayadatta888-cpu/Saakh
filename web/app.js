@@ -264,6 +264,10 @@
   function rememberProfile(profile) {
     if (profile.browser_token) localStorage.setItem(TOKEN_KEY, profile.browser_token);
     if (profile.slug) localStorage.setItem(SLUG_KEY, profile.slug);
+    // The PIN fields stay hidden unless the server runs with PHONE_PIN_LOGIN on.
+    if ("pin_login" in profile) {
+      for (const node of document.querySelectorAll("[data-pin-login]")) node.hidden = !profile.pin_login;
+    }
   }
 
   function showConsent(message = "") {
@@ -285,17 +289,6 @@
       else $("consent-status").textContent = friendlyError(error);
     } finally {
       $("agree-consent").disabled = false;
-    }
-  }
-
-  async function declineConsent() {
-    try {
-      const result = await requestJson("/api/consent", {
-        channel: "browser", browser_token: token(), consent: false, language,
-      });
-      $("consent-status").textContent = bodyText(result, "consent_declined");
-    } catch (error) {
-      $("consent-status").textContent = friendlyError(error);
     }
   }
 
@@ -489,6 +482,7 @@
           if (event.type === "audio") reply.timing.firstAudio ??= now();
           if (event.type === "error") throw failure(event.kind);
           if (event.type === "done") finished = true;
+          if (event.persona_reset) rememberProfile(event);  // "Delete everything" was confirmed by voice.
           if (reply.held) reply.events.push(event);
           else showEvent(active, reply, event);
         });
@@ -691,11 +685,23 @@
 
   const pause = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
 
+  // Saakh writes its notes of the call afterwards. Nothing on the page waits for this.
+  function reportCallEnd() {
+    if (!sessionId || !token()) return;
+    fetch("/api/call/end", {
+      method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ browser_token: token(), session_id: sessionId }),
+    }).catch(() => console.warn("[Saakh request] /api/call/end got no answer"));
+  }
+
+  window.addEventListener("pagehide", () => { if (call) reportCallEnd(); });
+
   function endCall() {
     if (!call) return;
     const active = call;
     call = null;
     active.turn.disconnect();
+    reportCallEnd();
     for (const controller of active.hearing.values()) controller.abort();
     for (const reply of [active.reply, active.greeting]) {
       reply?.controller.abort();
@@ -880,7 +886,7 @@
   async function setCardSharing(shared) {
     if (!await confirmSheet(say("card_share_confirm"))) return;
     try {
-      const result = await requestJson("/api/card/share", { browser_token: token(), pin: $("card-pin").value, shared });
+      const result = await requestJson("/api/card/share", { browser_token: token(), pin: $("card-pin").value || null, shared });
       $("card-pin").value = "";
       await refreshCard();
       $("card-status").textContent = result.text || say("card_status_label");
@@ -908,10 +914,9 @@
     if (!await confirmSheet(say("delete_confirm"))) return;
     try {
       const response = await requestJson("/api/delete-my-data", {
-        channel: "browser", browser_token: token(), pin: $("delete-pin").value,
+        channel: "browser", browser_token: token(), pin: $("delete-pin").value || null,
       });
-      localStorage.removeItem(TOKEN_KEY);
-      localStorage.removeItem(SLUG_KEY);
+      rememberProfile(response);  // The new, empty persona.
       sessionId = null;
       clearConversation();
       $("delete-form").reset();
@@ -1015,7 +1020,6 @@
       "consent-demo-button": () => { void showOfflineDemo("manual"); },
       "hear-consent": speakConsent,
       "agree-consent": () => { void agreeToConsent(); },
-      "decline-consent": () => { void declineConsent(); },
       "call-mute": () => toggleSilence("muted"),
       "call-hold": () => toggleSilence("held"),
       "call-keypad": () => toast(say("demo_app_toast")),

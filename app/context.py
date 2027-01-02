@@ -5,15 +5,61 @@ must match a number from this data, a tool result or the owner's own words.
 """
 
 from datetime import date, datetime, timedelta
+import json
 
-from app import compute, store
+from app import compute, memory, store
 
 UNNAMED = "New founder"
+RECORDS_BUDGET_TOKENS = 2000
+HISTORY_BUDGET_TOKENS = 2000
+HISTORY_MESSAGES = 24
+MAX_CUSTOMERS, MAX_ITEMS = 12, 12
 DUES_TERM_DAYS = 3  # The same term store.py gives to every recorded debt.
 
 
 def today():
     return datetime.now(store.INDIA_TIME).date()
+
+
+def recent_talk(talk, budget=HISTORY_BUDGET_TOKENS):
+    """The newest messages of this call that fit into the budget, oldest first."""
+    kept = []
+    for message in reversed([m for m in talk if m.get("role") in {"user", "assistant"}][-HISTORY_MESSAGES:]):
+        budget -= memory.tokens(message["content"]) + 4
+        if budget < 0:
+            break
+        kept.append(message)
+    return kept[::-1]
+
+
+def _size(value):
+    return memory.tokens(json.dumps(value, ensure_ascii=False, default=str))
+
+
+def _fitted(result, budget=RECORDS_BUDGET_TOKENS):
+    """Leave out the oldest and least used parts until the records fit into the budget."""
+    def shorten(key, count):
+        if len(result.get(key) or []) > count:
+            result[key] = result[key][:count] if key in ("customers_who_owe_us", "weeks") else result[key][-count:]
+            if key == "weeks":
+                result["weeks_shown"] = count
+            if key == "customers_who_owe_us":
+                result["other_customers_who_owe_us"] = "There are more. get_overdue_dues lists them."
+
+    for step in (lambda: result.pop("last_week_against_the_week_before", None), lambda: shorten("weeks", 2),
+                 lambda: shorten("recent_entries", 4), lambda: shorten("payments_planned", 5),
+                 lambda: shorten("customers_who_owe_us", 6), lambda: shorten("weeks", 1),
+                 lambda: result.pop("this_week_against_last_week", None), lambda: shorten("recent_entries", 1),
+                 lambda: shorten("payments_planned", 2), lambda: shorten("customers_who_owe_us", 2),
+                 *(lambda key=key: result.pop(key, None) for key in ("recent_entries", "payments_planned", "weeks"))):
+        if _size(result) <= budget:
+            break
+        step()
+    return result
+
+
+def _newest(items):
+    return dict(list(items.items())[-MAX_ITEMS:])
 
 
 def _rounded(value):
@@ -27,8 +73,9 @@ def _week(rows):
               if row["entry_type"] == "sold" and row.get("unit_price") is not None}
     week = {"sales": _rounded(totals["revenue"]), "recorded_costs": _rounded(totals["costs"]),
             "sales_minus_recorded_costs": _rounded(totals["margin"]),
-            "selling_price": prices,
-            "purchase_cost_per_unit": {item: _rounded(cost) for item, (_, _, cost) in compute.unit_costs(rows).items()}}
+            "selling_price": _newest(prices),
+            "purchase_cost_per_unit": _newest(
+                {item: _rounded(cost) for item, (_, _, cost) in compute.unit_costs(rows).items()})}
     if totals["incomplete"]:
         week["entries_missing_an_amount"] = totals["incomplete"]
     return week
@@ -81,13 +128,16 @@ def build(founder_id):
     founder = store.get_founder(founder_id) or {}
     name = (founder.get("display_name") or "").strip()
     cash = store.latest_cash_position(founder_id)
+    dues = sorted(_dues(rows, day), key=lambda debt: (-debt["days_overdue"], -debt["must_pay_us"]))
     result = {
         "owner": {"name": name} if name and name != UNNAMED else None,
         "cash_in_hand_recorded": _rounded(cash["amount"]) if cash else None,
         "not_recorded": None if cash else [
             "cash in hand. It is needed only to judge an order or a purchase, not for sales, costs or profit. "
             "sales_minus_recorded_costs is not cash in hand."],
-        "customers_who_owe_us": _dues(rows, day),
+        "customers_who_owe_us": dues[:MAX_CUSTOMERS],
+        "other_customers_who_owe_us": {"how_many": len(dues) - MAX_CUSTOMERS, "must_pay_us_together": _rounded(
+            sum(debt["must_pay_us"] for debt in dues[MAX_CUSTOMERS:]))} if len(dues) > MAX_CUSTOMERS else None,
         "payments_planned": [_commitment(row, day) for row in store.list_business_commitments(founder_id)[-10:]],
     }
     if rows:
@@ -106,4 +156,4 @@ def build(founder_id):
         result["recent_entries"] = [
             {key: row[key] for key in ("entry_type", "item", "person", "quantity", "unit", "unit_price", "amount")
              if row.get(key) is not None} for row in rows[-8:]]
-    return {key: value for key, value in result.items() if value}
+    return _fitted({key: value for key, value in result.items() if value})

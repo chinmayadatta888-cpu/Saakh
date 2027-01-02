@@ -362,7 +362,7 @@ def compose(result, language, client, meter):
             return text, "composer" if not attempt else "retry", "verified", packet, feedback
         except TurnError as exc:
             feedback = str(exc)
-            LOG.warning("Composer rejected attempt=%s rule=%s", attempt + 1, feedback)
+            LOG.warning("Composer rejected attempt=%s rule=%s", attempt + 1, feedback.partition(":")[0])
         except Exception as exc:
             feedback = type(exc).__name__
             LOG.warning("Composer unavailable reason=%s", feedback)
@@ -390,7 +390,7 @@ def run_turn(founder_id, state, text, language, clients, meter, channel="browser
             "selected_language": language,
         }, meter))
     except Exception as exc:
-        LOG.warning("Router rejected reason=%s", str(exc) if isinstance(exc, TurnError) else type(exc).__name__)
+        LOG.warning("Router rejected reason=%s", str(exc).partition(":")[0] if isinstance(exc, TurnError) else type(exc).__name__)
         meta.update(path="fallback", verifier_result="fallback", reason="router_failed")
         return lines["retry"], stage, meta, extra
     intent = route["intent"]

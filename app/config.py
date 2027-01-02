@@ -22,6 +22,7 @@ def preserved_environment(environment):
             "TTS_SPEAKER_TA", "TTS_SPEAKER_TE", "TTS_SPEAKER_EN",
             "TTS_PACE_TA", "TTS_PACE_TE", "TTS_PACE_EN",
             "TAVILY_API_KEY", "DATA_GOV_IN_API_KEY", "DAILY_BUDGET_INR", "USAGE_LEDGER_PATH",
+            "PHONE_PIN_LOGIN",
         )
         if environment.get(name)
     }
@@ -53,6 +54,9 @@ LLM_RUPEES_PER_MILLION_OUTPUT_TOKENS = _sarvam_rates["output_tokens"]["rupees"]
 ADVICE_PLANNER_ENABLED = os.environ.get("ADVICE_PLANNER_ENABLED", "false").strip().casefold() in {
     "1", "true", "yes", "on",
 }
+# Off in the prototype: a persona is known only by the id in its browser. On: callers are also known by
+# their phone number, and a PIN protects deleting and sharing.
+PHONE_PIN_LOGIN = os.environ.get("PHONE_PIN_LOGIN", "false").strip().casefold() in {"1", "true", "yes", "on"}
 BRAIN = os.environ.get("BRAIN", "agent").strip().casefold()
 if BRAIN not in {"agent", "legacy"}:
     raise ValueError("BRAIN must be agent or legacy.")

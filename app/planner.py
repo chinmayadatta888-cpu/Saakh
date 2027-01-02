@@ -131,8 +131,8 @@ _SECRET_TEXT_RE = re.compile(
 )
 _DISCLOSURE = {
     "en-IN": ("i am saakh, an ai assistant", "i'm saakh, an ai assistant", "i’m saakh, an ai assistant", "saakh is an ai assistant", "i'm saakh, your ai business partner", "i am saakh, your ai business partner", "your ai business partner"),
-    "ta-IN": ("நான் சாக், ஒரு செயற்கை நுண்ணறிவு உதவியாளர்", "நான் சாக், செயற்கை நுண்ணறிவு", "நான் சாக் என்ற செயற்கை நுண்ணறிவு"),
-    "te-IN": ("నేను సాఖ్, ఒక కృత్రిమ మేధస్సు సహాయకుడిని", "నేను సాఖ్, కృత్రిమ మేధస్సు", "సాఖ్ ఒక కృత్రిమ మేధస్సు సహాయకుడు"),
+    "ta-IN": ("நான் சாக், ஒரு செயற்கை நுண்ணறிவு உதவியாளர்", "நான் சாக், செயற்கை நுண்ணறிவு", "நான் சாக் என்ற செயற்கை நுண்ணறிவு", "செயற்கை நுண்ணறிவு வணிகத் துணை"),
+    "te-IN": ("నేను సాఖ్, ఒక కృత్రిమ మేధస్సు సహాయకుడిని", "నేను సాఖ్, కృత్రిమ మేధస్సు", "సాఖ్ ఒక కృత్రిమ మేధస్సు సహాయకుడు", "కృత్రిమ మేధస్సు వ్యాపార భాగస్వామి"),
 }
 _HOUSEHOLD_TERMS = {
     "en-IN": ("household savings", "family savings", "personal savings", "save at home", "household budget"),
@@ -214,6 +214,11 @@ def _safe_log_text(value, limit=180):
     if len(text) > limit:
         text = text[:limit] + "…"
     return text
+
+
+def rule_only(reason):
+    """A failure reason for the log: the rule, without the word or name that broke it."""
+    return re.sub(r"(_entity|_entity_changed|_mismatch):.*", r"\1", str(reason or "unspecified"))
 
 
 def _safe_failure_reason(exc):
@@ -480,7 +485,7 @@ def _check_packet(packet, *, language, user_request, tool_results, founder_id=No
         for entity in fact.entities:
             if not verifier.contains_entity(entity_basis, entity):
                 reason = _safe_log_text(entity, limit=60)
-                LOG.warning("Verifier rejected rule=entities token=%s", reason)
+                LOG.warning("Verifier rejected rule=entities")
                 raise PlannerError(f"verifier_rule=entities; reason=unknown_entity:{reason}")
     basis_numbers = _numbers_with_basis(
         packet.spoken_reply, user_request, tool_results, grounding_text
@@ -508,7 +513,7 @@ def _check_packet(packet, *, language, user_request, tool_results, founder_id=No
         token = next((word for word in candidates if word.casefold() not in known
                       and word.casefold() not in _BUSINESS_LOANWORDS), "mixed_script")
         reason = _safe_log_text(token, limit=60)
-        LOG.warning("Verifier rejected rule=language language=%s token=%s", language, reason)
+        LOG.warning("Verifier rejected rule=language language=%s", language)
         raise PlannerError(f"verifier_rule=language; reason=selected_language_mismatch:{reason}")
     return [
         {"name": "numbers", **numeric_check.as_dict()},
@@ -573,12 +578,7 @@ def _single_plan(client, *, founder_id, language, user_request, offline_context,
         if isinstance(item, dict) and item.get("role") in {"user", "assistant"}
         and isinstance(item.get("content"), str)
     ]
-    history_trace = [
-        {"role": item["role"], "excerpt": _safe_log_text(item["content"], limit=100)}
-        for item in history[-10:]
-    ]
-    LOG.info("Planner message routing current_user_turn=%r history_messages=%s",
-             _safe_log_text(user_request), json.dumps(history_trace, ensure_ascii=False))
+    LOG.info("Planner message routing history_messages=%s", len(history))
     messages = [
         {"role": "system", "content": system},
         *history,
@@ -661,7 +661,7 @@ def _single_plan(client, *, founder_id, language, user_request, offline_context,
                 tool_results[name] = result
             except (PlannerError, ValueError, TypeError, json.JSONDecodeError) as exc:
                 LOG.warning("Planner tool input rejected tool=%s reason=%s json_parse_failed=%s",
-                            name, _safe_failure_reason(exc),
+                            name, rule_only(_safe_failure_reason(exc)),
                             isinstance(exc, json.JSONDecodeError) or "json_parse" in str(exc))
                 result = {"status": "tool_input_rejected", "reason": "input_not_grounded_or_invalid"}
             messages.append({"role": "tool", "tool_call_id": raw["id"],
@@ -694,7 +694,7 @@ def plan_advice(
         except Exception as exc:
             elapsed = round((time.perf_counter() - started) * 1000)
             LOG.warning("Planner client unavailable verifier_status=fallback latency_ms=%s reason=%s",
-                        elapsed, _safe_failure_reason(exc))
+                        elapsed, rule_only(_safe_failure_reason(exc)))
             return {"verifier_status": "fallback", "latency_ms": elapsed,
                     "packet": asdict(AdvicePacket([], [], "insufficient_data", offline_reply)),
                     "tool_results": {}, "verifier_checks": [],
@@ -732,7 +732,7 @@ def plan_advice(
             verifier_rule = re.search(r"verifier_rule=([a-z_]+)", last_error)
             LOG.warning(
                 "Planner attempt failed attempt=%s reason=%s json_parse_failed=%s verifier_rule=%s",
-                attempt + 1, last_error, json_failed,
+                attempt + 1, rule_only(last_error), json_failed,
                 verifier_rule.group(1) if verifier_rule else "none",
             )
             # Retry malformed or unverifiable model output once. Provider/API
@@ -742,7 +742,7 @@ def plan_advice(
 
     elapsed = round((time.perf_counter() - started) * 1000)
     LOG.warning("Planner verifier_status=fallback latency_ms=%s final_reason=%s",
-                elapsed, last_error)
+                elapsed, rule_only(last_error))
     fallback_reply = cash_gap_reply(retained_tools.get("simulate_decision"), language) or offline_reply
     return {"verifier_status": "fallback", "latency_ms": elapsed,
             "packet": asdict(AdvicePacket([], [], "insufficient_data", fallback_reply)),

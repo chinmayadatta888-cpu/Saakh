@@ -82,6 +82,7 @@ class Step5UndoAndCardTests(unittest.TestCase):
         second = self.client.request("POST", "/api/undo", json={"browser_token": token})
         self.assertEqual(second.status_code, 409)
 
+    @patch("app.config.PHONE_PIN_LOGIN", True)
     def test_card_is_not_shared_until_explicit_pin_protected_toggle(self):
         token = identity.new_browser_token()
         profile = identity.identify_or_create(

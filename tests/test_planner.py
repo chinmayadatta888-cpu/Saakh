@@ -221,7 +221,7 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(payload["current_turn_code_mix"], "ta-en-mixed")
         self.assertEqual(payload["business_loanwords_to_mirror"], ["order", "cash", "supplier", "advance"])
 
-    def test_planner_logs_current_turn_separately_from_older_history(self):
+    def test_planner_separates_the_current_turn_from_older_history_and_logs_no_words(self):
         current = "Should I accept the wedding hall order?"
         client = FakePlanner([response(content="Let's look at the order you just mentioned.")])
         with self.assertLogs("app.planner", level="INFO") as logs:
@@ -235,8 +235,7 @@ class PlannerTests(unittest.TestCase):
                 grounding_text=current, require_disclosure=False, client=client,
             )
         self.assertEqual(result["verifier_status"], "verified")
-        self.assertTrue(any("current_user_turn=" in line and "Should I accept" in line
-                            and "tea cups" in line for line in logs.output))
+        self.assertNotRegex(" ".join(logs.output), "Should I accept|tea cups|wedding")
         request = json.loads(client.calls[0]["messages"][-1]["content"])
         self.assertEqual(request["CURRENT_USER_MESSAGE_TO_ANSWER_NOW"], current)
         self.assertTrue(request["older_history_is_context_only"])

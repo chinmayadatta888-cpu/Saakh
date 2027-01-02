@@ -10,7 +10,8 @@ import time
 from datetime import date, timedelta
 from math import isfinite
 
-from app import compute, extract, failures, insight, live, planner, rewriter, store, stt, tts, usage as usage_meter
+from app import (compute, erase, extract, failures, greetings, insight, live, memory, names, planner, preferences, rewriter, store,
+                 stt, tts, usage as usage_meter)
 from app.i18n import get_language
 
 LOG = logging.getLogger(__name__)
@@ -376,10 +377,11 @@ def _response(session_id, stage, text, language, timings, *, audio="", chips=Non
 class _Voice:
     """Speaks sentences in order on its own thread, while later ones are still being written."""
 
-    def __init__(self, turn, session_id, language, clients, timings, started, *, disclose=None):
+    def __init__(self, turn, session_id, language, clients, timings, started, *, disclose=None, prefs=None):
         self._turn, self._session_id, self._language = turn, session_id, language
         self._clients, self._timings, self._started = clients, timings, started
         self._disclose = disclose  # True: introduce Saakh. False: never repeat it. None: text is final.
+        self._introduction = names.with_assistant_name(rewriter.DISCLOSURE_TEXT[language], language, prefs or {})
         self._queue, self._done = queue.Queue(), threading.Event()
         self.sentences = []
         self._speaking = False
@@ -414,7 +416,7 @@ class _Voice:
         if self._disclose is not None:
             disclosure = planner._has_disclosure(sentence, self._language)
             if self._disclose and not disclosure:
-                self.sentences.append(rewriter.DISCLOSURE_TEXT[self._language])
+                self.sentences.append(self._introduction)
                 self._speak(self.sentences[-1])
             elif disclosure and not self._disclose:
                 return
@@ -428,7 +430,7 @@ class _Voice:
         self._turn.check()
         if self._disclose:
             self._disclose = False
-            self.sentences.append(rewriter.DISCLOSURE_TEXT[self._language])
+            self.sentences.append(self._introduction)
             self._speak(self.sentences[-1])
         self._turn.send({"type": "reply", "reply_text": " ".join([*self.sentences, sentence]),
                          "session_id": self._session_id, "answered_by": None})
@@ -617,7 +619,7 @@ def _introduced(state, language):
 
 def _finish_reply(session_id, founder_id, language, stage, state, text, clients, timings,
                   *, response_stage=None, facts_pending=None, extra=None, use_planner=True,
-                  engine_meta=None, voice=None):
+                  engine_meta=None, voice=None, verbatim=False):
     extra = dict(extra or {})
     turn_started = state.get("_turn_started_perf", time.perf_counter())
     turn_usage = dict(state.get("_turn_usage", {}))
@@ -725,7 +727,7 @@ def _finish_reply(session_id, founder_id, language, stage, state, text, clients,
             whatsapp_draft = draft_result.get("message") if isinstance(draft_result, dict) else None
         else:
             LOG.warning("Mentor planner fallback stage=%s reason=%s pending_context_suspended=%s",
-                        stage, planner_result.get("failure_reason") or "unspecified",
+                        stage, planner.rule_only(planner_result.get("failure_reason")),
                         suspend_pending)
             text = planner_result.get("packet", {}).get("spoken_reply") or offline_reply
         state["last_planner_tool_results"] = planner_tool_results
@@ -738,6 +740,8 @@ def _finish_reply(session_id, founder_id, language, stage, state, text, clients,
             voice.say(None, TEMPLATES[language]["safe_fallback"][0])
         text = voice.text
         state["ai_introduced"] = True
+    elif verbatim:  # A fixed line that says all it needs to, including any introduction.
+        pass
     elif require_disclosure:
         text = rewriter.ensure_ai_disclosure(text, language, required=True)
         state["ai_introduced"] = True
@@ -761,6 +765,8 @@ def _finish_reply(session_id, founder_id, language, stage, state, text, clients,
     state.pop("_turn_usage", None)
     state.pop("_turn_started_perf", None)
     store.update_conversation_session(session_id, founder_id, language, stage, state)
+    if clients.get("brain") == "agent" and user_message.strip():
+        memory.add_to_call(founder_id, session_id, language, user_message.strip(), text)
     if clients.get("turn"):
         clients["turn"].check()
         if voice is None:
@@ -882,6 +888,75 @@ def _new_state():
             "open_thread_id": None, "awaiting_delta": False, "reply_basis": {}}
 
 
+def _erase_by_voice(founder_id, session_id, language, state, transcript, clients, timings):
+    """Handle "delete everything" and the answer to its confirmation. None when the turn is about something else."""
+    reply = None
+    if state.pop("erase_asked", False):
+        said = erase.answer(transcript)
+        if said == "yes":
+            fresh = store.start_fresh(founder_id)
+            new_state = {**_new_state(), "ai_introduced": True, "first_call": True, "awaiting_name": "user_name", **{key: state[key] for key in ("_turn_started_perf", "_turn_usage")}}
+            new_session = store.create_conversation_session(fresh["id"], language, "LISTEN", new_state)
+            if clients.get("turn"):
+                clients["turn"].send({"type": "session", "session_id": new_session})
+            LOG.info("A persona was wiped on a confirmed spoken request.")
+            # The words of the request itself are not kept either.
+            return _finish_reply(new_session, fresh["id"], language, "LISTEN", new_state, erase.DONE[language],
+                                 clients, timings, use_planner=False, verbatim=True,
+                                 extra={"persona_reset": True, "slug": fresh["slug"]})
+        reply = erase.KEPT[language] if said == "no" else None
+    if reply is None and erase.is_request(transcript):
+        state["erase_asked"] = True
+        reply = erase.ASK[language]
+    if reply is None:
+        return None
+    return _finish_reply(session_id, founder_id, language, "LISTEN", state, reply, clients, timings, use_planner=False, verbatim=True,
+                         facts_pending=state.get("pending_facts"), extra={"transcript": transcript})
+
+
+def _preferences_by_voice(founder_id, session_id, language, state, transcript, clients, timings):
+    """Apply what the owner asks about how Saakh talks, and answer if nothing else was said.
+
+    Returns the finished reply or None, and the names of the preferences that changed.
+    """
+    awaiting = state.pop("awaiting_name", None)
+    prefs = memory.preferences(founder_id)
+    found = preferences.understand(transcript, prefs, expecting=awaiting)
+    changes = found.changes if found else {}
+    if changes:
+        prefs = memory.save_preferences(founder_id, changes)
+        LOG.info("Preferences changed: %s", ", ".join(sorted(changes)))
+    reply = None
+    if preferences.asks_if_ai(transcript):
+        reply = preferences.i_am_ai(prefs, language)
+        state["ai_introduced"] = True
+    elif found and found.whole:
+        met = state.get("first_call") and state.get("turn_index", 0) < 3
+        reply = " ".join(filter(None, [
+            preferences.confirmation(changes, prefs, language, met=met) if changes else "",
+            preferences.ASK[found.ask][language] if found.ask else ""]))
+        if found.ask in ("user_name", "assistant_name"):
+            state["awaiting_name"] = found.ask
+    if reply is None:
+        return None, sorted(changes)
+    if not _introduced(state, language):
+        reply = names.with_assistant_name(rewriter.DISCLOSURE_TEXT[language], language, prefs) + " " + reply
+        state["ai_introduced"] = True
+    return _finish_reply(session_id, founder_id, language, "LISTEN", state, reply, clients, timings, use_planner=False,
+                         verbatim=True, facts_pending=state.get("pending_facts"),
+                         extra={"transcript": transcript, "preferences_changed": sorted(changes)}), sorted(changes)
+
+
+def _greet(founder_id, session_id, language, state, clients, timings, transcript=""):
+    """The opening of a call: introduce Saakh to a new owner once, and greet a known one by name."""
+    line, awaiting = greetings.line(founder_id, language, state)
+    state["ai_introduced"] = True
+    if awaiting:
+        state["awaiting_name"] = awaiting
+    return _finish_reply(session_id, founder_id, language, "LISTEN", state, line, clients, timings, use_planner=False,
+                         verbatim=True, facts_pending=state.get("pending_facts"), extra={"transcript": transcript})
+
+
 def converse(founder, *, session_id=None, language=None, text=None, audio_path=None,
              channel="browser", mode=None, clients=None, slot_filler=None,
              intent_classifier=None, opening=None, stt_meta=None):
@@ -920,7 +995,11 @@ def converse(founder, *, session_id=None, language=None, text=None, audio_path=N
     session = store.get_conversation_session(session_id, founder_id) if session_id else None
     if session is None or session["stage"] == "CLOSE":
         state = _new_state()
-        state["open_thread_id"] = ( _opening_thread(founder_id) or {}).get("id")
+        if clients.get("brain") == "agent":
+            met = memory.has_met(founder_id)
+            state.update(ai_introduced=met, first_call=not met)  # Introduced once in a lifetime, not in every session.
+        else:
+            state["open_thread_id"] = (_opening_thread(founder_id) or {}).get("id")
         session_id = store.create_conversation_session(founder_id, language, "OPEN", state)
         session = {"id": session_id, "stage": "OPEN", "state": state}
     else:
@@ -945,13 +1024,22 @@ def converse(founder, *, session_id=None, language=None, text=None, audio_path=N
     }
 
     stage = session["stage"]
+    if opening:
+        state.pop("erase_asked", None)  # A new call never inherits a half-made decision to delete.
+    if opening and clients.get("brain") == "agent":
+        from app import call_notes
+        call_notes.catch_up(founder_id, clients)
     if opening == "silence" and not transcript:
         live.begin_opening(state)
+        if clients.get("brain") == "agent":
+            return _greet(founder_id, session_id, language, state, clients, timings)
         if stage != "OPEN":
             # A later call in the same session: greet briefly and keep pending work.
             return _finish_reply(session_id, founder_id, language, stage, state,
                                  live.RETURNING_GREETING[language], clients, timings,
                                  use_planner=False, facts_pending=state.get("pending_facts"))
+    if clients.get("brain") == "agent" and opening == "speech" and live.is_plain_greeting(transcript):
+        return _greet(founder_id, session_id, language, state, clients, timings, transcript)
     if opening == "speech" and live.is_plain_greeting(transcript):
         # Force the one-line introduction even if an earlier call already had it.
         state["ai_introduced"] = False
@@ -961,6 +1049,12 @@ def converse(founder, *, session_id=None, language=None, text=None, audio_path=N
                              facts_pending=state.get("pending_facts"),
                              extra={"transcript": transcript})
     if clients.get("brain") == "agent" and transcript:
+        erased = _erase_by_voice(founder_id, session_id, language, state, transcript, clients, timings)
+        if erased:
+            return erased
+        answered, just_saved = _preferences_by_voice(founder_id, session_id, language, state, transcript, clients, timings)
+        if answered:
+            return answered
         from app import agent, prices, providers
         t0 = time.perf_counter()
         agent_client = clients.get("agent")
@@ -973,7 +1067,8 @@ def converse(founder, *, session_id=None, language=None, text=None, audio_path=N
             def agent_client(payload, on_text=None):
                 return turn.run(lambda: request(payload, on_text))
             voice = _Voice(turn, session_id, language, clients, timings, started,
-                           disclose=not _introduced(state, language) or planner.user_asks_about_ai(transcript, language))
+                           disclose=not _introduced(state, language) or planner.user_asks_about_ai(transcript, language),
+                           prefs=memory.preferences(founder_id))
         # Only real calls prefetch on their own; tests and suites pass their own prefetcher or none.
         prefetcher = clients.get("prefetcher") or (
             prices.default_prefetcher() if turn and not {"agent", "chain", "prices"} & clients.keys() else None)
@@ -986,7 +1081,7 @@ def converse(founder, *, session_id=None, language=None, text=None, audio_path=N
             reply, next_stage, meta, extra = agent.run(
                 founder_id, state, transcript, language, client=agent_client,
                 meter=state["_turn_usage"], emit=voice and voice.say, book=clients.get("prices"),
-                on_wait=voice and voice.wait_line, **({"wait": turn.run} if turn else {}),
+                on_wait=voice and voice.wait_line, just_saved=just_saved, **({"wait": turn.run} if turn else {}),
             )
             if turn:
                 turn.check()
@@ -999,6 +1094,7 @@ def converse(founder, *, session_id=None, language=None, text=None, audio_path=N
                 *state.get("conversation_history", []), {"role": "user", "content": transcript},
                 *([{"role": "assistant", "content": voice.text}] if voice.sentences else [])][-24:]
             store.update_conversation_session(session_id, founder_id, language, "LISTEN", state)
+            memory.add_to_call(founder_id, session_id, language, transcript, voice.text)
             raise
         except Exception:
             if voice:
@@ -1006,14 +1102,16 @@ def converse(founder, *, session_id=None, language=None, text=None, audio_path=N
             raise
         timings["planner"] = round((time.perf_counter() - t0) * 1000)
         timings["agent"] = timings["planner"]
+        extra["preferences_changed"] = sorted({*just_saved, *extra.get("preferences_changed", ())})
         pending = extra.pop("facts_pending", None)
         return _finish_reply(session_id, founder_id, language, next_stage, state, reply,
                              clients, timings, use_planner=False, engine_meta=meta,
                              facts_pending=pending, extra=extra, voice=voice)
     if clients.get("brain") == "agent" and not transcript:
         clients = {**clients, "planner_enabled": False}
-        # Empty call starts use the existing local greeting without a provider request.
-        if stage != "OPEN":
+        if stage == "OPEN":  # Empty call starts need no provider request.
+            return _greet(founder_id, session_id, language, state, clients, timings)
+        else:
             return _finish_reply(session_id, founder_id, language, stage, state,
                                  TEMPLATES[language]["safe_fallback"][0], clients, timings,
                                  use_planner=False)

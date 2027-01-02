@@ -22,13 +22,24 @@ from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import card_urls, failures, identity, live, mentor, paid, pipeline, store, stt
+from app import card_urls, config, failures, identity, live, mentor, paid, pipeline, store, stt
 from app.config import ADVICE_PLANNER_ENABLED, BRAIN, MAX_AUDIO_BYTES, configure_logging
 from app.extract import ExtractionError
 from app.i18n import UnsupportedLanguage, get_language, get_string
 
 configure_logging()
 LOG = logging.getLogger(__name__)
+
+
+def _needs_phone_pin_login():
+    if not config.PHONE_PIN_LOGIN:
+        raise StarletteHTTPException(status_code=404)
+
+
+def _check_pin(founder_id, pin):
+    """A PIN is asked for only when PHONE_PIN_LOGIN is on."""
+    if config.PHONE_PIN_LOGIN:
+        identity.verify_pin(founder_id, pin or "")
 
 
 def _message(key, language="ta-IN"):
@@ -123,7 +134,12 @@ class DeleteRequest(BaseModel):
     channel: Literal["browser", "caller"] = "browser"
     caller_number: str | None = None
     browser_token: str | None = None
-    pin: str = Field(min_length=4, max_length=4, pattern=r"^\d{4}$")
+    pin: str | None = Field(default=None, min_length=4, max_length=4, pattern=r"^\d{4}$")
+
+
+class CallEndRequest(BaseModel):
+    browser_token: str = Field(min_length=24, max_length=200)
+    session_id: str = Field(min_length=1, max_length=64)
 
 
 class UndoRequest(BaseModel):
@@ -132,7 +148,7 @@ class UndoRequest(BaseModel):
 
 class CardShareRequest(BaseModel):
     browser_token: str = Field(min_length=24, max_length=200)
-    pin: str = Field(min_length=4, max_length=4, pattern=r"^\d{4}$")
+    pin: str | None = Field(default=None, min_length=4, max_length=4, pattern=r"^\d{4}$")
     shared: bool
 
 
@@ -243,6 +259,8 @@ def consent(request: ConsentRequest, http_request: Request):
             get_language(language)
         except UnsupportedLanguage:
             return _unsupported_language_response(http_request)
+    if request.channel == "caller":
+        _needs_phone_pin_login()
     if not request.consent:
         return {"accepted": False, **_message("consent_declined", language or "ta-IN")}
     token = request.browser_token
@@ -255,7 +273,8 @@ def consent(request: ConsentRequest, http_request: Request):
         consent=True,
         language=language,
     )
-    response = {"accepted": True, "slug": founder["slug"], "language": founder["language"]}
+    response = {"accepted": True, "slug": founder["slug"], "language": founder["language"],
+                "pin_login": config.PHONE_PIN_LOGIN}
     if request.channel == "browser":
         response["browser_token"] = token
     return response
@@ -317,6 +336,7 @@ def turn(
 
 @app.post("/api/turn_text")
 def turn_text(request: TextTurnRequest, http_request: Request):
+    _needs_phone_pin_login()
     if request.language is not None:
         try:
             get_language(request.language)
@@ -514,6 +534,17 @@ async def converse_stream(request: StreamTurnRequest, http_request: Request):
                              headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
 
+@app.post("/api/call/end")
+def call_end(request: CallEndRequest, http_request: Request):
+    """The caller has hung up: write the notes of the call in the background."""
+    founder = _existing_founder("browser", browser_token=request.browser_token)
+    clients = http_request.app.state.mentor_clients
+    if clients.get("brain") == "agent" and store.get_conversation_session(request.session_id, founder["id"]):
+        from app import call_notes
+        call_notes.after_call(founder["id"], request.session_id, clients)
+    return {"ok": True}
+
+
 def _identity_for_request(channel, caller_number, browser_token):
     return _existing_founder(
         channel, caller_number=caller_number, browser_token=browser_token
@@ -522,6 +553,7 @@ def _identity_for_request(channel, caller_number, browser_token):
 
 @app.post("/api/pin")
 def pin(request: IdentityRequest, http_request: Request):
+    _needs_phone_pin_login()
     founder = _identity_for_request(request.channel, request.caller_number, request.browser_token)
     identity.set_pin(founder["id"], request.pin, current_pin=request.current_pin)
     return {"ok": True, **_message("pin_saved", _request_language(http_request))}
@@ -529,9 +561,15 @@ def pin(request: IdentityRequest, http_request: Request):
 
 @app.post("/api/delete-my-data")
 def delete_my_data(request: DeleteRequest, http_request: Request):
+    """Wipe this persona and start an empty one for the same browser."""
+    if request.channel == "caller":
+        _needs_phone_pin_login()
     founder = _identity_for_request(request.channel, request.caller_number, request.browser_token)
-    identity.delete_founder(founder["id"], request.pin)
-    return {"ok": True, **_message("data_deleted", _request_language(http_request))}
+    _check_pin(founder["id"], request.pin)
+    fresh = store.start_fresh(founder["id"])
+    if fresh is None:
+        raise StarletteHTTPException(status_code=404)
+    return {"ok": True, "slug": fresh["slug"], **_message("data_deleted", _request_language(http_request))}
 
 
 @app.post("/api/undo")
@@ -546,7 +584,7 @@ def undo_last_turn(request: UndoRequest, http_request: Request):
 @app.post("/api/card/share")
 def set_card_share(request: CardShareRequest):
     founder = _existing_founder("browser", browser_token=request.browser_token)
-    identity.verify_pin(founder["id"], request.pin)
+    _check_pin(founder["id"], request.pin)
     if not store.set_card_sharing(founder["id"], request.shared):
         raise StarletteHTTPException(status_code=404)
     key = "card_shared" if request.shared else "card_unshared"

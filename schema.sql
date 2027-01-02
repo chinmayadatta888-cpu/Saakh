@@ -141,3 +141,57 @@ CREATE TABLE IF NOT EXISTS price_searches (
     item TEXT NOT NULL,
     searched_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- What Saakh remembers about one persona (app/memory.py). Columns marked "encrypted" hold text from app/secretbox.py.
+CREATE TABLE IF NOT EXISTS preferences (
+    founder_id INTEGER PRIMARY KEY REFERENCES founders(id),
+    user_name TEXT,                     -- encrypted
+    address TEXT CHECK (address IN ('none', 'sir', 'garu', 'anna', 'akka', 'custom')),
+    address_custom TEXT,                -- encrypted
+    assistant_name TEXT,                -- encrypted
+    reply_length TEXT NOT NULL DEFAULT 'normal' CHECK (reply_length IN ('short', 'normal', 'detailed')),
+    formality TEXT NOT NULL DEFAULT 'normal' CHECK (formality IN ('polite', 'normal', 'casual')),
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS facts (
+    id INTEGER PRIMARY KEY,
+    founder_id INTEGER NOT NULL REFERENCES founders(id),
+    kind TEXT NOT NULL CHECK (kind IN ('business_type', 'location', 'product', 'customer_due', 'goal', 'constraint', 'decision')),
+    details TEXT NOT NULL,              -- encrypted JSON: name, text, cost, price, unit, amount
+    source TEXT NOT NULL DEFAULT 'user_said' CHECK (source = 'user_said'),
+    confidence TEXT NOT NULL DEFAULT 'clear' CHECK (confidence IN ('clear', 'unsure')),
+    said_on TEXT NOT NULL
+);
+
+-- The words of a call, kept only until its notes are written.
+CREATE TABLE IF NOT EXISTS call_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    founder_id INTEGER NOT NULL REFERENCES founders(id),
+    session_id TEXT NOT NULL REFERENCES conversation_sessions(id),
+    language TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+    content TEXT NOT NULL,              -- encrypted
+    said_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS call_notes (
+    id INTEGER PRIMARY KEY,
+    founder_id INTEGER NOT NULL REFERENCES founders(id),
+    session_id TEXT NOT NULL REFERENCES conversation_sessions(id),
+    call_date TEXT NOT NULL,
+    language TEXT NOT NULL,
+    summary TEXT NOT NULL,              -- encrypted JSON list of 2 or 3 lines
+    open_items TEXT NOT NULL,           -- encrypted JSON list
+    made_by TEXT NOT NULL CHECK (made_by IN ('model', 'python'))
+);
+
+CREATE TABLE IF NOT EXISTS active_days (
+    founder_id INTEGER NOT NULL REFERENCES founders(id),
+    day TEXT NOT NULL,
+    PRIMARY KEY (founder_id, day)
+);
+
+CREATE INDEX IF NOT EXISTS idx_facts_founder ON facts(founder_id);
+CREATE INDEX IF NOT EXISTS idx_call_messages_call ON call_messages(founder_id, session_id);
+CREATE INDEX IF NOT EXISTS idx_call_notes_founder ON call_notes(founder_id);

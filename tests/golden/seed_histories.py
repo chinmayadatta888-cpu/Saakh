@@ -10,7 +10,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
-from app import chain, store
+from app import chain, secretbox, store
 
 
 AS_OF = "2026-12-21"
@@ -177,7 +177,8 @@ def canonical_seed_bytes(db_path: str | Path) -> bytes:
         entries = [dict(zip(entry_fields, row)) for row in db.execute(
             "SELECT " + ", ".join(entry_fields) + " FROM entries ORDER BY id"
         )]
-        turns = [list(row) for row in db.execute(
+        turns = [[secretbox.unseal(row["founder_id"], row[key]) if key in ("transcript", "extraction") else row[key]
+                  for key in row.keys()] for row in db.execute(
             "SELECT id, founder_id, channel, transcript, stt_mode, extraction, latency_ms "
             "FROM turns ORDER BY id"
         )]

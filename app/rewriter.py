@@ -177,7 +177,7 @@ def rewrite_packet(packet, *, language, tool_results, founder_id, offline_reply,
         )
     except (RewriteError, planner.PlannerError) as exc:
         LOG.info("Direct native verification rejected language=%s reason=%s",
-                 language, planner._safe_failure_reason(exc))
+                 language, planner.rule_only(planner._safe_failure_reason(exc)))
     else:
         elapsed = round((time.perf_counter() - started) * 1000)
         LOG.info("Native rewrite status=direct_native language=%s latency_ms=%s", language, elapsed)
@@ -261,7 +261,7 @@ def rewrite_packet(packet, *, language, tool_results, founder_id, offline_reply,
             last_error = planner._safe_failure_reason(exc) if isinstance(
                 exc, (RewriteError, planner.PlannerError)
             ) else type(exc).__name__
-            LOG.info("Native rewrite attempt=%s failed reason=%s", attempt + 1, last_error)
+            LOG.info("Native rewrite attempt=%s failed reason=%s", attempt + 1, planner.rule_only(last_error))
             if not isinstance(exc, (RewriteError, planner.PlannerError)):
                 break
 

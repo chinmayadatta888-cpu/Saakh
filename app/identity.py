@@ -12,7 +12,7 @@ from pathlib import Path
 from app import store
 from app.i18n import get_language
 
-CONSENT_VERSION = "v1"
+CONSENT_VERSION = "v2"  # v2: one line, which also names online AI services.
 PIN_MAX_ATTEMPTS = 5
 PIN_LOCKOUT_MINUTES = 15
 SCRYPT_N = 2**14
