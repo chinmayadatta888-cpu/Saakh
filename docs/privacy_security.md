@@ -23,6 +23,7 @@ copied to another persona cannot be read there.
 | The words of a call until its notes are written | `call_messages.content` |
 | Call notes and open items | `call_notes` |
 | The running conversation | `conversation_sessions.state_json` |
+| The simulated SMS messages, with the links of the cards | `messages.content` |
 | Transcripts of confirmed records | `turns.transcript`, `turns.extraction` |
 
 ## What is NOT encrypted
@@ -32,6 +33,8 @@ copied to another persona cannot be read there.
 - `open_threads`, `business_commitments`, `business_cash_positions`, `product_costs`, `insights`.
 - The `founders` row: a display name if an older flow set one, the language, and the time of consent.
 - Settings that are not text of a person: sir/garu/anna/akka, reply length, formality. Also the kind, date and confidence of each fact, and the days of use.
+- For each card: its kind, dates, language and expiry, and a SHA-256 hash of its token. No figures and no usable link.
+- The approved business card (`business_cards`). It is public anyway.
 - The names of things whose market price was looked up (`price_facts`, `price_searches`).
 - Rows written before encryption was added. They are still read, and were not rewritten.
 - The whole file: there is no full-database encryption. Turn on disk encryption on the computer for that.
@@ -39,6 +42,19 @@ copied to another persona cannot be read there.
 **The key is on the same computer as the database**, in the server's environment. Encryption helps if the database file alone is
 copied or shared. It does not help against someone who controls the computer or can read its environment. If the key is lost or
 changed, encrypted text cannot be recovered and saved personas are not found.
+
+## Cards
+
+- **Report cards are private, but the link is the only key.** Anyone who has the link or can see its QR code can open the card, without
+  signing in, until it expires (`CARD_EXPIRY_DAYS`, 30 by default). The link holds 192 random bits and the database keeps only its hash.
+- A card about dues shows the names of customers. Think before forwarding it.
+- The figures are counted from the records each time a card is opened. An undone record also disappears from older cards.
+- The pages ask search engines and browsers not to index or store them, load nothing from other sites and send no referrer. There is no list of cards.
+- One address can open 60 cards a minute, wrong links included. The count is per server process and is lost on a restart. Behind a proxy all
+  visitors may share one address. One persona can make 20 cards an hour.
+- On a local network the link uses plain `http`, so others on that network could read it on the way. Use HTTPS for a real deployment.
+- **The business card is public** under its own random address. It holds only what the owner ticked and typed on the approval screen. Prices come
+  from the records, and a later change is not shown until it is approved again. Taking the card down ends its address for good.
 
 ## What leaves the computer
 
