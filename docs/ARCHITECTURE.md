@@ -4,47 +4,46 @@ One FastAPI server, one SQLite file and a page in plain HTML, CSS and JavaScript
 
 ```mermaid
 flowchart LR
-  subgraph page["Browser: phone on the page (SIMULATED call)"]
-    mic["Microphone"] --> vad["Turn-taking<br/>Silero detector, in the browser"]
-    speaker["Speaker"]
-    sms["Messages<br/>(SIMULATED SMS)"]
+  subgraph speak["Browser: SIMULATED call"]
+    mic["Microphone"] --> vad["Turn-taking<br/>Silero detector"]
   end
+
+  stt["Sarvam<br/>speech to text"]
 
   subgraph server["FastAPI server on this computer"]
-    rules["Python first: am I an AI?<br/>household savings, names, delete"]
+    rules["Python answers first<br/>are you an AI, household savings,<br/>names, delete my data"]
     agent["Agent"]
-    check["Check on every sentence<br/>figures, names, household"]
-    tools["Python tools<br/>decision, options, credit, dues, message"]
+    tools["Python tools<br/>decisions, options, credit, dues"]
     price["Price lookup"]
     cards["Cards<br/>page and QR code"]
-    db[("SQLite<br/>hash-chained records, memory,<br/>messages, saved prices")]
+    check["Check on every sentence<br/>figures, names, household"]
+    db[("SQLite<br/>hash-chained records,<br/>memory, messages")]
   end
 
-  stt["Sarvam speech to text"]
-  llm["Language models<br/>Sarvam, then Gemini,<br/>then a fixed sentence"]
-  tts["Sarvam text to speech"]
+  llm["Language models<br/>Sarvam, then Gemini"]
   web["Tavily web search<br/>and data.gov.in"]
-  phone["Real phone or browser"]
+  tts["Sarvam<br/>text to speech"]
 
-  vad -- "speech" --> stt -- "text" --> rules -- "everything else" --> agent
-  agent <--> llm
-  agent <--> tools
+  subgraph hear["What the owner hears and sees"]
+    speaker["Speaker"]
+    sms["Messages in the page<br/>SIMULATED SMS"]
+    phone["Card on a real phone<br/>by QR code"]
+  end
+
+  vad --> stt --> rules --> agent
+  llm <--> agent
+  agent --> check --> tts --> speaker
+  agent <--> tools <--> db
   agent <--> price <--> web
-  agent <--> db
-  tools <--> db
-  price <--> db
-  agent -- "create_card" --> cards <--> db
-  cards --> sms
-  cards -- "private link" --> phone
-  agent --> check -- "sentence by sentence" --> tts --> speaker
-  rules -- "fixed answer" --> tts
+  agent --> cards --> sms --> phone
+  cards <--> db
 ```
 
 ## One turn
 
 1. `web/turn.js` decides when the owner has finished, and `web/audio.js` sends the recording.
 2. `app/stt.py` gets the words from Sarvam.
-3. `app/mentor.py` answers some things itself, without a model: "are you a real person?", household savings, names and tone, "delete everything".
+3. `app/mentor.py` answers some things itself, without a model: "are you a real person?", household savings, names and tone, "delete everything". These answers go straight to the voice.
 4. `app/agent.py` gives the rest to the first model that answers, with the shop's records and what Saakh remembers. The model chooses tools by
    meaning; `app/calculator.py`, `app/decision_tools.py`, `app/prices.py` and `app/cards.py` do the work.
 5. Each finished sentence is checked before it is spoken. A figure must come from the owner, the records, a tool or a sum that Python can repeat.
