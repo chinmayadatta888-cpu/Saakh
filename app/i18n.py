@@ -33,7 +33,7 @@ LANGUAGES = {
 
 STRINGS = {
     "ta-IN": {
-        "consent": "நான் சாக், ஒரு செயற்கை நுண்ணறிவு (AI): நீங்கள் சொல்வதை ஆன்லைன் AI சேவைகள் மூலம் புரிந்துகொண்டு, அடுத்த முறை உதவுவதற்காகச் சேமிப்பேன்; எப்போது வேண்டுமானாலும் எல்லாவற்றையும் நீக்கலாம்.",
+        "consent": "நான் சாக், ஒரு செயற்கை நுண்ணறிவு (AI). பதிலளிக்க, உங்கள் குரல், பேச்சு, உங்களையும் வணிகத்தையும் பற்றி எனக்கு நினைவிருப்பவை ஆகியவற்றை வெளி ஆன்லைன் சேவைகளுக்கு அனுப்புவேன். அவர்கள் அவற்றை வைத்திருக்கலாம், தங்கள் சேவையை மேம்படுத்தவும் பயன்படுத்தலாம். அடுத்த முறை உதவ, நானும் சேமிப்பேன். என்னிடம் உள்ளதை எப்போதும் நீக்கலாம்; ஆனால் அவர்களிடம் உள்ளது நீங்காது. இது டெமோ: கற்பனை விவரங்களை மட்டும் சொல்லுங்கள்.",
         "consent_declined": "சுயவிவரம் உருவாக்கப்படவில்லை. பதிவுகளைச் சேமிக்க ஒப்புதல் அளிக்கவும்.",
         "consent_required": "தொடங்குவதற்கு முன் ஒப்புதல் அளிக்கவும்.",
         "pin_locked": "ஐந்து தவறான முயற்சிகளுக்குப் பிறகு PIN 15 நிமிடங்கள் பூட்டப்பட்டுள்ளது. பிறகு மீண்டும் முயற்சிக்கவும்.",
@@ -68,7 +68,7 @@ STRINGS = {
         "insufficient.unit_mismatch": "இரு காலங்களிலும் ஒரே பொருளை ஒரே அலகில் வாங்கிய பதிவுகள் தேவை. ஒரே அலகைத் தொடர்ந்து பதிவு செய்யுங்கள்.",
     },
     "te-IN": {
-        "consent": "నేను సాఖ్, ఒక కృత్రిమ మేధస్సు (AI): మీరు చెప్పేది ఆన్‌లైన్ AI సేవలతో అర్థం చేసుకుని, తర్వాతిసారి సహాయం చేయడానికి భద్రపరుస్తాను; ఎప్పుడైనా మొత్తం తొలగించవచ్చు.",
+        "consent": "నేను సాఖ్, ఒక కృత్రిమ మేధస్సు (AI). మీకు జవాబు ఇవ్వడానికి మీ గొంతు, మీ మాటలు, మీ గురించీ మీ వ్యాపారం గురించీ నాకు గుర్తున్న విషయాలను బయటి ఆన్‌లైన్ సేవలకు పంపుతాను. వారు వాటిని ఉంచుకోవచ్చు, తమ సేవలను మెరుగుపరచడానికి వాడుకోవచ్చు. తర్వాతిసారి సహాయం చేయడానికి, మీరు చెప్పేది నేను కూడా భద్రపరుస్తాను. నా దగ్గర ఉన్నదాన్ని మీరు ఎప్పుడైనా తొలగించవచ్చు, కానీ దాంతో వారి దగ్గర ఉన్నది తొలగిపోదు. ఇది డెమో మాత్రమే, కాబట్టి కల్పిత వివరాలే చెప్పండి.",
         "consent_declined": "ప్రొఫైల్ సృష్టించలేదు. రికార్డులను భద్రపరచడానికి అంగీకారం ఇవ్వండి.",
         "consent_required": "ప్రారంభించే ముందు అంగీకారం ఇవ్వండి.",
         "pin_locked": "ఐదు తప్పు ప్రయత్నాల తర్వాత PIN 15 నిమిషాలు లాక్ అయింది. తర్వాత మళ్లీ ప్రయత్నించండి.",
@@ -103,7 +103,7 @@ STRINGS = {
         "insufficient.unit_mismatch": "రెండు కాలాల్లో ఒకే వస్తువును ఒకే కొలతలో కొన్న నమోదులు కావాలి. ఒకే కొలతను నమోదు చేయండి.",
     },
     "en-IN": {
-        "consent": "I'm Saakh, an AI: I use online AI services to understand you, save what you tell me so I can help you next time, and you can delete it all at any time.",
+        "consent": "I'm Saakh, an AI. To answer you, I send your voice, your words and what I remember about you and your business to outside online services. They may keep these and use them to improve their services. I also save what you tell me, so I can help you next time. You can delete my copy at any time, but that does not delete theirs. This is a demo, so please use made-up details only.",
         "consent_declined": "No profile was created. Agree before Saakh saves records.",
         "consent_required": "Please agree before starting.",
         "pin_locked": "The PIN is locked for 15 minutes after five wrong tries. Please try again later.",

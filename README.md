@@ -140,8 +140,8 @@ and `scripts/measure_latency.py`. Their results are in [docs/eval](docs/eval).
 
 ## Known limitations
 
-- **It is a prototype, not ready for real founders.** Use invented data only: speech and text go to outside services whose terms have not been
-  fully checked yet ([docs/privacy_terms_check.md](docs/privacy_terms_check.md)).
+- **It is a prototype, not ready for real founders.** Use invented data only: speech and text go to outside services, and some may
+  use them to improve their products ([docs/privacy_terms_check.md](docs/privacy_terms_check.md)).
 - Everything runs on one computer with one SQLite file. Names, calls and notes are encrypted; sales figures and customers' names are not
   ([docs/privacy_security.md](docs/privacy_security.md)).
 - A persona belongs to one browser. Clearing the browser's data loses access to it. There is no login.
@@ -161,3 +161,8 @@ and `scripts/measure_latency.py`. Their results are in [docs/eval](docs/eval).
 | [docs/privacy_security.md](docs/privacy_security.md) | What is stored, encrypted, sent and deleted |
 | [docs/phase7_checklist.md](docs/phase7_checklist.md) | Checks by hand before a demo |
 | `app/`, `web/`, `tests/`, `scripts/` | Server, page, tests, tools |
+
+## License and privacy
+
+- Saakh's code is under the [MIT License](LICENSE). Parts made by others keep their own licences, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- [docs/privacy_terms_check.md](docs/privacy_terms_check.md) shows which data goes to which provider and what their terms say about it.
